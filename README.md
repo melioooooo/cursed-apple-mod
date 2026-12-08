@@ -14,6 +14,7 @@ The default renderer is femtovg (GPU). Low-RAM fallback: `SLINT_BACKEND=winit-so
 
 | Platform | Renderer | RSS |
 |----------|----------|-----|
-| Linux    | femtovg  | TBD (not measured yet: build blocked on missing fontconfig-devel) |
+| Linux    | femtovg  | 97 MB |
+| Linux    | winit-software | 74 MB |
 
-Target: under ~50 MB.
+Target: under ~50 MB. Both renderers are above it at idle (measured 3 s after launch, Wayland/Fedora); to revisit.

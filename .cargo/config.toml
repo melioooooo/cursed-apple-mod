@@ -1,0 +1,3 @@
+[env]
+# Homebrew pkg-config ignores system .pc files on Fedora; harmless elsewhere
+PKG_CONFIG_PATH = "/usr/lib64/pkgconfig:/usr/share/pkgconfig"
