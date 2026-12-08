@@ -8,13 +8,13 @@ Native mod manager for Deadlock. 100% Rust + Slint, one binary per platform, no 
 
 Linux needs fontconfig and xkbcommon dev packages (Fedora: `fontconfig-devel libxkbcommon-devel wayland-devel`; Debian/Ubuntu: `libfontconfig1-dev libxkbcommon-dev`).
 
-The default renderer is femtovg (GPU). Low-RAM fallback: `SLINT_BACKEND=winit-software ./cursed-apple-mod`.
+The default renderer is software (low RAM). GPU option: `SLINT_BACKEND=winit-femtovg ./cursed-apple-mod` (any `SLINT_BACKEND` value overrides the default).
 
 ## RAM (idle, release build)
 
-| Platform | Renderer | RSS |
-|----------|----------|-----|
-| Linux    | femtovg  | 97 MB |
-| Linux    | winit-software | 74 MB |
+| Platform | Renderer | RSS | PSS |
+|----------|----------|-----|-----|
+| Linux | software (default) | 24 MB | 14 MB |
+| Linux | femtovg (`SLINT_BACKEND=winit-femtovg`) | 74 MB | 36 MB |
 
-Target: under ~50 MB. Both renderers are above it at idle (measured 3 s after launch, Wayland/Fedora); to revisit.
+Target: under ~50 MB. Measured 4 s after launch via smaps_rollup (Fedora, desktop session).
