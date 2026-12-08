@@ -1,0 +1,71 @@
+# Cursed Apple Mod — où on en est
+
+Mis à jour le 2026-12-08. Branche de travail : `v1`.
+
+## Le projet en bref
+
+Un gestionnaire de mods Deadlock en Rust + Slint, sans navigateur embarqué, pour remplacer Deadlock Mod Manager (trop gourmand en RAM). Windows + Linux.
+
+- Boutique GameBanana, installation en un clic
+- Bibliothèque pour tous les types de mods (skins, audio, UI, QoL, cartes), conflits signalés, un skin actif par héros
+- Cfg d'optimisation FPS (préréglages + éditeur d'autoexec)
+- Export portable `.cursed` (quelques Ko) : sur un autre PC, l'appli retélécharge tout et remet le même état
+- Reprise automatique des mods déjà installés par DMM
+- Look Deadlock : police et portraits lus dans les fichiers du jeu installé (rien de Valve dans le dépôt)
+- Interface FR + EN, licence MIT, dépôt privé
+
+Documents complets :
+- Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
+- Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
+
+## Avancement : ~5 %
+
+| # | Étape | État |
+|---|---|---|
+| 1 | Squelette, fenêtre Slint, CI | ✅ fait (`4e6ed3b`) — relecture pas encore faite |
+| 2 | Détection du jeu (Steam, Flatpak, plusieurs bibliothèques) | à faire |
+| 3 | `gameinfo.gi` : activer le dossier addons (+ sauvegarde) | à faire |
+| 4 | Lecteur VPK | à faire |
+| 5 | Type de mod + héros | à faire |
+| 6 | Bibliothèque, placement des `pakNN_dir.vpk`, conflits | à faire |
+| 7 | Archives zip / 7z / rar | à faire |
+| 8 | API GameBanana + miniatures | à faire |
+| 9 | Cfg FPS + réglages | à faire |
+| 10 | Fichier de partage `.cursed` | à faire |
+| 11 | Reprise des mods DMM | à faire |
+| 12 | Écrans Bibliothèque, Cfg, Réglages | à faire |
+| 13 | Écran Boutique + installation | à faire |
+| 14 | Écran Partage + premier lancement | à faire |
+| 15 | Traduction française | à faire |
+| 16 | Police et portraits Deadlock | à faire |
+| 17 | Mesures RAM, README, release v0.1.0 | à faire |
+
+## Mesures actuelles (fenêtre vide, 4 s après lancement, Fedora)
+
+| Rendu | RSS | PSS |
+|---|---|---|
+| Logiciel (par défaut) | ~24 Mo | ~14 Mo |
+| GPU femtovg (`SLINT_BACKEND=winit-femtovg`) | ~74 Mo | ~36 Mo |
+
+## Décisions prises en cours de route
+
+- **Rendu logiciel par défaut** : il tient l'objectif de moins de 50 Mo ; le GPU reste dispo via `SLINT_BACKEND`. À revoir si le défilement de la boutique est trop saccadé.
+- `i18n/fr/...po` créé vide dès l'étape 1 pour que la compilation passe.
+- Chaque étape n'ajoute que les crates dont elle a besoin.
+- `config.rs` (réglages) passe de l'étape 6 à l'étape 9 (il dépend des cfg).
+- Deadlock n'est pas installé sur le PC du travail : les vérifications dans le vrai jeu (étapes 4, 13, 14, 16, 17) se font à la maison, sous forme de tests `#[ignore]` et d'une checklist.
+- `gameinfo.gi` de test synthétique pour l'étape 3 ; à comparer avec le vrai fichier à la maison.
+
+## Compiler
+
+```
+git clone https://github.com/melioooooo/cursed-apple-mod && cd cursed-apple-mod && git switch v1
+cargo run --release
+```
+
+Prérequis Linux : Rust + fontconfig en paquet dev (`sudo dnf install fontconfig-devel` sur Fedora, `fontconfig` sur CachyOS/Arch).
+Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemins système de Fedora.
+
+## Reprendre
+
+Prochaine action : relire l'étape 1, puis lancer l'étape 2. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
