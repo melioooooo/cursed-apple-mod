@@ -1,0 +1,62 @@
+import { Theme } from "theme.slint";
+
+component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+    height: 36px;
+    background: active ? Theme.panel : transparent;
+    Rectangle {
+        x: 0;
+        width: 2px;
+        background: active ? Theme.accent : transparent;
+    }
+    Text {
+        x: Theme.space-m + 4px;
+        text: label;
+        color: active ? Theme.accent : Theme.ink;
+        font-size: Theme.font-body;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+export component AppWindow inherits Window {
+    title: "Cursed Apple Mod";
+    min-width: 800px;
+    min-height: 520px;
+    preferred-width: 1000px;
+    preferred-height: 640px;
+    background: Theme.background;
+    in-out property <int> page: 0;
+
+    HorizontalLayout {
+        Rectangle {
+            width: 180px;
+            background: Theme.panel;
+            VerticalLayout {
+                padding-top: Theme.space-m;
+                for name[i] in [@tr("Store"), @tr("Library"), @tr("Cfg"), @tr("Share"), @tr("Settings")] : NavItem {
+                    label: name;
+                    active: root.page == i;
+                    clicked => { root.page = i; }
+                }
+                Rectangle { }
+            }
+            Rectangle {
+                x: parent.width - 1px;
+                width: Theme.hairline;
+                background: Theme.muted;
+            }
+        }
+        Rectangle {
+            Text {
+                text: [@tr("Store"), @tr("Library"), @tr("Cfg"), @tr("Share"), @tr("Settings")][root.page];
+                color: Theme.ink;
+                font-size: Theme.font-title;
+                font-family: Theme.font-family;
+            }
+        }
+    }
+}
