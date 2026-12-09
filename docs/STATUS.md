@@ -18,14 +18,14 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~9 %
+## Avancement : ~15 %
 
 | # | Étape | État |
 |---|---|---|
 | 1 | Squelette, fenêtre Slint, CI | ✅ fait (`4e6ed3b`) — relecture pas encore faite |
 | 2 | Détection du jeu (Steam, Flatpak, plusieurs bibliothèques) | ✅ fait — 8 tests, `cargo clippy` propre |
-| 3 | `gameinfo.gi` : activer le dossier addons (+ sauvegarde) | ⏳ prochaine étape |
-| 4 | Lecteur VPK | à faire |
+| 3 | `gameinfo.gi` : activer le dossier addons (+ sauvegarde) | ✅ fait — 10 tests, sauvegarde `.cursed-backup` unique |
+| 4 | Lecteur VPK | ⏳ prochaine étape |
 | 5 | Type de mod + héros | à faire |
 | 6 | Bibliothèque, placement des `pakNN_dir.vpk`, conflits | à faire |
 | 7 | Archives zip / 7z / rar | à faire |
@@ -54,6 +54,7 @@ Documents complets :
 - Chaque étape n'ajoute que les crates dont elle a besoin.
 - `config.rs` (réglages) passe de l'étape 6 à l'étape 9 (il dépend des cfg).
 - Étape 2 : `find_game` accepte des racines Steam **ou** des bibliothèques, et lit lui-même `steamapps/libraryfolders.vdf` (formes moderne `"path"` et ancienne `"1"`). `steam_roots()` renvoie les chemins candidats sans tester leur existence (Flatpak compris) ; `validate()` remonte jusqu'à 3 niveaux pour accepter `Deadlock/`, `Deadlock/game/` ou `game/citadel/`. Un `discover()` pratique est exposé pour les écrans.
+- Étape 3 : le montage est inséré en **première** entrée de `SearchPaths`, avec l'indentation de l'entrée suivante, fins de ligne CRLF préservées. Une ligne `Game citadel/addons` non commentée (DMM ou ajout manuel) compte comme déjà montée ; une ligne commentée non. Fichier sans `SearchPaths` laissé intact (retour `false`). Fixture synthétique versionnée dans `tests/fixtures/gameinfo.gi`, à comparer au vrai fichier à la maison.
 - Deadlock n'est pas installé sur le PC du travail : les vérifications dans le vrai jeu (étapes 4, 13, 14, 16, 17) se font à la maison, sous forme de tests `#[ignore]` et d'une checklist.
 - `gameinfo.gi` de test synthétique pour l'étape 3 ; à comparer avec le vrai fichier à la maison.
 
@@ -69,6 +70,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme : fenêtre + nav 5 pages, thème Deadlock, CI Linux/Windows, i18n vide, rendu logiciel par défaut documenté). Étape 2 faite.
+Étape 1 relue (scaffold conforme : fenêtre + nav 5 pages, thème Deadlock, CI Linux/Windows, i18n vide, rendu logiciel par défaut documenté). Étapes 2 et 3 faites.
 
-Prochaine action : étape 3 — `gameinfo.gi` : monter `citadel/addons` avec sauvegarde unique `.cursed-backup`, ne pas toucher au bloc déjà posé par DMM. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Prochaine action : étape 4 — lecteur VPK v1/v2 (arbre répertoire, précharges, fichiers d'archive séparés), avec le test `#[ignore]` contre le vrai `pak01_dir.vpk` à faire à la maison. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.

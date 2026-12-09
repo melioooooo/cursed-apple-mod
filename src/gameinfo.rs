@@ -1,0 +1,197 @@
+//! Mount the `addons` folder in Deadlock's `gameinfo.gi`, reversibly.
+
+use std::fs;
+use std::io;
+use std::path::PathBuf;
+
+use crate::game::GamePaths;
+
+/// Suffix identifying the line we maintain.
+pub const MARK: &str = "// cursed-apple-mod";
+
+const BACKUP_SUFFIX: &str = ".cursed-backup";
+const VANILLA: &str = include_str!("../tests/fixtures/gameinfo.gi");
+
+/// Return the patched text, or `None` when `citadel/addons` is already in
+/// `SearchPaths` (ours, DMM's, or hand-added) or the file has no
+/// `SearchPaths` block we understand.
+pub fn ensure_addons(text: &str) -> Option<String> {
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let lines: Vec<&str> = text
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+
+    let search_paths = lines
+        .iter()
+        .position(|l| l.trim().eq_ignore_ascii_case("SearchPaths"))?;
+    let open = (search_paths + 1..lines.len()).find(|&i| lines[i].trim() == "{")?;
+    let close = matching_brace(&lines, open)?;
+
+    if lines[open + 1..close].iter().any(|l| is_addons_mount(l)) {
+        return None;
+    }
+
+    let next = (open + 1..close)
+        .map(|i| lines[i])
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("");
+    let indent = &next[..next.len() - next.trim_start().len()];
+    let mount = format!("{indent}Game\t\tcitadel/addons {MARK}");
+
+    let mut out = String::with_capacity(text.len() + mount.len() + nl.len());
+    for (i, line) in lines.iter().enumerate() {
+        if i == open + 1 {
+            out.push_str(&mount);
+            out.push_str(nl);
+        }
+        out.push_str(line);
+        if i + 1 < lines.len() {
+            out.push_str(nl);
+        }
+    }
+    Some(out)
+}
+
+/// Ensure the mount, writing the file when needed. Returns true when changed.
+/// The original is backed up once, before the first write.
+pub fn apply(game: &GamePaths) -> io::Result<bool> {
+    let path = game.gameinfo();
+    let text = fs::read_to_string(&path)?;
+    let Some(patched) = ensure_addons(&text) else {
+        return Ok(false);
+    };
+    let mut backup: PathBuf = path.clone().into_os_string().into();
+    let mut name = backup.into_os_string();
+    name.push(BACKUP_SUFFIX);
+    backup = name.into();
+    if !backup.exists() {
+        fs::copy(&path, &backup)?;
+    }
+    fs::write(&path, patched)?;
+    Ok(true)
+}
+
+fn is_addons_mount(line: &str) -> bool {
+    let code = line.split("//").next().unwrap_or("");
+    let mut tokens = code.split_whitespace().map(|t| t.trim_matches('"'));
+    matches!(
+        (tokens.next(), tokens.next()),
+        (Some(role), Some(path))
+            if role.eq_ignore_ascii_case("Game") && path.eq_ignore_ascii_case("citadel/addons")
+    )
+}
+
+fn matching_brace(lines: &[&str], open: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    for (i, line) in lines.iter().enumerate().skip(open) {
+        for ch in line.chars() {
+            match ch {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(i);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reapplies_on_vanilla_file() {
+        let out = ensure_addons(VANILLA).unwrap();
+        assert!(out.contains("Game\t\tcitadel/addons // cursed-apple-mod"));
+        assert!(ensure_addons(&out).is_none());
+    }
+
+    #[test]
+    fn dmm_block_counts_as_mounted() {
+        let text = VANILLA.replace(
+            "SearchPaths\n\t\t{",
+            "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/addons // dmm-search-path",
+        );
+        assert!(ensure_addons(&text).is_none());
+    }
+
+    #[test]
+    fn hand_added_block_counts_as_mounted() {
+        let text = VANILLA.replace(
+            "SearchPaths\n\t\t{",
+            "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/addons",
+        );
+        assert!(ensure_addons(&text).is_none());
+    }
+
+    #[test]
+    fn commented_mount_does_not_count() {
+        let text = VANILLA.replace(
+            "SearchPaths\n\t\t{",
+            "SearchPaths\n\t\t{\n\t\t\t// Game\t\tcitadel/addons",
+        );
+        assert!(ensure_addons(&text).is_some());
+    }
+
+    #[test]
+    fn mount_precedes_game_citadel() {
+        let out = ensure_addons(VANILLA).unwrap();
+        let ours = out.find("citadel/addons // cursed-apple-mod").unwrap();
+        let first_citadel = out.find("Game\t\t\t\tcitadel").unwrap();
+        assert!(ours < first_citadel);
+    }
+
+    #[test]
+    fn keeps_line_endings() {
+        let crlf = VANILLA.replace('\n', "\r\n");
+        let out = ensure_addons(&crlf).unwrap();
+        assert_eq!(out.matches('\n').count(), out.matches("\r\n").count());
+        assert!(out.contains("// cursed-apple-mod\r\n"));
+    }
+
+    #[test]
+    fn no_search_paths_is_left_alone() {
+        assert!(ensure_addons("\"GameInfo\"\n{\n}\n").is_none());
+    }
+
+    #[test]
+    fn mount_is_idempotent() {
+        let once = ensure_addons(VANILLA).unwrap();
+        assert_eq!(ensure_addons(&once), None);
+        assert_eq!(once.matches(MARK).count(), 1);
+    }
+
+    #[test]
+    fn backup_written_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        let citadel = tmp.path().join("game/citadel");
+        fs::create_dir_all(&citadel).unwrap();
+        fs::write(citadel.join("gameinfo.gi"), VANILLA).unwrap();
+        let game = GamePaths {
+            root: tmp.path().to_path_buf(),
+        };
+
+        assert!(apply(&game).unwrap());
+        assert!(!apply(&game).unwrap());
+
+        let written = fs::read_to_string(game.gameinfo()).unwrap();
+        assert!(written.contains(MARK));
+        let backup = citadel.join("gameinfo.gi.cursed-backup");
+        assert_eq!(fs::read_to_string(backup).unwrap(), VANILLA);
+    }
+
+    #[test]
+    fn missing_gameinfo_errors() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().to_path_buf(),
+        };
+        assert!(apply(&game).is_err());
+    }
+}
