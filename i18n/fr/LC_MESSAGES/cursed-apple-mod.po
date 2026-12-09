@@ -1,8 +1,212 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: cursed-apple-mod\n"
-"Language: fr\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+  "Project-Id-Version: cursed-apple-mod\n"
+  "Language: fr\n"
+  "MIME-Version: 1.0\n"
+  "Content-Type: text/plain; charset=UTF-8\n"
+  "Content-Transfer-Encoding: 8bit\n"
+  "Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "Store"
+msgstr "Boutique"
+
+msgid "Library"
+msgstr "Bibliothèque"
+
+msgid "Cfg"
+msgstr "Cfg"
+
+msgid "Share"
+msgstr "Partage"
+
+msgid "Settings"
+msgstr "Réglages"
+
+msgid "Off"
+msgstr "Désactivé"
+
+msgid "FPS settings are written into gameinfo.gi, which Deadlock reads at launch. No launch option needed. They are written again after every game update."
+msgstr "Les réglages FPS sont écrits dans gameinfo.gi, que Deadlock lit au lancement. Aucune option de lancement n'est nécessaire. Ils sont réécrits après chaque mise à jour du jeu."
+
+msgid "LOOKS ⟷ FRAMES"
+msgstr "BEAUTÉ ⟷ FLUIDITÉ"
+
+msgid "{} settings"
+msgstr "{} réglages"
+
+msgid "Active in gameinfo.gi."
+msgstr "Actif dans gameinfo.gi."
+
+msgid "Nothing written to gameinfo.gi yet."
+msgstr "Rien n'est encore écrit dans gameinfo.gi."
+
+msgid "CUSTOM LINES"
+msgstr "LIGNES PERSO"
+
+msgid "One convar per line, as name value (for example fps_max 240). Written after the tier, so they win."
+msgstr "Une convar par ligne, au format nom valeur (par exemple fps_max 240). Écrites après le cran, elles gagnent."
+
+msgid "Apply"
+msgstr "Appliquer"
+
+msgid "Skin"
+msgstr "Skin"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "UI"
+msgstr "UI"
+
+msgid "QoL"
+msgstr "QoL"
+
+msgid "Map"
+msgstr "Carte"
+
+msgid "Other"
+msgstr "Autre"
+
+msgid "Update available"
+msgstr "Mise à jour dispo"
+
+msgid "Uninstall"
+msgstr "Désinstaller"
+
+msgid "No Deadlock folder yet — set it in Settings to enable mods."
+msgstr "Aucun dossier Deadlock — indique-le dans Réglages pour activer les mods."
+
+msgid "No mods installed yet. Browse the Store to add some."
+msgstr "Aucun mod installé. Parcours la Boutique pour en ajouter."
+
+msgid "CURSED APPLE'S MODS"
+msgstr "CURSED APPLE'S MODS"
+
+msgid "FIRST LAUNCH"
+msgstr "PREMIER LANCEMENT"
+
+msgid "Deadlock is ready. Your addons folder and gameinfo.gi will be updated when you continue."
+msgstr "Deadlock est prêt. Ton dossier addons et gameinfo.gi seront mis à jour quand tu continueras."
+
+msgid "Deadlock was not found. Point to the folder that contains game/citadel, or continue and set it later in Settings."
+msgstr "Deadlock n'a pas été trouvé. Indique le dossier qui contient game/citadel, ou continue et règle-le plus tard dans Réglages."
+
+msgid "DEADLOCK FOLDER"
+msgstr "DOSSIER DEADLOCK"
+
+msgid "Path to the Deadlock folder"
+msgstr "Chemin du dossier Deadlock"
+
+msgid "Use path"
+msgstr "Utiliser"
+
+msgid "Detect"
+msgstr "Détecter"
+
+msgid "DEADLOCK MOD MANAGER"
+msgstr "DEADLOCK MOD MANAGER"
+
+msgid "{} mod(s) installed by Deadlock Mod Manager were found. Quit DMM first: its open window can rewrite the addons folder."
+msgstr "{} mod(s) installé(s) par Deadlock Mod Manager. Quitte DMM d'abord : sa fenêtre ouverte peut réécrire le dossier addons."
+
+msgid "Take over {} mod(s)"
+msgstr "Reprendre {} mod(s)"
+
+msgid "Start"
+msgstr "Commencer"
+
+msgid "Set up later"
+msgstr "Configurer plus tard"
+
+msgid "Path to the Deadlock folder (game/citadel)"
+msgstr "Chemin du dossier Deadlock (game/citadel)"
+
+msgid "Detect again"
+msgstr "Détecter à nouveau"
+
+msgid "Leave empty to detect through Steam. The addons folder and gameinfo.gi are updated only when a folder is set."
+msgstr "Laisse vide pour détecter via Steam. Le dossier addons et gameinfo.gi ne sont mis à jour que si un dossier est choisi."
+
+msgid "LANGUAGE"
+msgstr "LANGUE"
+
+msgid "System"
+msgstr "Système"
+
+msgid "English"
+msgstr "English"
+
+msgid "Français"
+msgstr "Français"
+
+msgid "Data: {}"
+msgstr "Données : {}"
+
+msgid "Cache: {}"
+msgstr "Cache : {}"
+
+msgid "A .cursed file keeps your GameBanana mods and FPS settings. Send it to a friend: their app downloads the mods again and restores the same list. Local mods stay on your disk and are not included."
+msgstr "Un fichier .cursed garde tes mods GameBanana et tes réglages FPS. Envoie-le à un ami : son appli retélécharge les mods et remet la même liste. Les mods locaux restent sur ton disque et ne sont pas inclus."
+
+msgid "EXPORT"
+msgstr "EXPORTER"
+
+msgid "Write a file from the current library and FPS tier."
+msgstr "Écrire un fichier depuis la bibliothèque et le cran FPS actuels."
+
+msgid "Path to the .cursed file"
+msgstr "Chemin du fichier .cursed"
+
+msgid "Write file"
+msgstr "Écrire"
+
+msgid "IMPORT"
+msgstr "IMPORTER"
+
+msgid "Choose a .cursed file: missing mods are downloaded, installed mods are toggled, and the FPS tier is written."
+msgstr "Choisis un fichier .cursed : les mods manquants sont téléchargés, les mods installés sont activés ou désactivés, et le cran FPS est écrit."
+
+msgid "Importing…"
+msgstr "Import en cours…"
+
+msgid "Import"
+msgstr "Importer"
+
+msgid "The file is plain JSON: mod ids, file ids and the cfg block. Nothing from the game is copied."
+msgstr "Le fichier est du JSON simple : ids de mods, ids de fichiers et bloc cfg. Rien du jeu n'est copié."
+
+msgid "Installed"
+msgstr "Installé"
+
+msgid "Back"
+msgstr "Retour"
+
+msgid "Loading…"
+msgstr "Chargement…"
+
+msgid "FILES · PICK ONE OR MORE"
+msgstr "FICHIERS · CHOISIS-EN UN OU PLUSIEURS"
+
+msgid "FILE"
+msgstr "FICHIER"
+
+msgid "Install"
+msgstr "Installer"
+
+msgid "Search GameBanana"
+msgstr "Rechercher sur GameBanana"
+
+msgid "Popular"
+msgstr "Populaires"
+
+msgid "Latest"
+msgstr "Récents"
+
+msgid "Updated"
+msgstr "Mis à jour"
+
+msgid "All"
+msgstr "Tous"
+
+msgid "Page {}"
+msgstr "Page {}"

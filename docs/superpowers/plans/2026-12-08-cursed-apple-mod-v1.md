@@ -268,8 +268,8 @@ tests/fixtures/                   captured GameBanana JSON, sample .dmm.json, sa
 
 ### Task 15: French translation
 
-- [ ] **Step 1:** `slint-tr-extractor -o i18n/cursed-apple-mod.pot ui/*.slint`; write `i18n/fr/LC_MESSAGES/cursed-apple-mod.po` (all strings; keep game terms — hero names, "Soul", item names — in English).
-- [ ] **Step 2 (verify):** `LANG=fr_FR.UTF-8 cargo run` → UI in French; switch to English in settings without restart. **Step 3:** commit `feat: French translation`.
+- [x] **Step 1:** `slint-tr-extractor -o i18n/cursed-apple-mod.pot ui/*.slint`; write `i18n/fr/LC_MESSAGES/cursed-apple-mod.po` (all strings; keep game terms — hero names, "Soul", item names — in English).
+- [x] **Step 2 (verify):** `LANG=fr_FR.UTF-8 cargo run` → UI in French; switch to English in settings without restart. **Step 3:** commit `feat: French translation`.
 
 ### Task 16: Deadlock font and hero portraits (`src/assets.rs`)
 

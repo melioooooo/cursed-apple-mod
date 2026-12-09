@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~88 %
+## Avancement : ~92 %
 
 | # | Étape | État |
 |---|---|---|
@@ -36,7 +36,7 @@ Documents complets :
 | 12 | Écrans Bibliothèque, Cfg, Réglages | ✅ fait, passe visuelle Deadlock faite (2026-12-09) |
 | 13 | Écran Boutique + installation | ✅ fait — test réseau `#[ignore]` d'une vraie install (`store::tests::installs_a_real_mod`) ; à confirmer en jeu |
 | 14 | Écran Partage + premier lancement | ✅ fait — export → wipe → import vérifié, reprise DMM dans l'onboarding (2026-12-09) |
-| 15 | Traduction française | à faire |
+| 15 | Traduction française | ✅ fait — 68 chaînes `.slint` traduites, bascule à chaud (2026-12-09) |
 | 16 | Police et portraits Deadlock | 🟡 polices faites (`src/assets.rs`), portraits à faire |
 | 17 | Mesures RAM, README, release v0.1.0 | à faire |
 
@@ -84,6 +84,7 @@ Documents complets :
 - **Onboarding** au premier lancement (aucun `settings.json`) : détection Steam, champ de dossier, montage de `gameinfo.gi`, et reprise DMM proposée avec le rappel « quitte DMM d'abord ». Vérifié : mod DMM (skin réel) repris, activé, manifeste renommé `.dmm.json.cursed-adopted`, slot conservé. L'overlay se ferme sur « start » et enregistre les réglages.
 - Aides debug (`#[cfg(debug_assertions)]`) : `CURSED_PAGE=<n>`, `CURSED_EXPORT=<fichier>`, `CURSED_IMPORT=<fichier>`, `CURSED_TAKEOVER=1`. Elles ont servi aux captures et aux essais sans cliquer.
 - Piège corrigé : `fetch_and_extract` laisse les VPK dans son dossier de travail ; l'import doit les déplacer vers le store **avant** de supprimer ce dossier (sinon `os error 2`).
+- **Traduction** : 68 chaînes `@tr` des écrans traduites dans `i18n/fr/LC_MESSAGES/cursed-apple-mod.po` ; les termes de jeu (Skin, Audio, UI, QoL, noms de héros, noms de fichiers) restent en anglais. Deux pièges Slint : le contexte de traduction par défaut est le nom du composant (donc `.po` avec `msgctxt`), réglé par `with_default_translation_context(None)` dans `build.rs` ; et `select_bundled_translation` doit être appelé **après** la création de la première fenêtre, sinon il ne fait rien. Les notifications écrites en Rust restent en anglais pour l'instant.
 
 ## Compiler
 
@@ -97,6 +98,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme). Étapes 2 à 14 faites (toute la logique métier et les écrans, hors traduction). Rendu visuel Deadlock appliqué.
+Étape 1 relue (scaffold conforme). Étapes 2 à 15 faites (logique métier, écrans, partage/onboarding, traduction). Rendu visuel Deadlock appliqué.
 
-Prochaine action : **étape 15 (traduction française)**, puis étape 16 (portraits de héros ; les polices sont faites) et étape 17 (mesures RAM, README, release v0.1.0). Les vérifications dans le vrai jeu restent à faire à la maison : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Prochaine action : **étape 16 (portraits de héros ; les polices sont faites)**, puis étape 17 (mesures RAM, README, release v0.1.0). Les vérifications dans le vrai jeu restent à faire à la maison : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel, et un passage de l'interface en français sur une session déverrouillée. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.

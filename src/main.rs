@@ -130,7 +130,6 @@ fn main() -> Result<(), slint::PlatformError> {
         .language
         .clone()
         .unwrap_or_else(system_language);
-    let _ = slint::select_bundled_translation(&language);
 
     // Fonts come from the real install even when CURSED_GAME_DIR points at a fake one.
     if let Some(fonts_from) = app
@@ -144,6 +143,8 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let ui = AppWindow::new()?;
+    // The translation must be selected after the first component exists.
+    let _ = slint::select_bundled_translation(&language);
     // Dev aid for screenshots: open on a given page (0 Store … 4 Settings).
     if let Some(page) = std::env::var("CURSED_PAGE")
         .ok()
