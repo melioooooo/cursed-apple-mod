@@ -278,8 +278,9 @@ tests/fixtures/                   captured GameBanana JSON, sample .dmm.json, sa
 - Produces: `pub fn fonts(game: &GamePaths) -> Vec<(String, Vec<u8>)>` (`panorama/fonts/*.ttf|otf`); `pub fn register_fonts(game)` registers them with Slint at startup (check the Slint 1.19 API for runtime font registration; if none, write them to `cache/fonts/` and point fontconfig/`FONTCONFIG_FILE` on Linux and `AddFontResourceExW` on Windows, process-private); `pub fn portrait(game, hero: &str) -> Option<slint::Image>`: find the hero card image under `panorama/images/heroes/`; decode only if the `.vtex_c` data block is embedded PNG/JPEG (search for the PNG/JPEG signature); otherwise None and the UI shows the hero name.
 - Theme picks the Deadlock heading and body families by name; if absent, falls back to the system serif with no error.
 
-- [ ] **Step 1: Failing tests**: `fonts_from_vpk` (test VPK with `panorama/fonts/x.ttf` → 1 entry), `portrait_png_embedded` (bytes with junk + PNG signature + tiny PNG → Some), `portrait_unknown_none`.
-- [ ] **Step 2:** implement; **Step 3 (verify):** screenshot with the real font and portraits; commit `feat: Deadlock font and portraits from the game files`.
+- [x] **Step 1: Failing tests**: `fonts_from_vpk` (test VPK with `panorama/fonts/x.ttf` → 1 entry), `portrait_png_embedded` (bytes with junk + PNG signature + tiny PNG → Some), `portrait_unknown_none`.
+- [x] **Step 2:** implement; **Step 3 (verify):** screenshot with the real font and portraits; commit `feat: Deadlock font and portraits from the game files`.
+  - Reality check: the fonts are plain files under `game/citadel/panorama/fonts/`, not in the VPKs; `font_files` + `register_fonts` cover them. Portraits are read from `pak01_dir.vpk`, matched on `panorama/images/heroes/` and the hero slug, and only decoded when the `.vtex_c` embeds a PNG/JPEG. Real portraits still need a home-PC screenshot.
 
 ### Task 17: Measure, package, release
 

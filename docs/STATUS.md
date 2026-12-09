@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~92 %
+## Avancement : ~94 %
 
 | # | Étape | État |
 |---|---|---|
@@ -37,7 +37,7 @@ Documents complets :
 | 13 | Écran Boutique + installation | ✅ fait — test réseau `#[ignore]` d'une vraie install (`store::tests::installs_a_real_mod`) ; à confirmer en jeu |
 | 14 | Écran Partage + premier lancement | ✅ fait — export → wipe → import vérifié, reprise DMM dans l'onboarding (2026-12-09) |
 | 15 | Traduction française | ✅ fait — 68 chaînes `.slint` traduites, bascule à chaud (2026-12-09) |
-| 16 | Police et portraits Deadlock | 🟡 polices faites (`src/assets.rs`), portraits à faire |
+| 16 | Police et portraits Deadlock | ✅ polices + portraits faits (`src/assets.rs`) — rendu réel à confirmer à la maison |
 | 17 | Mesures RAM, README, release v0.1.0 | à faire |
 
 ## Mesures actuelles (fenêtre vide, 4 s après lancement, Fedora)
@@ -85,6 +85,7 @@ Documents complets :
 - Aides debug (`#[cfg(debug_assertions)]`) : `CURSED_PAGE=<n>`, `CURSED_EXPORT=<fichier>`, `CURSED_IMPORT=<fichier>`, `CURSED_TAKEOVER=1`. Elles ont servi aux captures et aux essais sans cliquer.
 - Piège corrigé : `fetch_and_extract` laisse les VPK dans son dossier de travail ; l'import doit les déplacer vers le store **avant** de supprimer ce dossier (sinon `os error 2`).
 - **Traduction** : 68 chaînes `@tr` des écrans traduites dans `i18n/fr/LC_MESSAGES/cursed-apple-mod.po` ; les termes de jeu (Skin, Audio, UI, QoL, noms de héros, noms de fichiers) restent en anglais. Deux pièges Slint : le contexte de traduction par défaut est le nom du composant (donc `.po` avec `msgctxt`), réglé par `with_default_translation_context(None)` dans `build.rs` ; et `select_bundled_translation` doit être appelé **après** la création de la première fenêtre, sinon il ne fait rien. Les notifications écrites en Rust restent en anglais pour l'instant.
+- **Portraits** : `assets::portrait` ouvre `pak01_dir.vpk`, cherche les chemins `panorama/images/heroes/` qui portent le nom du héros (préférence `_card`, `portrait`, dossier du héros), puis ne décode que si le `.vtex_c` contient une signature PNG ou JPEG. L'image est affichée à côté du titre de section « SKINS · HÉROS », mise en cache pour la session. Si l'art n'est pas embarqué, le titre reste seul. Tests sur VPK synthétique ; les vrais noms de cartes Deadlock restent à confirmer sur le PC maison.
 
 ## Compiler
 
@@ -98,6 +99,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme). Étapes 2 à 15 faites (logique métier, écrans, partage/onboarding, traduction). Rendu visuel Deadlock appliqué.
+Étape 1 relue (scaffold conforme). Étapes 2 à 16 faites (logique métier, écrans, partage/onboarding, traduction, portraits).
 
-Prochaine action : **étape 16 (portraits de héros ; les polices sont faites)**, puis étape 17 (mesures RAM, README, release v0.1.0). Les vérifications dans le vrai jeu restent à faire à la maison : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel, et un passage de l'interface en français sur une session déverrouillée. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Prochaine action : **étape 17 (mesures RAM, README, release v0.1.0)**. Les vérifications dans le vrai jeu restent à faire à la maison : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel, et un passage de l'interface en français sur une session déverrouillée. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.

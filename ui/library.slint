@@ -9,6 +9,7 @@ export struct ModRow {
     enabled: bool,
     conflict: string,
     update: bool,
+    portrait: image,
 }
 
 component ModRowView inherits Rectangle {
@@ -37,8 +38,30 @@ component ModRowView inherits Rectangle {
         padding: entry.id == "" ? 0px : Theme.space-s;
         spacing: 4px;
 
-        if entry.id == "": SectionLabel {
-            text: entry.name;
+        if entry.id == "": HorizontalLayout {
+            alignment: center;
+            spacing: Theme.space-s;
+
+            if entry.portrait.width > 0: Rectangle {
+                width: 30px;
+                height: 42px;
+                background: Theme.background;
+                border-width: Theme.hairline;
+                border-color: Theme.rule;
+                clip: true;
+
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: entry.portrait;
+                    image-fit: cover;
+                }
+            }
+
+            SectionLabel {
+                text: entry.name;
+                horizontal-stretch: 1;
+            }
         }
 
         if entry.id != "": HorizontalLayout {

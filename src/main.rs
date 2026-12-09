@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use slint::{ModelRc, VecModel};
+use slint::{Image, ModelRc, VecModel};
 
 use classify::Kind;
 use library::{InstalledMod, Library};
@@ -39,6 +39,8 @@ struct App {
     dmm: Option<Vec<dmm::DmmMod>>,
     /// One import or DMM takeover at a time.
     busy: bool,
+    /// Hero portraits decoded once per session; `None` means no embedded image.
+    portraits: RefCell<std::collections::HashMap<String, Option<Image>>>,
 }
 
 thread_local! {
@@ -124,6 +126,7 @@ fn main() -> Result<(), slint::PlatformError> {
         first_run,
         dmm,
         busy: false,
+        portraits: Default::default(),
     };
     let language = app
         .settings
@@ -858,6 +861,7 @@ fn switch_game(app: &mut App, found: game::GamePaths) {
     }
     app.settings.game_dir = Some(found.root.clone());
     app.game = Some(found);
+    app.portraits.borrow_mut().clear();
     app.dmm = app
         .game
         .as_ref()
@@ -969,12 +973,13 @@ fn refresh_library(ui: &AppWindow, app: &App) {
 
     for (hero, mut mods) in skins {
         mods.sort_by(|a, b| (a.order, &a.name).cmp(&(b.order, &b.name)));
+        let portrait = portrait_for(app, &hero);
         let hero = if hero.is_empty() {
             "Other".to_string()
         } else {
             hero_label(&hero)
         };
-        rows.push(section_row(format!("SKINS · {hero}").as_str()));
+        rows.push(section_row(format!("SKINS · {hero}").as_str(), portrait));
         rows.extend(
             mods.into_iter()
                 .map(|m| mod_row(m, &conflict_lines, &app.store.updates)),
@@ -983,7 +988,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
 
     for mut mods in others.into_values() {
         mods.sort_by(|a, b| (a.order, &a.name).cmp(&(b.order, &b.name)));
-        rows.push(section_row(kind_title(mods[0].kind)));
+        rows.push(section_row(kind_title(mods[0].kind), Image::default()));
         rows.extend(
             mods.into_iter()
                 .map(|m| mod_row(m, &conflict_lines, &app.store.updates)),
@@ -994,7 +999,25 @@ fn refresh_library(ui: &AppWindow, app: &App) {
     ui.set_has_game(app.game.is_some());
 }
 
-fn section_row(title: &str) -> ModRow {
+fn portrait_for(app: &App, hero: &str) -> Image {
+    let key = assets::hero_key(hero);
+    if key.is_empty() {
+        return Image::default();
+    }
+    let mut cache = app.portraits.borrow_mut();
+    if let Some(found) = cache.get(&key) {
+        return found.clone().unwrap_or_default();
+    }
+    let found = app
+        .game
+        .as_ref()
+        .and_then(|game| assets::portrait(game, &key));
+    let image = found.clone().unwrap_or_default();
+    cache.insert(key, found);
+    image
+}
+
+fn section_row(title: &str, portrait: Image) -> ModRow {
     ModRow {
         id: "".into(),
         name: title.into(),
@@ -1003,6 +1026,7 @@ fn section_row(title: &str) -> ModRow {
         enabled: false,
         conflict: "".into(),
         update: false,
+        portrait,
     }
 }
 
@@ -1028,6 +1052,7 @@ fn mod_row(
             .unwrap_or_default()
             .into(),
         update: matches!(installed.source, library::Source::GameBanana { mod_id, .. } if updates.contains(&mod_id)),
+        portrait: Image::default(),
     }
 }
 
