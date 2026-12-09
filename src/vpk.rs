@@ -175,70 +175,71 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
+/// Build a small VPK v2 (all data in the dir file) for tests.
+#[cfg(test)]
+pub(crate) fn synthetic(files: &[(&str, &[u8])]) -> Vec<u8> {
+    use std::collections::BTreeMap;
+
+    type Tree<'a> = BTreeMap<&'a str, BTreeMap<&'a str, Vec<(&'a str, &'a [u8])>>>;
+
+    let mut exts: Tree = BTreeMap::new();
+    for (path, bytes) in files {
+        let (stem, ext) = path.rsplit_once('.').expect("test path needs an extension");
+        let (dir, name) = stem.rsplit_once('/').unwrap_or((" ", stem));
+        exts.entry(ext)
+            .or_default()
+            .entry(dir)
+            .or_default()
+            .push((name, *bytes));
+    }
+
+    let mut tree = Vec::new();
+    let mut data = Vec::new();
+    for (ext, dirs) in &exts {
+        tree.extend_from_slice(ext.as_bytes());
+        tree.push(0);
+        for (dir, names) in dirs {
+            tree.extend_from_slice(dir.as_bytes());
+            tree.push(0);
+            for (name, bytes) in names {
+                tree.extend_from_slice(name.as_bytes());
+                tree.push(0);
+                tree.extend_from_slice(&0u32.to_le_bytes()); // crc
+                tree.extend_from_slice(&0u16.to_le_bytes()); // preload
+                tree.extend_from_slice(&0x7FFFu16.to_le_bytes()); // in-dir
+                tree.extend_from_slice(&(data.len() as u32).to_le_bytes());
+                tree.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+                tree.extend_from_slice(&0xFFFFu16.to_le_bytes());
+                data.extend_from_slice(bytes);
+            }
+            tree.push(0); // end of names
+        }
+        tree.push(0); // end of dirs
+    }
+    tree.push(0); // end of extensions
+
+    let mut out = Vec::new();
+    out.extend_from_slice(&0x55AA_1234u32.to_le_bytes());
+    out.extend_from_slice(&2u32.to_le_bytes());
+    out.extend_from_slice(&(tree.len() as u32).to_le_bytes());
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&0u32.to_le_bytes()); // archive md5 section
+    out.extend_from_slice(&0u32.to_le_bytes()); // other md5 section
+    out.extend_from_slice(&0u32.to_le_bytes()); // signature section
+    out.extend_from_slice(&tree);
+    out.extend_from_slice(&data);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
 
-    /// Minimal VPK v2 writer, all file data inside the `_dir` file.
-    fn build_vpk(files: &[(&str, &[u8])]) -> Vec<u8> {
-        use std::collections::BTreeMap;
-
-        type Tree<'a> = BTreeMap<&'a str, BTreeMap<&'a str, Vec<(&'a str, &'a [u8])>>>;
-
-        let mut exts: Tree = BTreeMap::new();
-        for (path, bytes) in files {
-            let (stem, ext) = path.rsplit_once('.').expect("test path needs an extension");
-            let (dir, name) = stem.rsplit_once('/').unwrap_or((" ", stem));
-            exts.entry(ext)
-                .or_default()
-                .entry(dir)
-                .or_default()
-                .push((name, *bytes));
-        }
-
-        let mut tree = Vec::new();
-        let mut data = Vec::new();
-        for (ext, dirs) in &exts {
-            tree.extend_from_slice(ext.as_bytes());
-            tree.push(0);
-            for (dir, names) in dirs {
-                tree.extend_from_slice(dir.as_bytes());
-                tree.push(0);
-                for (name, bytes) in names {
-                    tree.extend_from_slice(name.as_bytes());
-                    tree.push(0);
-                    tree.extend_from_slice(&0u32.to_le_bytes()); // crc
-                    tree.extend_from_slice(&0u16.to_le_bytes()); // preload
-                    tree.extend_from_slice(&0x7FFFu16.to_le_bytes()); // in-dir
-                    tree.extend_from_slice(&(data.len() as u32).to_le_bytes());
-                    tree.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
-                    tree.extend_from_slice(&0xFFFFu16.to_le_bytes());
-                    data.extend_from_slice(bytes);
-                }
-                tree.push(0); // end of names
-            }
-            tree.push(0); // end of dirs
-        }
-        tree.push(0); // end of extensions
-
-        let mut out = Vec::new();
-        out.extend_from_slice(&0x55AA_1234u32.to_le_bytes());
-        out.extend_from_slice(&2u32.to_le_bytes());
-        out.extend_from_slice(&(tree.len() as u32).to_le_bytes());
-        out.extend_from_slice(&(data.len() as u32).to_le_bytes());
-        out.extend_from_slice(&0u32.to_le_bytes()); // archive md5 section
-        out.extend_from_slice(&0u32.to_le_bytes()); // other md5 section
-        out.extend_from_slice(&0u32.to_le_bytes()); // signature section
-        out.extend_from_slice(&tree);
-        out.extend_from_slice(&data);
-        out
-    }
-
     fn write_vpk(files: &[(&str, &[u8])]) -> (tempfile::TempDir, std::path::PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("pak01_dir.vpk");
-        fs::write(&path, build_vpk(files)).unwrap();
+        fs::write(&path, synthetic(files)).unwrap();
         (tmp, path)
     }
 

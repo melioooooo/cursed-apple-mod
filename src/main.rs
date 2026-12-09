@@ -6,6 +6,8 @@ mod classify;
 mod game;
 #[allow(dead_code)] // wired in from Task 14 (onboarding)
 mod gameinfo;
+#[allow(dead_code)] // wired into the UI in Task 12
+mod library;
 #[allow(dead_code)] // wired into the library/store in Tasks 6 and 8
 mod vpk;
 

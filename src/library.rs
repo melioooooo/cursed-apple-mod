@@ -1,0 +1,543 @@
+//! Installed mods: store copies, addons `pakNN` slots, conflicts.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::classify::Kind;
+use crate::game::GamePaths;
+use crate::vpk;
+
+const STORE: &str = "store";
+const INDEX: &str = "library.json";
+const MAX_SLOT: u8 = 99;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(tag = "type")]
+pub enum Source {
+    #[serde(rename = "gamebanana")]
+    GameBanana {
+        mod_id: u64,
+        file_ids: Vec<u64>,
+        version: i64,
+    },
+    #[serde(rename = "local")]
+    Local,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct InstalledVpk {
+    pub stored: PathBuf,
+    pub files: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct InstalledMod {
+    pub id: String,
+    pub name: String,
+    pub kind: Kind,
+    pub hero: Option<String>,
+    pub source: Source,
+    pub vpks: Vec<InstalledVpk>,
+    pub enabled: bool,
+    pub order: u32,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct Index {
+    #[serde(default)]
+    mods: Vec<InstalledMod>,
+    #[serde(default)]
+    slots: BTreeMap<u8, PathBuf>,
+}
+
+pub struct Library {
+    pub mods: Vec<InstalledMod>,
+    slots: BTreeMap<u8, PathBuf>,
+    data: PathBuf,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Conflict {
+    pub path: String,
+    pub winner: String,
+    pub losers: Vec<String>,
+}
+
+impl Library {
+    pub fn load(data: &Path) -> io::Result<Self> {
+        let file = data.join(INDEX);
+        let (mods, slots) = match fs::read(&file) {
+            Ok(bytes) => {
+                let index: Index = serde_json::from_slice(&bytes).map_err(|e| {
+                    io::Error::new(io::ErrorKind::InvalidData, format!("library.json: {e}"))
+                })?;
+                (index.mods, index.slots)
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (Vec::new(), BTreeMap::new()),
+            Err(e) => return Err(e),
+        };
+        Ok(Self {
+            mods,
+            slots,
+            data: data.to_path_buf(),
+        })
+    }
+
+    pub fn save(&self) -> io::Result<()> {
+        fs::create_dir_all(&self.data)?;
+        let index = Index {
+            mods: self.mods.clone(),
+            slots: self.slots.clone(),
+        };
+        let json = serde_json::to_vec_pretty(&index)
+            .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+        let target = self.data.join(INDEX);
+        let temp = self.data.join("library.json.tmp");
+        fs::write(&temp, json)?;
+        match fs::rename(&temp, &target) {
+            Ok(()) => Ok(()),
+            Err(_) if target.exists() => {
+                fs::remove_file(&target)?;
+                fs::rename(&temp, &target)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Move VPK files into the store and register the mod (disabled).
+    pub fn add(
+        &mut self,
+        name: &str,
+        kind: Kind,
+        hero: Option<&str>,
+        source: Source,
+        vpk_files: Vec<PathBuf>,
+    ) -> io::Result<String> {
+        let id = match &source {
+            Source::GameBanana { mod_id, .. } => format!("gb-{mod_id}"),
+            Source::Local => (1u32..)
+                .map(|n| format!("local-{n}"))
+                .find(|id| !self.mods.iter().any(|m| &m.id == id))
+                .unwrap(),
+        };
+        if self.mods.iter().any(|m| m.id == id) {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("mod {id} is already installed"),
+            ));
+        }
+
+        let dir = self.data.join(STORE).join(&id);
+        fs::create_dir_all(&dir)?;
+        let mut vpks = Vec::with_capacity(vpk_files.len());
+        for file in vpk_files {
+            let file_name = file
+                .file_name()
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidInput, "VPK path has no file name")
+                })?
+                .to_owned();
+            let stored = dir.join(&file_name);
+            move_file(&file, &stored)?;
+            let files = vpk::list_paths(&stored)?;
+            vpks.push(InstalledVpk { stored, files });
+        }
+
+        let order = self.mods.iter().map(|m| m.order).max().unwrap_or(0) + 1;
+        self.mods.push(InstalledMod {
+            id: id.clone(),
+            name: name.to_string(),
+            kind,
+            hero: hero.map(|h| h.to_ascii_lowercase()),
+            source,
+            vpks,
+            enabled: false,
+            order,
+        });
+        self.save()?;
+        Ok(id)
+    }
+
+    /// Enable or disable a mod. Enabling a skin disables other skins of the
+    /// same hero. Always re-syncs the addons folder.
+    pub fn set_enabled(&mut self, id: &str, on: bool, game: &GamePaths) -> io::Result<()> {
+        let (kind, hero) = {
+            let m = self.get(id)?;
+            (m.kind, m.hero.clone())
+        };
+        if on
+            && kind == Kind::Skin
+            && let Some(hero) = &hero
+        {
+            let same_hero: Vec<String> = self
+                .mods
+                .iter()
+                .filter(|m| {
+                    m.id != id
+                        && m.enabled
+                        && m.kind == Kind::Skin
+                        && m.hero
+                            .as_deref()
+                            .is_some_and(|h| h.eq_ignore_ascii_case(hero))
+                })
+                .map(|m| m.id.clone())
+                .collect();
+            for other in same_hero {
+                if let Some(m) = self.mods.iter_mut().find(|m| m.id == other) {
+                    m.enabled = false;
+                }
+            }
+        }
+        self.get_mut(id)?.enabled = on;
+        self.save()?;
+        self.sync(game)
+    }
+
+    pub fn set_kind(&mut self, id: &str, kind: Kind) -> io::Result<()> {
+        self.get_mut(id)?.kind = kind;
+        self.save()
+    }
+
+    pub fn remove(&mut self, id: &str, game: &GamePaths) -> io::Result<()> {
+        let index = self
+            .mods
+            .iter()
+            .position(|m| m.id == id)
+            .ok_or_else(|| not_found(id))?;
+        let removed = self.mods.remove(index);
+        match fs::remove_dir_all(self.data.join(STORE).join(&removed.id)) {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        self.sync(game)
+    }
+
+    /// Remove our previously placed `pakNN` files, then place every enabled
+    /// VPK in the lowest free slot 1..=99 without ever touching foreign files.
+    pub fn sync(&mut self, game: &GamePaths) -> io::Result<()> {
+        let addons = game.addons();
+        fs::create_dir_all(&addons)?;
+
+        for nn in self.slots.keys() {
+            match fs::remove_file(addons.join(pak_name(*nn))) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+        }
+        self.slots.clear();
+
+        let mut enabled: Vec<usize> = (0..self.mods.len())
+            .filter(|&i| self.mods[i].enabled)
+            .collect();
+        enabled.sort_by_key(|&i| self.mods[i].order);
+
+        for index in enabled {
+            let stored: Vec<PathBuf> = self.mods[index]
+                .vpks
+                .iter()
+                .map(|v| v.stored.clone())
+                .collect();
+            for stored in stored {
+                let nn = (1..=MAX_SLOT)
+                    .find(|nn| !addons.join(pak_name(*nn)).exists())
+                    .ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::StorageFull, "no free pak slot (1..=99)")
+                    })?;
+                link_or_copy(&stored, &addons.join(pak_name(nn)))?;
+                self.slots.insert(nn, stored);
+            }
+        }
+
+        self.save()?;
+
+        if game.gameinfo().is_file() {
+            crate::gameinfo::apply(game)?;
+        }
+        Ok(())
+    }
+
+    /// Files touched by more than one enabled mod. The winner is the mod
+    /// placed in the lower `pakNN` slot, i.e. the one with the lower order.
+    pub fn conflicts(&self) -> Vec<Conflict> {
+        let mut enabled: Vec<&InstalledMod> = self.mods.iter().filter(|m| m.enabled).collect();
+        enabled.sort_by_key(|m| m.order);
+
+        let mut by_path: BTreeMap<&str, Vec<&InstalledMod>> = BTreeMap::new();
+        for m in enabled {
+            for vpk in &m.vpks {
+                for file in &vpk.files {
+                    let owners = by_path.entry(file.as_str()).or_default();
+                    if !owners.iter().any(|owner| owner.id == m.id) {
+                        owners.push(m);
+                    }
+                }
+            }
+        }
+
+        by_path
+            .into_iter()
+            .filter(|(_, owners)| owners.len() > 1)
+            .map(|(path, owners)| Conflict {
+                path: path.to_string(),
+                winner: owners[0].id.clone(),
+                losers: owners[1..].iter().map(|m| m.id.clone()).collect(),
+            })
+            .collect()
+    }
+
+    fn get(&self, id: &str) -> io::Result<&InstalledMod> {
+        self.mods
+            .iter()
+            .find(|m| m.id == id)
+            .ok_or_else(|| not_found(id))
+    }
+
+    fn get_mut(&mut self, id: &str) -> io::Result<&mut InstalledMod> {
+        self.mods
+            .iter_mut()
+            .find(|m| m.id == id)
+            .ok_or_else(|| not_found(id))
+    }
+}
+
+fn pak_name(slot: u8) -> String {
+    format!("pak{slot:02}_dir.vpk")
+}
+
+fn not_found(id: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::NotFound, format!("mod {id} not found"))
+}
+
+fn move_file(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::rename(from, to) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            fs::copy(from, to)?;
+            fs::remove_file(from)
+        }
+    }
+}
+
+fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::hard_link(from, to) {
+        Ok(()) => Ok(()),
+        Err(_) => fs::copy(from, to).map(|_| ()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Ctx {
+        tmp: tempfile::TempDir,
+        game: GamePaths,
+        lib: Library,
+    }
+
+    fn setup() -> Ctx {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        fs::create_dir_all(game.addons()).unwrap();
+        let lib = Library::load(&tmp.path().join("data")).unwrap();
+        Ctx { tmp, game, lib }
+    }
+
+    impl Ctx {
+        fn vpk(&self, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
+            let dir = self
+                .tmp
+                .path()
+                .join("incoming")
+                .join(name.replace(".vpk", ""));
+            fs::create_dir_all(&dir).unwrap();
+            let path = dir.join(name);
+            fs::write(&path, vpk::synthetic(files)).unwrap();
+            path
+        }
+
+        fn placed(&self, slot: u8) -> PathBuf {
+            self.game.addons().join(format!("pak{slot:02}_dir.vpk"))
+        }
+    }
+
+    #[test]
+    fn enable_places_pak_files() {
+        let mut ctx = setup();
+        let files: &[(&str, &[u8])] = &[("materials/models/heroes/haze/haze.vmat_c", b"skin")];
+        let src = ctx.vpk("a.vpk", files);
+        let id = ctx
+            .lib
+            .add(
+                "Haze skin",
+                Kind::Skin,
+                Some("haze"),
+                Source::Local,
+                vec![src],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+
+        assert!(ctx.placed(1).is_file());
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), vpk::synthetic(files));
+    }
+
+    #[test]
+    fn disable_removes_only_ours() {
+        let mut ctx = setup();
+        let src = ctx.vpk("a.vpk", &[("materials/x.vmat_c", b"a")]);
+        let id = ctx
+            .lib
+            .add("A", Kind::Skin, None, Source::Local, vec![src])
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        let stored = ctx.lib.mods[0].vpks[0].stored.clone();
+
+        ctx.lib.set_enabled(&id, false, &ctx.game).unwrap();
+        assert!(!ctx.placed(1).exists());
+        assert!(stored.is_file());
+    }
+
+    #[test]
+    fn sync_skips_foreign_slots() {
+        let mut ctx = setup();
+        fs::write(ctx.placed(1), b"foreign").unwrap();
+
+        let src = ctx.vpk("a.vpk", &[("materials/x.vmat_c", b"ours")]);
+        let id = ctx
+            .lib
+            .add("A", Kind::Skin, None, Source::Local, vec![src])
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), b"foreign");
+        assert!(ctx.placed(2).is_file());
+
+        ctx.lib.set_enabled(&id, false, &ctx.game).unwrap();
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), b"foreign");
+        assert!(!ctx.placed(2).exists());
+    }
+
+    #[test]
+    fn one_skin_per_hero() {
+        let mut ctx = setup();
+        let first = ctx
+            .lib
+            .add(
+                "Haze A",
+                Kind::Skin,
+                Some("haze"),
+                Source::Local,
+                vec![ctx.vpk("a.vpk", &[("materials/a.vmat_c", b"a")])],
+            )
+            .unwrap();
+        let second = ctx
+            .lib
+            .add(
+                "Haze B",
+                Kind::Skin,
+                Some("haze"),
+                Source::Local,
+                vec![ctx.vpk("b.vpk", &[("materials/b.vmat_c", b"b")])],
+            )
+            .unwrap();
+        let audio = ctx
+            .lib
+            .add(
+                "Sound",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![ctx.vpk("c.vpk", &[("sounds/c.vsnd_c", b"c")])],
+            )
+            .unwrap();
+
+        ctx.lib.set_enabled(&first, true, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&audio, true, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&second, true, &ctx.game).unwrap();
+
+        let state = |id: &str| ctx.lib.mods.iter().find(|m| m.id == id).unwrap().enabled;
+        assert!(!state(&first));
+        assert!(state(&second));
+        assert!(state(&audio));
+    }
+
+    #[test]
+    fn conflicts_reported() {
+        let mut ctx = setup();
+        let first = ctx
+            .lib
+            .add(
+                "HUD A",
+                Kind::Ui,
+                None,
+                Source::Local,
+                vec![ctx.vpk("a.vpk", &[("panorama/hud/x.vxml_c", b"a")])],
+            )
+            .unwrap();
+        let second = ctx
+            .lib
+            .add(
+                "HUD B",
+                Kind::Ui,
+                None,
+                Source::Local,
+                vec![ctx.vpk("b.vpk", &[("panorama/hud/x.vxml_c", b"b")])],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&first, true, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&second, true, &ctx.game).unwrap();
+
+        let conflicts = ctx.lib.conflicts();
+        assert_eq!(conflicts.len(), 1);
+        assert_eq!(conflicts[0].path, "panorama/hud/x.vxml_c");
+        assert_eq!(conflicts[0].winner, first);
+        assert_eq!(conflicts[0].losers, vec![second]);
+    }
+
+    #[test]
+    fn survives_reload() {
+        let mut ctx = setup();
+        let src = ctx.vpk("a.vpk", &[("materials/x.vmat_c", b"a")]);
+        let id = ctx
+            .lib
+            .add("A", Kind::Skin, None, Source::Local, vec![src])
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        let slots = ctx.lib.slots.clone();
+        let data = ctx.tmp.path().join("data");
+
+        let reloaded = Library::load(&data).unwrap();
+        assert_eq!(reloaded.mods.len(), 1);
+        assert_eq!(reloaded.mods[0].id, id);
+        assert_eq!(reloaded.slots, slots);
+        assert_eq!(reloaded.slots.len(), 1);
+    }
+
+    #[test]
+    fn duplicate_gamebanana_mod_rejected() {
+        let mut ctx = setup();
+        let source = || Source::GameBanana {
+            mod_id: 42,
+            file_ids: vec![1],
+            version: 0,
+        };
+        let src = ctx.vpk("a.vpk", &[("materials/x.vmat_c", b"a")]);
+        ctx.lib
+            .add("A", Kind::Skin, None, source(), vec![src])
+            .unwrap();
+        let again = ctx.vpk("b.vpk", &[("materials/y.vmat_c", b"b")]);
+        let err = ctx
+            .lib
+            .add("B", Kind::Skin, None, source(), vec![again])
+            .unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+    }
+}

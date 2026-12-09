@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~29 %
+## Avancement : ~35 %
 
 | # | Étape | État |
 |---|---|---|
@@ -27,8 +27,8 @@ Documents complets :
 | 3 | `gameinfo.gi` : activer le dossier addons (+ sauvegarde) | ✅ fait — 10 tests, sauvegarde `.cursed-backup` unique |
 | 4 | Lecteur VPK | ✅ fait — 8 tests + 1 test réel `#[ignore]` |
 | 5 | Type de mod + héros | ✅ fait — 11 tests, fixture catégories réel |
-| 6 | Bibliothèque, placement des `pakNN_dir.vpk`, conflits | ⏳ prochaine étape |
-| 7 | Archives zip / 7z / rar | à faire |
+| 6 | Bibliothèque, placement des `pakNN_dir.vpk`, conflits | ✅ fait — 7 tests |
+| 7 | Archives zip / 7z / rar | ⏳ prochaine étape |
 | 8 | API GameBanana + miniatures | à faire |
 | 9 | Cfg FPS + réglages | à faire |
 | 10 | Fichier de partage `.cursed` | à faire |
@@ -72,6 +72,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme : fenêtre + nav 5 pages, thème Deadlock, CI Linux/Windows, i18n vide, rendu logiciel par défaut documenté). Étapes 2 à 5 faites.
+Étape 1 relue (scaffold conforme). Étapes 2 à 6 faites.
 
-Prochaine action : étape 6 — bibliothèque (`data/store`, slots `pakNN`, activation/désactivation, un skin actif par héros, conflits) + `config.rs`. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Prochaine action : étape 7 — archives zip / 7z / rar, extraction des `.vpk` (noms plats, refus du zip-slip). Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
