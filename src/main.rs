@@ -1,5 +1,8 @@
 slint::include_modules!();
 
+#[allow(dead_code)] // wired into the UI in Task 12
+mod game;
+
 fn main() -> Result<(), slint::PlatformError> {
     // Software renderer by default (low RAM); SLINT_BACKEND=winit-femtovg opts into GPU.
     if std::env::var_os("SLINT_BACKEND").is_none() {

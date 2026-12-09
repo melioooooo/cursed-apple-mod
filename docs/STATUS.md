@@ -18,13 +18,13 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~5 %
+## Avancement : ~9 %
 
 | # | Étape | État |
 |---|---|---|
 | 1 | Squelette, fenêtre Slint, CI | ✅ fait (`4e6ed3b`) — relecture pas encore faite |
-| 2 | Détection du jeu (Steam, Flatpak, plusieurs bibliothèques) | à faire |
-| 3 | `gameinfo.gi` : activer le dossier addons (+ sauvegarde) | à faire |
+| 2 | Détection du jeu (Steam, Flatpak, plusieurs bibliothèques) | ✅ fait — 8 tests, `cargo clippy` propre |
+| 3 | `gameinfo.gi` : activer le dossier addons (+ sauvegarde) | ⏳ prochaine étape |
 | 4 | Lecteur VPK | à faire |
 | 5 | Type de mod + héros | à faire |
 | 6 | Bibliothèque, placement des `pakNN_dir.vpk`, conflits | à faire |
@@ -53,6 +53,7 @@ Documents complets :
 - `i18n/fr/...po` créé vide dès l'étape 1 pour que la compilation passe.
 - Chaque étape n'ajoute que les crates dont elle a besoin.
 - `config.rs` (réglages) passe de l'étape 6 à l'étape 9 (il dépend des cfg).
+- Étape 2 : `find_game` accepte des racines Steam **ou** des bibliothèques, et lit lui-même `steamapps/libraryfolders.vdf` (formes moderne `"path"` et ancienne `"1"`). `steam_roots()` renvoie les chemins candidats sans tester leur existence (Flatpak compris) ; `validate()` remonte jusqu'à 3 niveaux pour accepter `Deadlock/`, `Deadlock/game/` ou `game/citadel/`. Un `discover()` pratique est exposé pour les écrans.
 - Deadlock n'est pas installé sur le PC du travail : les vérifications dans le vrai jeu (étapes 4, 13, 14, 16, 17) se font à la maison, sous forme de tests `#[ignore]` et d'une checklist.
 - `gameinfo.gi` de test synthétique pour l'étape 3 ; à comparer avec le vrai fichier à la maison.
 
@@ -68,4 +69,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Prochaine action : relire l'étape 1, puis lancer l'étape 2. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Étape 1 relue (scaffold conforme : fenêtre + nav 5 pages, thème Deadlock, CI Linux/Windows, i18n vide, rendu logiciel par défaut documenté). Étape 2 faite.
+
+Prochaine action : étape 3 — `gameinfo.gi` : monter `citadel/addons` avec sauvegarde unique `.cursed-backup`, ne pas toucher au bloc déjà posé par DMM. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
