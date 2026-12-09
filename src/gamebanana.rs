@@ -1,0 +1,406 @@
+//! GameBanana API client: list, search, profile and downloads.
+
+use std::fs;
+use std::io::{Read, Write};
+use std::path::Path;
+use std::time::Duration;
+
+use md5::{Digest, Md5};
+use serde_json::Value;
+
+const API: &str = "https://gamebanana.com/apiv11/";
+const GAME: u64 = 20948;
+
+pub type GbResult<T> = Result<T, String>;
+
+#[derive(Debug, Clone)]
+pub struct ModSummary {
+    pub id: u64,
+    pub name: String,
+    pub thumb: Option<String>,
+    pub category: String,
+    pub downloads: u64,
+    pub updated: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct GbFile {
+    pub id: u64,
+    pub name: String,
+    pub size: u64,
+    pub url: String,
+    pub md5: String,
+    pub added: i64,
+}
+
+#[derive(Debug, Clone)]
+pub struct ModProfile {
+    pub summary: ModSummary,
+    pub text: String,
+    pub images: Vec<String>,
+    pub files: Vec<GbFile>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    Popular,
+    Latest,
+    Updated,
+}
+
+impl Sort {
+    fn alias(self) -> &'static str {
+        match self {
+            Self::Popular => "Generic_MostDownloaded",
+            Self::Latest => "Generic_Newest",
+            Self::Updated => "Generic_LatestUpdated",
+        }
+    }
+}
+
+/// Shared HTTP agent: one pool, 15 s timeout, identifying user agent.
+pub(crate) fn agent() -> &'static ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT.get_or_init(|| {
+        ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(15)))
+            .user_agent(concat!("cursed-apple-mod/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .new_agent()
+    })
+}
+
+fn get_text(url: &str) -> GbResult<String> {
+    let mut response = agent().get(url).call().map_err(|e| e.to_string())?;
+    response
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| e.to_string())
+}
+
+pub fn list(page: u32, sort: Sort, category: Option<u64>) -> GbResult<Vec<ModSummary>> {
+    let mut url = format!(
+        "{API}Mod/Index?_nPerpage=20&_aFilters%5BGeneric_Game%5D={GAME}&_nPage={page}&_sSort={}",
+        sort.alias()
+    );
+    if let Some(id) = category {
+        url.push_str(&format!("&_aFilters%5BGeneric_Category%5D={id}"));
+    }
+    parse_list(&get_text(&url)?)
+}
+
+pub fn search(query: &str, page: u32) -> GbResult<Vec<ModSummary>> {
+    let url = format!(
+        "{API}Util/Search/Results?_sModelName=Mod&_idGameRow={GAME}&_sSearchString={}&_nPage={page}",
+        encode(query)
+    );
+    parse_list(&get_text(&url)?)
+}
+
+pub fn profile(id: u64) -> GbResult<ModProfile> {
+    parse_profile(&get_text(&format!("{API}Mod/{id}/ProfilePage"))?)
+}
+
+pub fn categories() -> GbResult<Vec<(u64, String)>> {
+    let url = format!("{API}Mod/Categories?_idGameRow={GAME}&_sSort=a_to_z&_bShowEmpty=true");
+    parse_categories(&get_text(&url)?)
+}
+
+/// Download to `dest.with_extension("part")`, verify MD5, then rename.
+/// On any error neither the destination nor the part file is left behind.
+pub fn download(file: &GbFile, dest: &Path, progress: &mut dyn FnMut(u64, u64)) -> GbResult<()> {
+    let part = dest.with_extension("part");
+    let result = download_to(file, &part, progress);
+    match result {
+        Ok(()) => fs::rename(&part, dest).map_err(|e| {
+            let _ = fs::remove_file(&part);
+            e.to_string()
+        }),
+        Err(e) => {
+            let _ = fs::remove_file(&part);
+            Err(e)
+        }
+    }
+}
+
+fn download_to(file: &GbFile, part: &Path, progress: &mut dyn FnMut(u64, u64)) -> GbResult<()> {
+    let mut response = agent().get(&file.url).call().map_err(|e| e.to_string())?;
+    let total = response.body().content_length().unwrap_or(file.size);
+    let mut reader = response.body_mut().as_reader();
+
+    let mut out = fs::File::create(part).map_err(|e| e.to_string())?;
+    let mut hasher = Md5::new();
+    let mut done = 0u64;
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let n = reader.read(&mut buffer).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        out.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
+        hasher.update(&buffer[..n]);
+        done += n as u64;
+        progress(done, total);
+    }
+    drop(out);
+
+    let actual = hex(hasher.finalize().as_slice());
+    if !file.md5.is_empty() && !actual.eq_ignore_ascii_case(&file.md5) {
+        return Err(format!(
+            "MD5 mismatch for {}: expected {}, got {actual}",
+            file.name, file.md5
+        ));
+    }
+    Ok(())
+}
+
+/// Lowercase hex encoding (module-local to avoid a hex dependency).
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        out.push_str(&format!("{byte:02x}"));
+    }
+    out
+}
+
+pub fn parse_list(text: &str) -> GbResult<Vec<ModSummary>> {
+    let root: Value = serde_json::from_str(text).map_err(|e| format!("invalid JSON: {e}"))?;
+    let records = root
+        .get("_aRecords")
+        .and_then(Value::as_array)
+        .or_else(|| root.as_array())
+        .ok_or("unexpected list JSON")?;
+    Ok(records.iter().filter_map(summary_from).collect())
+}
+
+pub fn parse_profile(text: &str) -> GbResult<ModProfile> {
+    let root: Value = serde_json::from_str(text).map_err(|e| format!("invalid JSON: {e}"))?;
+    let summary = summary_from(&root).ok_or("profile JSON without _idRow/_sName")?;
+    Ok(ModProfile {
+        summary,
+        text: strip_html(root.get("_sText").and_then(Value::as_str).unwrap_or("")),
+        images: image_urls(root.get("_aPreviewMedia")),
+        files: root
+            .get("_aFiles")
+            .and_then(Value::as_array)
+            .map(|files| files.iter().filter_map(file_from).collect())
+            .unwrap_or_default(),
+    })
+}
+
+pub fn parse_categories(text: &str) -> GbResult<Vec<(u64, String)>> {
+    let root: Value = serde_json::from_str(text).map_err(|e| format!("invalid JSON: {e}"))?;
+    let records = root
+        .get("_aRecords")
+        .and_then(Value::as_array)
+        .or_else(|| root.as_array())
+        .ok_or("unexpected categories JSON")?;
+    Ok(records
+        .iter()
+        .filter_map(|category| {
+            Some((
+                category.get("_idRow")?.as_u64()?,
+                category.get("_sName")?.as_str()?.to_string(),
+            ))
+        })
+        .collect())
+}
+
+fn summary_from(record: &Value) -> Option<ModSummary> {
+    let id = record.get("_idRow")?.as_u64()?;
+    let name = record.get("_sName")?.as_str()?.to_string();
+    let category = ["_aRootCategory", "_aSuperCategory", "_aCategory"]
+        .iter()
+        .find_map(|key| record.get(*key)?.get("_sName")?.as_str())
+        .unwrap_or("")
+        .to_string();
+    let downloads = record
+        .get("_nDownloadCount")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let updated = ["_tsDateUpdated", "_tsDateModified", "_tsDateAdded"]
+        .iter()
+        .find_map(|key| record.get(*key)?.as_i64())
+        .unwrap_or(0);
+    Some(ModSummary {
+        id,
+        name,
+        thumb: thumb_url(record.get("_aPreviewMedia")),
+        category,
+        downloads,
+        updated,
+    })
+}
+
+fn file_from(value: &Value) -> Option<GbFile> {
+    Some(GbFile {
+        id: value.get("_idRow")?.as_u64()?,
+        name: value.get("_sFile")?.as_str()?.to_string(),
+        size: value.get("_nFilesize").and_then(Value::as_u64).unwrap_or(0),
+        url: value.get("_sDownloadUrl")?.as_str()?.to_string(),
+        md5: value
+            .get("_sMd5Checksum")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        added: value
+            .get("_tsDateAdded")
+            .and_then(Value::as_i64)
+            .unwrap_or(0),
+    })
+}
+
+fn thumb_url(media: Option<&Value>) -> Option<String> {
+    let image = media?.get("_aImages")?.as_array()?.first()?;
+    let base = image.get("_sBaseUrl")?.as_str()?;
+    let file = image
+        .get("_sFile220")
+        .and_then(Value::as_str)
+        .or_else(|| image.get("_sFile").and_then(Value::as_str))?;
+    Some(format!("{base}/{file}"))
+}
+
+fn image_urls(media: Option<&Value>) -> Vec<String> {
+    media
+        .and_then(|media| media.get("_aImages"))
+        .and_then(Value::as_array)
+        .map(|images| {
+            images
+                .iter()
+                .filter_map(|image| {
+                    let base = image.get("_sBaseUrl")?.as_str()?;
+                    let file = image.get("_sFile")?.as_str()?;
+                    Some(format!("{base}/{file}"))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Strip tags and the usual entities, collapse whitespace.
+fn strip_html(input: &str) -> String {
+    let mut text = String::with_capacity(input.len());
+    let mut in_tag = false;
+    for ch in input.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => {
+                in_tag = false;
+                text.push(' ');
+            }
+            _ if !in_tag => text.push(ch),
+            _ => {}
+        }
+    }
+    let text = text
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'");
+    let text = text.replace("&amp;", "&");
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn encode(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for byte in input.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::thread;
+
+    #[test]
+    fn parses_list_fixture() {
+        let list = parse_list(include_str!("../tests/fixtures/gb_list.json")).unwrap();
+        assert!(!list.is_empty());
+        for summary in &list {
+            assert!(summary.id > 0);
+            assert!(!summary.name.is_empty());
+            assert!(summary.updated > 0);
+        }
+        assert!(list.iter().any(|s| s.thumb.is_some()));
+        assert!(list.iter().any(|s| !s.category.is_empty()));
+    }
+
+    #[test]
+    fn parses_search_fixture() {
+        let list = parse_list(include_str!("../tests/fixtures/gb_search.json")).unwrap();
+        assert!(list.len() >= 5);
+        assert!(list.iter().any(|s| s.name.to_lowercase().contains("haze")));
+    }
+
+    #[test]
+    fn parses_profile_files() {
+        let profile = parse_profile(include_str!("../tests/fixtures/gb_profile.json")).unwrap();
+        assert_eq!(profile.summary.id, 691764);
+        assert_eq!(profile.summary.category, "Skins");
+        assert!(!profile.files.is_empty());
+        for file in &profile.files {
+            assert!(file.url.starts_with("https://"));
+            assert_eq!(file.md5.len(), 32);
+            assert!(file.size > 0);
+        }
+        assert!(!profile.images.is_empty());
+    }
+
+    #[test]
+    fn parses_categories_fixture() {
+        let categories =
+            parse_categories(include_str!("../tests/fixtures/categories.json")).unwrap();
+        assert_eq!(categories.len(), 8);
+        assert!(categories.iter().any(|(_, name)| name == "Skins"));
+    }
+
+    #[test]
+    fn strips_html() {
+        assert_eq!(
+            strip_html("<p>Hello <b>haze</b>&nbsp;skin &amp; more</p>"),
+            "Hello haze skin & more"
+        );
+    }
+
+    #[test]
+    fn download_bad_md5_leaves_nothing() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let payload = b"not a real skin".to_vec();
+        let body = payload.clone();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(&body).unwrap();
+        });
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("mod.zip");
+        let file = GbFile {
+            id: 1,
+            name: "mod.zip".into(),
+            size: payload.len() as u64,
+            url: format!("http://{addr}/mod.zip"),
+            md5: "00000000000000000000000000000000".into(),
+            added: 0,
+        };
+        let mut progress = |_, _| {};
+        assert!(download(&file, &dest, &mut progress).is_err());
+        assert!(!dest.exists());
+        assert!(!dest.with_extension("part").exists());
+    }
+}

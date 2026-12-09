@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~41 %
+## Avancement : ~47 %
 
 | # | Étape | État |
 |---|---|---|
@@ -29,8 +29,8 @@ Documents complets :
 | 5 | Type de mod + héros | ✅ fait — 11 tests, fixture catégories réel |
 | 6 | Bibliothèque, placement des `pakNN_dir.vpk`, conflits | ✅ fait — 7 tests |
 | 7 | Archives zip / 7z / rar | ✅ fait — 8 tests + 1 `#[ignore]` rar |
-| 8 | API GameBanana + miniatures | ⏳ prochaine étape |
-| 9 | Cfg FPS + réglages | à faire |
+| 8 | API GameBanana + miniatures | ✅ fait — 9 tests, fixtures réelles |
+| 9 | Cfg FPS + réglages | ⏳ prochaine étape |
 | 10 | Fichier de partage `.cursed` | à faire |
 | 11 | Reprise des mods DMM | à faire |
 | 12 | Écrans Bibliothèque, Cfg, Réglages | à faire |
@@ -72,6 +72,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme). Étapes 2 à 7 faites.
+Étape 1 relue (scaffold conforme). Étapes 2 à 8 faites.
 
-Prochaine action : étape 8 — client GameBanana (liste, recherche, fiche, fichiers, téléchargement MD5) + cache de miniatures. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Prochaine action : étape 9 — configuration FPS (`cfg.rs` : lecture/écriture réversible de `citadel/cfg/`, presets) puis étape 10 (`.cursed`). Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.

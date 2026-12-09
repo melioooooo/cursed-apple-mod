@@ -1,0 +1,235 @@
+{
+    "_idRow": 691764,
+    "_nStatus": "0",
+    "_bIsPrivate": false,
+    "_bAccessorIsSubmitter": false,
+    "_bIsTrashed": false,
+    "_bIsWithheld": false,
+    "_sName": "haze black recolor",
+    "_sCommentsMode": "open",
+    "_tsDateModified": 1783303978,
+    "_tsDateAdded": 1783253542,
+    "_sProfileUrl": "https:\/\/gamebanana.com\/mods\/691764",
+    "_aPreviewMedia": {
+        "_aImages": [
+            {
+                "_sType": "screenshot",
+                "_sBaseUrl": "https:\/\/images.gamebanana.com\/img\/ss\/mods",
+                "_sCaption": "skin",
+                "_sFile": "6a4a492dc809d.jpg",
+                "_sFile220": "220-90_6a4a492dc809d.jpg",
+                "_hFile220": 124,
+                "_wFile220": 220,
+                "_sFile530": "530-90_6a4a492dc809d.jpg",
+                "_hFile530": 298,
+                "_wFile530": 530,
+                "_sFile100": "100-90_6a4a492dc809d.jpg",
+                "_hFile100": 56,
+                "_wFile100": 100
+            },
+            {
+                "_sType": "screenshot",
+                "_sBaseUrl": "https:\/\/images.gamebanana.com\/img\/ss\/mods",
+                "_sFile": "6a4af71681920.jpg",
+                "_sFile100": "100-90_6a4af71681920.jpg",
+                "_hFile100": 56,
+                "_wFile100": 100
+            }
+        ]
+    },
+    "_nUpdatesCount": 0,
+    "_bHasUpdates": false,
+    "_nAllTodosCount": 0,
+    "_bHasTodos": false,
+    "_nPostCount": 0,
+    "_aTags": [],
+    "_bCreatedBySubmitter": true,
+    "_bIsPorted": false,
+    "_nThanksCount": 0,
+    "_sInitialVisibility": "show",
+    "_sDownloadUrl": "https:\/\/gamebanana.com\/mods\/download\/691764",
+    "_nDownloadCount": 7668,
+    "_aFiles": [
+        {
+            "_idRow": 1746166,
+            "_sFile": "haze_63f9c.zip",
+            "_nFilesize": 467596,
+            "_tsDateAdded": 1783253224,
+            "_nDownloadCount": 7668,
+            "_sDownloadUrl": "https:\/\/gamebanana.com\/dl\/1746166",
+            "_sMd5Checksum": "a0c8d4b7bb665d758e413ec246c954eb",
+            "_sAnalysisState": "done",
+            "_sAnalysisResult": "ok",
+            "_sAnalysisResultVerbose": "File passed preliminary analysis",
+            "_sAvState": "done",
+            "_sAvResult": "clean",
+            "_bIsArchived": false,
+            "_bHasContents": true,
+            "_sDescription": "haze black",
+            "_aModManagerIntegrations": [
+                {
+                    "_idToolRow": 20646,
+                    "_bSupportsRemoteInstall": true,
+                    "_aGameRowIds": [
+                        20948
+                    ],
+                    "_sModManagerAlias": "DeadlockModManager",
+                    "_sInstallerName": "Deadlock Mod Manager",
+                    "_idSubmitterRow": 4765184,
+                    "_sInstallerUrl": "https:\/\/gamebanana.com\/tools\/20646",
+                    "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/tools\/68bc15e737261.png",
+                    "_sDownloadUrl": "deadlock-mod-manager:https:\/\/gamebanana.com\/mmdl\/1746166,Mod,691764"
+                }
+            ]
+        }
+    ],
+    "_nSubscriberCount": 0,
+    "_aContributingStudios": [],
+    "_sLicense": "<a rel=\"license\" href=\"http:\/\/creativecommons.org\/licenses\/by-nc-nd\/4.0\/\"><img alt=\"Creative Commons License\" style=\"border-width:0\" src=\"https:\/\/i.creativecommons.org\/l\/by-nc-nd\/4.0\/88x31.png\" \/><\/a><br \/>This work is licensed under a <a rel=\"license\" href=\"http:\/\/creativecommons.org\/licenses\/by-nc-nd\/4.0\/\">Creative Commons Attribution-NonCommercial-NoDerivs 4.0 Unported License<\/a>.",
+    "_aLicenseChecklist": {
+        "yes": [
+            "Download and install this Mod"
+        ],
+        "ask": [
+            "Redistribute this Mod on other sites",
+            "Modify this Mod and distribute the modified Mod on GameBanana",
+            "Modify this Mod and distribute the modified Mod on another site",
+            "Use parts of this Mod in another Mod and distribute the Mod on GameBanana",
+            "Use parts of this Mod in another Mod and distribute the Mod on another site",
+            "Use this Mod or components of this Mod in adult\/NSFW content"
+        ],
+        "no": [
+            "Use this Mod or components of this Mod commercially"
+        ]
+    },
+    "_sDescription": "x",
+    "_bGenerateTableOfContents": false,
+    "_sText": "haze\u00a0haze\u00a0haze",
+    "_bIsObsolete": false,
+    "_nLikeCount": 7,
+    "_nViewCount": 5340,
+    "_sVersion": "",
+    "_bAcceptsDonations": false,
+    "_bShowRipePromo": true,
+    "_aEmbeddables": {
+        "_sEmbeddableImageBaseUrl": "https:\/\/gamebanana.com\/mods\/embeddables\/691764",
+        "_aVariants": [
+            "small",
+            "small_square",
+            "medium",
+            "medium_square",
+            "medium_square_minimal",
+            "large",
+            "large_minimal",
+            "large_square",
+            "large_minimal_square",
+            "thumbnail"
+        ]
+    },
+    "_aSubmitter": {
+        "_idRow": 5642202,
+        "_sName": "v__v",
+        "_sUserTitle": "Bananite",
+        "_sHonoraryTitle": "",
+        "_tsJoinDate": 1783249954,
+        "_sAvatarUrl": "https:\/\/images.gamebanana.com\/img\/av\/6a4a4e28c36aa.jpg",
+        "_sSigUrl": "",
+        "_sProfileUrl": "https:\/\/gamebanana.com\/members\/5642202",
+        "_sPointsUrl": "https:\/\/gamebanana.com\/members\/logs\/pointslog\/5642202",
+        "_sMedalsUrl": "https:\/\/gamebanana.com\/members\/stats\/medals\/5642202",
+        "_bIsOnline": false,
+        "_sLocation": "<a href=\"https:\/\/gamebanana.com\">Home<\/a> > <a href=\"https:\/\/gamebanana.com\/games\/20948\"><img src=\"https:\/\/images.gamebanana.com\/img\/ico\/games\/6abe8b273abb4.png\"\/><span>Deadlock<\/span><\/a> > <a href=\"https:\/\/gamebanana.com\/mods\/games\/20948\">Mods<\/a> > <a href=\"https:\/\/gamebanana.com\/mods\/cats\/33295\">Skins<\/a> > <a href=\"https:\/\/gamebanana.com\/mods\/cats\/33311\">Haze<\/a> > <a href=\"https:\/\/gamebanana.com\/mods\/691764\">haze black recolor<\/a>",
+        "_sOnlineTitle": "",
+        "_sOfflineTitle": "",
+        "_nPoints": 442,
+        "_nPointsRank": 191356,
+        "_aNormalMedals": [
+            [
+                "mods1.png",
+                "Submitted 5 Mods",
+                "normal",
+                5058101
+            ],
+            [
+                "m_age_1.png",
+                "One month a member",
+                "normal",
+                5214166
+            ],
+            [
+                "mods2.png",
+                "Submitted 10 Mods",
+                "normal",
+                5235732
+            ],
+            [
+                "tools1.png",
+                "Submitted 1 Tool",
+                "normal",
+                5630222
+            ]
+        ],
+        "_aRareMedals": [],
+        "_aLegendaryMedals": [],
+        "_bHasRipe": false,
+        "_nBuddyCount": 0,
+        "_nSubscriberCount": 2,
+        "_aDonationMethods": [],
+        "_bAccessorIsBuddy": false,
+        "_bBuddyRequestExistsWithAccessor": false,
+        "_bAccessorIsSubscribed": false,
+        "_aDefaultLicenseChecklist": [
+            "yes",
+            "ask",
+            "ask",
+            "ask",
+            "ask",
+            "ask",
+            "no",
+            "ask"
+        ],
+        "_sDefaultLicense": ""
+    },
+    "_bFollowLinks": true,
+    "_aGame": {
+        "_idRow": 20948,
+        "_sName": "Deadlock",
+        "_sAbbreviation": "DL",
+        "_sProfileUrl": "https:\/\/gamebanana.com\/games\/20948",
+        "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/games\/6abe8b273abb4.png",
+        "_sBannerUrl": "https:\/\/images.gamebanana.com\/img\/ico\/games\/6abe8b273abb4.png",
+        "_nSubscriberCount": 19270,
+        "_bHasSubmissionQueue": false,
+        "_bAccessorIsSubscribed": false
+    },
+    "_aCategory": {
+        "_idRow": 33311,
+        "_sName": "Haze",
+        "_sModelName": "ModCategory",
+        "_sProfileUrl": "https:\/\/gamebanana.com\/mods\/cats\/33311",
+        "_sIconUrl": "https:\/\/images.gamebanana.com\/img\/ico\/ModCategory\/6931c8c7169c5.png",
+        "_bIsObsolete": false
+    },
+    "_aSuperCategory": {
+        "_idRow": 33295,
+        "_sName": "Skins",
+        "_sModelName": "ModCategory",
+        "_sProfileUrl": "https:\/\/gamebanana.com\/mods\/cats\/33295",
+        "_sIconUrl": ""
+    },
+    "_aCredits": [
+        {
+            "_sGroupName": "Key Authors",
+            "_aAuthors": [
+                {
+                    "_sRole": "maker",
+                    "_idRow": 5642202,
+                    "_sName": "v__v",
+                    "_sProfileUrl": "https:\/\/gamebanana.com\/members\/5642202",
+                    "_sAvatarUrl": "https:\/\/images.gamebanana.com\/img\/av\/6a4a4e28c36aa.jpg",
+                    "_bIsOnline": false
+                }
+            ]
+        }
+    ]
+}

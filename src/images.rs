@@ -1,0 +1,122 @@
+//! Thumbnail fetch with an on-disk cache, decoded and bounded in memory.
+
+use std::fs;
+use std::path::Path;
+
+use md5::{Digest, Md5};
+use slint::{Rgba8Pixel, SharedPixelBuffer};
+
+const MAX_WIDTH: u32 = 320;
+const MAX_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Fetch `url` (once per URL, cached by content hash of the URL) and decode
+/// it into a pixel buffer no wider than 320 px, preserving aspect ratio.
+pub fn thumb(url: &str, cache: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    let bytes = cached_bytes(url, cache)?;
+    decode_bounded(&bytes)
+}
+
+fn cached_bytes(url: &str, cache: &Path) -> Result<Vec<u8>, String> {
+    let key = crate::gamebanana::hex(Md5::digest(url.as_bytes()).as_slice());
+    let file = cache.join(format!("{key}.img"));
+    match fs::read(&file) {
+        Ok(bytes) => Ok(bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fs::create_dir_all(cache).map_err(|e| e.to_string())?;
+            let mut response = crate::gamebanana::agent()
+                .get(url)
+                .call()
+                .map_err(|e| e.to_string())?;
+            let bytes = response
+                .body_mut()
+                .read_to_vec()
+                .map_err(|e| e.to_string())?;
+            if bytes.len() as u64 > MAX_BYTES {
+                return Err("thumbnail too large".into());
+            }
+            fs::write(&file, &bytes).map_err(|e| e.to_string())?;
+            Ok(bytes)
+        }
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Decode image bytes and downscale to at most 320 px wide.
+pub fn decode_bounded(bytes: &[u8]) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    let image = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    let image = if image.width() > MAX_WIDTH {
+        let height = (u64::from(image.height()) * u64::from(MAX_WIDTH) / u64::from(image.width()))
+            .max(1) as u32;
+        image.resize_exact(MAX_WIDTH, height, image::imageops::FilterType::Triangle)
+    } else {
+        image
+    };
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(width, height);
+    buffer.make_mut_bytes().copy_from_slice(rgba.as_raw());
+    Ok(buffer)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    fn png_bytes(width: u32, height: u32) -> Vec<u8> {
+        let image = image::RgbaImage::from_pixel(width, height, image::Rgba([10, 20, 30, 255]));
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        image
+            .write_to(&mut cursor, image::ImageFormat::Png)
+            .unwrap();
+        cursor.into_inner()
+    }
+
+    fn serve_once(body: Vec<u8>) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            stream.write_all(head.as_bytes()).unwrap();
+            stream.write_all(&body).unwrap();
+        });
+        format!("http://{addr}/thumb.png")
+    }
+
+    #[test]
+    fn thumb_is_bounded() {
+        let url = serve_once(png_bytes(2000, 100));
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("thumbs");
+
+        let buffer = thumb(&url, &cache).unwrap();
+        assert_eq!(buffer.width(), 320);
+        assert!(buffer.height() <= 320);
+        assert_eq!(buffer.height(), 16);
+
+        // Second call must succeed from the cache alone (server is gone).
+        let cached = thumb(&url, &cache).unwrap();
+        assert_eq!(cached.width(), 320);
+        assert_eq!(cached.height(), 16);
+    }
+
+    #[test]
+    fn small_images_keep_their_size() {
+        let buffer = decode_bounded(&png_bytes(64, 48)).unwrap();
+        assert_eq!(buffer.width(), 64);
+        assert_eq!(buffer.height(), 48);
+    }
+
+    #[test]
+    fn garbage_bytes_are_rejected() {
+        assert!(decode_bounded(b"not an image").is_err());
+    }
+}
