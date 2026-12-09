@@ -1,0 +1,185 @@
+import { Theme } from "theme.slint";
+import { TextEdit } from "std-widgets.slint";
+import { ActionButton, PageTitle, SectionLabel } from "widgets.slint";
+
+component PresetOption inherits Rectangle {
+    in property <string> label;
+    in property <string> detail;
+    in property <bool> current;
+    callback clicked;
+
+    height: detail == "" ? 36px : 50px;
+    background: current ? Theme.panel : transparent;
+    border-width: current ? Theme.hairline : 0px;
+    border-color: Theme.accent;
+    border-radius: Theme.radius;
+
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-m;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-m;
+        alignment: start;
+
+        Rectangle {
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: current ? Theme.accent : Theme.muted;
+
+            if current: Rectangle {
+                x: 3px;
+                y: 3px;
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.accent;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 1px;
+            vertical-stretch: 0;
+            Text {
+                text: label;
+                color: Theme.ink;
+                font-size: Theme.font-body;
+                font-family: Theme.font-family;
+                vertical-alignment: center;
+            }
+            if detail != "": Text {
+                text: detail;
+                color: Theme.muted;
+                font-size: 11px;
+                font-family: Theme.font-family;
+            }
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component CfgPage inherits Rectangle {
+    in property <string> preset: "";
+    in-out property <string> custom-text: "";
+    in property <string> launch-option: "+exec autoexec";
+    in property <bool> applied: false;
+    callback select-preset(string);
+    callback apply-cfg;
+    callback copy-launch-option;
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-m;
+
+        PageTitle {
+            text: @tr("Cfg");
+        }
+
+        Text {
+            text: @tr("Deadlock only reads autoexec.cfg with a launch option. Add this in Steam ▸ Deadlock ▸ Properties ▸ Launch Options:");
+            color: Theme.muted;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Text {
+                text: root.launch-option;
+                color: Theme.accent;
+                font-size: Theme.font-body;
+                font-family: "monospace";
+                vertical-alignment: center;
+                height: 30px;
+            }
+            ActionButton {
+                label: @tr("Copy");
+                clicked => {
+                    root.copy-launch-option();
+                }
+            }
+        }
+
+        Text {
+            text: root.applied
+                ? @tr("The managed block is in autoexec.cfg.")
+                : @tr("autoexec.cfg does not contain the managed block yet.");
+            color: root.applied ? Theme.accent : Theme.muted;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        SectionLabel {
+            text: @tr("PRESET");
+        }
+
+        PresetOption {
+            label: @tr("Balanced");
+            detail: @tr("Uncapped gameplay, smooth menus, low-latency sleep.");
+            current: root.preset == "balanced";
+            clicked => {
+                root.select-preset("balanced");
+            }
+        }
+        PresetOption {
+            label: @tr("Performance max");
+            detail: @tr("No ragdolls, menus capped at 60, low-latency sleep.");
+            current: root.preset == "perf-max";
+            clicked => {
+                root.select-preset("perf-max");
+            }
+        }
+        PresetOption {
+            label: @tr("No preset");
+            detail: @tr("Only the custom lines below.");
+            current: root.preset == "";
+            clicked => {
+                root.select-preset("");
+            }
+        }
+
+        SectionLabel {
+            text: @tr("CUSTOM LINES");
+        }
+
+        Text {
+            text: @tr("One console command per line. They are written inside the managed block, below the preset.");
+            color: Theme.muted;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        TextEdit {
+            vertical-stretch: 1;
+            min-height: 90px;
+            text <=> root.custom-text;
+            font-size: Theme.font-body;
+            font-family: "monospace";
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Rectangle { horizontal-stretch: 1; }
+            ActionButton {
+                label: @tr("Apply");
+                primary: true;
+                clicked => {
+                    root.apply-cfg();
+                }
+            }
+        }
+    }
+}

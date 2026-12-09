@@ -1,0 +1,154 @@
+import { Theme } from "theme.slint";
+
+export component PageTitle inherits Text {
+    color: Theme.ink;
+    font-size: Theme.font-title;
+    font-family: Theme.font-family;
+    vertical-alignment: center;
+    height: 34px;
+}
+
+export component SectionLabel inherits Text {
+    color: Theme.muted;
+    font-size: 11px;
+    font-family: Theme.font-family;
+    letter-spacing: 1.4px;
+    vertical-alignment: center;
+    height: 26px;
+}
+
+export component ActionButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> active: true;
+    callback clicked;
+
+    height: 30px;
+    width: max(30px, label-text.preferred-width + Theme.space-l);
+    background: !active ? Theme.panel : (primary ? Theme.accent : transparent);
+    border-width: Theme.hairline;
+    border-radius: Theme.radius;
+    border-color: danger ? Theme.danger : (primary ? Theme.accent : Theme.muted);
+
+    label-text := Text {
+        text: root.label;
+        color: primary ? Theme.background : (danger ? Theme.danger : Theme.ink);
+        font-size: Theme.font-body;
+        font-family: Theme.font-family;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        opacity: root.active ? 1 : 0.5;
+    }
+
+    TouchArea {
+        clicked => {
+            if (root.active) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <bool> checked;
+    callback toggled;
+
+    width: 34px;
+    height: 18px;
+    border-radius: 9px;
+    background: checked ? Theme.accent : Theme.panel;
+    border-width: Theme.hairline;
+    border-color: checked ? Theme.accent : Theme.muted;
+
+    Rectangle {
+        x: root.checked ? root.width - 15px : 2px;
+        y: 2px;
+        width: 13px;
+        height: 13px;
+        border-radius: 7px;
+        background: root.checked ? Theme.background : Theme.muted;
+    }
+
+    TouchArea {
+        clicked => {
+            root.toggled();
+        }
+    }
+}
+
+export component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> current: false;
+    callback clicked;
+
+    height: 24px;
+    width: chip-text.preferred-width + Theme.space-m;
+    border-radius: Theme.radius;
+    background: current ? Theme.accent : transparent;
+    border-width: Theme.hairline;
+    border-color: current ? Theme.accent : Theme.muted;
+
+    chip-text := Text {
+        text: root.label;
+        color: current ? Theme.background : Theme.ink;
+        font-size: 12px;
+        font-family: Theme.font-family;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback text-edited(string);
+
+    height: 30px;
+    background: Theme.panel;
+    border-width: Theme.hairline;
+    border-radius: Theme.radius;
+    border-color: Theme.muted;
+
+    input := TextInput {
+        x: Theme.space-s;
+        width: parent.width - 2 * Theme.space-s;
+        height: parent.height;
+        text: root.text;
+        color: Theme.ink;
+        font-size: Theme.font-body;
+        font-family: Theme.font-family;
+        single-line: true;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.background;
+        edited => {
+            root.text = input.text;
+            root.text-edited(input.text);
+        }
+    }
+}
+
+export component NoticeBar inherits Rectangle {
+    in property <string> text;
+    in property <bool> error: false;
+
+    height: text == "" ? 0px : 30px;
+    background: error ? Theme.danger : Theme.panel;
+
+    Text {
+        x: Theme.space-m;
+        width: parent.width - 2 * Theme.space-m;
+        text: root.text;
+        color: root.error ? Theme.background : Theme.ink;
+        font-size: 12px;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}

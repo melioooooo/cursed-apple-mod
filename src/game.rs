@@ -30,6 +30,7 @@ impl GamePaths {
     }
 
     /// `…/game/citadel/pak01_dir.vpk`
+    #[allow(dead_code)] // used by the real-game VPK test and the portrait step
     pub fn pak01(&self) -> PathBuf {
         self.citadel().join("pak01_dir.vpk")
     }

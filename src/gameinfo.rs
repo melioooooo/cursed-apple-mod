@@ -10,6 +10,7 @@ use crate::game::GamePaths;
 pub const MARK: &str = "// cursed-apple-mod";
 
 const BACKUP_SUFFIX: &str = ".cursed-backup";
+#[cfg(test)]
 const VANILLA: &str = include_str!("../tests/fixtures/gameinfo.gi");
 
 /// Return the patched text, or `None` when `citadel/addons` is already in

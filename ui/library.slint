@@ -1,0 +1,212 @@
+import { Theme } from "theme.slint";
+import { ActionButton, Chip, PageTitle, SectionLabel, Switch } from "widgets.slint";
+
+export struct ModRow {
+    id: string,
+    name: string,
+    kind: string,
+    hero: string,
+    enabled: bool,
+    conflict: string,
+}
+
+component ModRowView inherits Rectangle {
+    in property <ModRow> entry;
+
+    pure function kind-label(kind: string) -> string {
+        if (kind == "skin") { return @tr("Skin"); }
+        if (kind == "audio") { return @tr("Audio"); }
+        if (kind == "ui") { return @tr("UI"); }
+        if (kind == "qol") { return @tr("QoL"); }
+        if (kind == "map") { return @tr("Map"); }
+        return @tr("Other");
+    }
+    in property <bool> menu-open;
+    callback toggle;
+    callback remove;
+    callback set-kind(string);
+    callback open-menu;
+
+    vertical-stretch: 0;
+    height: content.preferred-height;
+    background: entry.id == "" ? transparent : Theme.panel;
+    border-radius: Theme.radius;
+
+    content := VerticalLayout {
+        padding: entry.id == "" ? 0px : Theme.space-s;
+        spacing: 4px;
+
+        if entry.id == "": SectionLabel {
+            text: entry.name;
+        }
+
+        if entry.id != "": HorizontalLayout {
+            spacing: Theme.space-m;
+
+            VerticalLayout {
+                spacing: 1px;
+                vertical-stretch: 0;
+                Text {
+                    text: entry.name;
+                    color: entry.enabled ? Theme.ink : Theme.muted;
+                    font-size: Theme.font-body;
+                    font-family: Theme.font-family;
+                    overflow: elide;
+                }
+                Text {
+                    text: entry.hero != "" ? entry.hero + " · " + kind-label(entry.kind) : kind-label(entry.kind);
+                    color: Theme.muted;
+                    font-size: 11px;
+                    font-family: Theme.font-family;
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            Switch {
+                checked: entry.enabled;
+                toggled => {
+                    root.toggle();
+                }
+            }
+
+            ActionButton {
+                label: "⋯";
+                width: 26px;
+                clicked => {
+                    root.open-menu();
+                }
+            }
+        }
+
+        if entry.id != "" && entry.conflict != "": Text {
+            text: entry.conflict;
+            color: Theme.danger;
+            font-size: 11px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        if entry.id != "" && menu-open: HorizontalLayout {
+            spacing: 4px;
+
+            Chip {
+                label: @tr("Skin");
+                current: entry.kind == "skin";
+                clicked => {
+                    root.set-kind("skin");
+                }
+            }
+            Chip {
+                label: @tr("Audio");
+                current: entry.kind == "audio";
+                clicked => {
+                    root.set-kind("audio");
+                }
+            }
+            Chip {
+                label: @tr("UI");
+                current: entry.kind == "ui";
+                clicked => {
+                    root.set-kind("ui");
+                }
+            }
+            Chip {
+                label: @tr("QoL");
+                current: entry.kind == "qol";
+                clicked => {
+                    root.set-kind("qol");
+                }
+            }
+            Chip {
+                label: @tr("Map");
+                current: entry.kind == "map";
+                clicked => {
+                    root.set-kind("map");
+                }
+            }
+            Chip {
+                label: @tr("Other");
+                current: entry.kind == "other";
+                clicked => {
+                    root.set-kind("other");
+                }
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            ActionButton {
+                label: @tr("Uninstall");
+                danger: true;
+                clicked => {
+                    root.remove();
+                }
+            }
+        }
+    }
+}
+
+export component LibraryPage inherits Rectangle {
+    in property <[ModRow]> mods;
+    in property <bool> has-game: true;
+    in-out property <string> open-menu: "";
+    callback toggle(string);
+    callback remove(string);
+    callback set-kind(string, string);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-m;
+
+        HorizontalLayout {
+            PageTitle {
+                text: @tr("Library");
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        if !root.has-game: Text {
+            text: @tr("No Deadlock folder yet — set it in Settings to enable mods.");
+            color: Theme.danger;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        if root.mods.length == 0: Text {
+            text: @tr("No mods installed yet. Browse the Store to add some.");
+            color: Theme.muted;
+            font-size: Theme.font-body;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        Flickable {
+            VerticalLayout {
+                spacing: 3px;
+                width: parent.width;
+
+                for row in root.mods: ModRowView {
+                    entry: row;
+                    menu-open: row.id != "" && root.open-menu == row.id;
+                    toggle => {
+                        root.toggle(row.id);
+                    }
+                    remove => {
+                        root.open-menu = "";
+                        root.remove(row.id);
+                    }
+                    set-kind(k) => {
+                        root.open-menu = "";
+                        root.set-kind(row.id, k);
+                    }
+                    open-menu => {
+                        root.open-menu = root.open-menu == row.id ? "" : row.id;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,151 @@
+import { Theme } from "theme.slint";
+import { ActionButton, PageTitle, SectionLabel, TextField } from "widgets.slint";
+
+component LanguageOption inherits Rectangle {
+    in property <string> label;
+    in property <bool> current;
+    callback clicked;
+
+    height: 32px;
+    background: current ? Theme.panel : transparent;
+    border-radius: Theme.radius;
+
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-m;
+        spacing: Theme.space-m;
+        alignment: start;
+
+        Rectangle {
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            border-width: 1px;
+            border-color: current ? Theme.accent : Theme.muted;
+
+            if current: Rectangle {
+                x: 3px;
+                y: 3px;
+                width: 6px;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.accent;
+            }
+        }
+
+        Text {
+            text: label;
+            color: Theme.ink;
+            font-size: Theme.font-body;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
+        }
+    }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    in-out property <string> game-path: "";
+    in property <string> language: "system";
+    in property <string> data-path: "";
+    in property <string> cache-path: "";
+    callback apply-game-path(string);
+    callback detect-game;
+    callback set-language(string);
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-m;
+
+        PageTitle {
+            text: @tr("Settings");
+        }
+
+        SectionLabel {
+            text: @tr("DEADLOCK FOLDER");
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            TextField {
+                horizontal-stretch: 1;
+                text: root.game-path;
+                placeholder: @tr("Path to the Deadlock folder (game/citadel)");
+                text-edited(t) => {
+                    root.game-path = t;
+                }
+            }
+            ActionButton {
+                label: @tr("Use path");
+                primary: true;
+                clicked => {
+                    root.apply-game-path(root.game-path);
+                }
+            }
+            ActionButton {
+                label: @tr("Detect again");
+                clicked => {
+                    root.detect-game();
+                }
+            }
+        }
+
+        Text {
+            text: @tr("Leave empty to detect through Steam. The addons folder and gameinfo.gi are updated only when a folder is set.");
+            color: Theme.muted;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        SectionLabel {
+            text: @tr("LANGUAGE");
+        }
+
+        LanguageOption {
+            label: @tr("System");
+            current: root.language == "system";
+            clicked => {
+                root.set-language("system");
+            }
+        }
+        LanguageOption {
+            label: @tr("English");
+            current: root.language == "en";
+            clicked => {
+                root.set-language("en");
+            }
+        }
+        LanguageOption {
+            label: @tr("Français");
+            current: root.language == "fr";
+            clicked => {
+                root.set-language("fr");
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        Text {
+            text: @tr("Data: {}", root.data-path);
+            color: Theme.muted;
+            font-size: 11px;
+            font-family: Theme.font-family;
+            overflow: elide;
+        }
+        Text {
+            text: @tr("Cache: {}", root.cache-path);
+            color: Theme.muted;
+            font-size: 11px;
+            font-family: Theme.font-family;
+            overflow: elide;
+        }
+    }
+}

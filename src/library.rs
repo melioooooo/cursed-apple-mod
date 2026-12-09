@@ -68,6 +68,25 @@ pub struct Conflict {
 }
 
 impl Library {
+    /// Empty library rooted at `data`, used when `library.json` is unreadable.
+    pub fn new(data: &Path) -> Self {
+        Self {
+            mods: Vec::new(),
+            slots: BTreeMap::new(),
+            data: data.to_path_buf(),
+        }
+    }
+
+    /// Forget the slots we placed without touching any file. Used when the
+    /// game folder changes so a stale map never deletes files in the new one.
+    pub fn clear_slots(&mut self) {
+        if self.slots.is_empty() {
+            return;
+        }
+        self.slots.clear();
+        let _ = self.save();
+    }
+
     pub fn load(data: &Path) -> io::Result<Self> {
         let file = data.join(INDEX);
         let (mods, slots) = match fs::read(&file) {

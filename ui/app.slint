@@ -1,16 +1,24 @@
 import { Theme } from "theme.slint";
+import { Palette } from "std-widgets.slint";
+import { NoticeBar, PageTitle } from "widgets.slint";
+import { LibraryPage, ModRow } from "library.slint";
+import { CfgPage } from "cfg.slint";
+import { SettingsPage } from "settings.slint";
 
 component NavItem inherits Rectangle {
     in property <string> label;
     in property <bool> active;
     callback clicked;
+
     height: 36px;
     background: active ? Theme.panel : transparent;
+
     Rectangle {
         x: 0;
         width: 2px;
         background: active ? Theme.accent : transparent;
     }
+
     Text {
         x: Theme.space-m + 4px;
         text: label;
@@ -19,43 +27,158 @@ component NavItem inherits Rectangle {
         font-family: Theme.font-family;
         vertical-alignment: center;
     }
-    TouchArea { clicked => { root.clicked(); } }
+
+    TouchArea {
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component PlaceholderPage inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-m;
+        PageTitle {
+            text: root.title;
+        }
+        Text {
+            text: root.detail;
+            color: Theme.muted;
+            font-size: Theme.font-body;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+        Rectangle { vertical-stretch: 1; }
+    }
 }
 
 export component AppWindow inherits Window {
     title: "Cursed Apple Mod";
-    min-width: 800px;
-    min-height: 520px;
-    preferred-width: 1000px;
-    preferred-height: 640px;
+    min-width: 860px;
+    min-height: 560px;
+    preferred-width: 1060px;
+    preferred-height: 680px;
     background: Theme.background;
+
+    init => {
+        // The text editor comes from std-widgets: keep it dark to match the app.
+        Palette.color-scheme = ColorScheme.dark;
+    }
+
     in-out property <int> page: 0;
+    in-out property <[ModRow]> mods;
+    in-out property <bool> has-game: true;
+    in-out property <string> cfg-preset: "";
+    in-out property <string> custom-text: "";
+    in-out property <string> launch-option: "+exec autoexec";
+    in-out property <bool> cfg-applied: false;
+    in-out property <string> game-path: "";
+    in-out property <string> language: "system";
+    in-out property <string> data-path: "";
+    in-out property <string> cache-path: "";
+    in-out property <string> notice: "";
+    in-out property <bool> notice-error: false;
+
+    callback toggle(string);
+    callback remove(string);
+    callback set-kind(string, string);
+    callback apply-cfg();
+    callback copy-launch-option();
+    callback select-preset(string);
+    callback apply-game-path(string);
+    callback detect-game();
+    callback set-language(string);
 
     HorizontalLayout {
         Rectangle {
             width: 180px;
             background: Theme.panel;
+
             VerticalLayout {
                 padding-top: Theme.space-m;
-                for name[i] in [@tr("Store"), @tr("Library"), @tr("Cfg"), @tr("Share"), @tr("Settings")] : NavItem {
+                for name[i] in [@tr("Store"), @tr("Library"), @tr("Cfg"), @tr("Share"), @tr("Settings")]: NavItem {
                     label: name;
                     active: root.page == i;
-                    clicked => { root.page = i; }
+                    clicked => {
+                        root.page = i;
+                    }
                 }
                 Rectangle { }
             }
+
             Rectangle {
                 x: parent.width - 1px;
                 width: Theme.hairline;
                 background: Theme.muted;
             }
         }
-        Rectangle {
-            Text {
-                text: [@tr("Store"), @tr("Library"), @tr("Cfg"), @tr("Share"), @tr("Settings")][root.page];
-                color: Theme.ink;
-                font-size: Theme.font-title;
-                font-family: Theme.font-family;
+
+        VerticalLayout {
+            if root.page == 0: PlaceholderPage {
+                title: @tr("Store");
+                detail: @tr("Browse GameBanana mods and install them in one click. Coming in the next step.");
+            }
+
+            if root.page == 1: LibraryPage {
+                mods: root.mods;
+                has-game: root.has-game;
+                toggle(id) => {
+                    root.toggle(id);
+                }
+                remove(id) => {
+                    root.remove(id);
+                }
+                set-kind(id, kind) => {
+                    root.set-kind(id, kind);
+                }
+            }
+
+            if root.page == 2: CfgPage {
+                preset: root.cfg-preset;
+                custom-text <=> root.custom-text;
+                launch-option: root.launch-option;
+                applied: root.cfg-applied;
+                select-preset(id) => {
+                    root.select-preset(id);
+                }
+                apply-cfg => {
+                    root.apply-cfg();
+                }
+                copy-launch-option => {
+                    root.copy-launch-option();
+                }
+            }
+
+            if root.page == 3: PlaceholderPage {
+                title: @tr("Share");
+                detail: @tr("Import and export .cursed files to share a mod list. Coming in the next step.");
+            }
+
+            if root.page == 4: SettingsPage {
+                game-path <=> root.game-path;
+                language: root.language;
+                data-path: root.data-path;
+                cache-path: root.cache-path;
+                apply-game-path(path) => {
+                    root.apply-game-path(path);
+                }
+                detect-game => {
+                    root.detect-game();
+                }
+                set-language(lang) => {
+                    root.set-language(lang);
+                }
+            }
+
+            NoticeBar {
+                text: root.notice;
+                error: root.notice-error;
             }
         }
     }
