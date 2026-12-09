@@ -1,5 +1,7 @@
 slint::include_modules!();
 
+#[allow(dead_code)] // wired into the store install flow in Task 13
+mod archive;
 #[allow(dead_code)] // wired into the library/store in Tasks 6 and 8
 mod classify;
 #[allow(dead_code)] // wired into the UI in Task 12

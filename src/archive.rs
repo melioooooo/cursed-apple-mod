@@ -1,0 +1,353 @@
+//! Extract `.vpk` files from zip / 7z / rar / raw VPK downloads.
+
+use std::fmt;
+use std::fs;
+use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
+
+#[derive(Debug)]
+pub enum ArchiveError {
+    NoVpk,
+    Unsupported,
+    Unsafe(String),
+    Io(io::Error),
+}
+
+impl fmt::Display for ArchiveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoVpk => write!(f, "no VPK file found in the archive"),
+            Self::Unsupported => write!(f, "unsupported or corrupt archive"),
+            Self::Unsafe(name) => write!(f, "unsafe path in archive: {name}"),
+            Self::Io(e) => e.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for ArchiveError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Io(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+impl From<io::Error> for ArchiveError {
+    fn from(e: io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+
+/// Extract every `.vpk` found at any depth, flattened into `out_dir`.
+/// Nothing is ever written outside `out_dir`.
+pub fn extract_vpks(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+    let mut magic = [0u8; 8];
+    let read = fs::File::open(archive)?.read(&mut magic)?;
+    let magic = &magic[..read];
+    fs::create_dir_all(out_dir)?;
+
+    if magic.starts_with(&[0x50, 0x4B, 0x03, 0x04]) {
+        extract_zip(archive, out_dir)
+    } else if magic.starts_with(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
+        extract_7z(archive, out_dir)
+    } else if magic.starts_with(&[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07]) {
+        extract_rar(archive, out_dir)
+    } else if magic.starts_with(&[0x34, 0x12, 0xAA, 0x55]) {
+        extract_raw(archive, out_dir)
+    } else {
+        Err(ArchiveError::Unsupported)
+    }
+}
+
+fn extract_zip(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+    let mut zip =
+        zip::ZipArchive::new(fs::File::open(archive)?).map_err(|_| ArchiveError::Unsupported)?;
+    let mut paths = Vec::new();
+    for index in 0..zip.len() {
+        let mut entry = zip.by_index(index).map_err(|_| ArchiveError::Unsupported)?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry
+            .name()
+            .map_err(|_| ArchiveError::Unsupported)?
+            .into_owned();
+        let Some(flat) = flat_name(&name)? else {
+            continue;
+        };
+        paths.push(write_stream(&mut entry, out_dir, &flat)?);
+    }
+    require_vpk(paths)
+}
+
+fn extract_7z(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+    let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
+        .map_err(|_| ArchiveError::Unsupported)?;
+    let mut paths = Vec::new();
+    let mut failure: Option<ArchiveError> = None;
+
+    let result = reader.for_each_entries(|entry, data| {
+        if failure.is_some() || entry.is_directory() {
+            return Ok(true);
+        }
+        match flat_name(entry.name()) {
+            Ok(Some(name)) => match write_stream(data, out_dir, &name) {
+                Ok(path) => {
+                    paths.push(path);
+                    Ok(true)
+                }
+                Err(e) => {
+                    failure = Some(e.into());
+                    Ok(false)
+                }
+            },
+            Ok(None) => Ok(true),
+            Err(e) => {
+                failure = Some(e);
+                Ok(false)
+            }
+        }
+    });
+
+    if let Some(e) = failure {
+        return Err(e);
+    }
+    result.map_err(|_| ArchiveError::Unsupported)?;
+    require_vpk(paths)
+}
+
+fn extract_rar(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+    let mut handle = unrar::Archive::new(archive)
+        .open_for_processing()
+        .map_err(|_| ArchiveError::Unsupported)?;
+    let mut paths = Vec::new();
+
+    while let Some(header) = handle
+        .read_header()
+        .map_err(|_| ArchiveError::Unsupported)?
+    {
+        let entry = header.entry();
+        if !entry.is_file() {
+            handle = header.skip().map_err(|_| ArchiveError::Unsupported)?;
+            continue;
+        }
+        let name = entry.filename.to_string_lossy().into_owned();
+        match flat_name(&name)? {
+            Some(flat) => {
+                let dest = flat_dest(out_dir, &flat);
+                handle = header
+                    .extract_to(&dest)
+                    .map_err(|_| ArchiveError::Unsupported)?;
+                paths.push(dest);
+            }
+            None => {
+                handle = header.skip().map_err(|_| ArchiveError::Unsupported)?;
+            }
+        }
+    }
+    require_vpk(paths)
+}
+
+fn extract_raw(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+    let mut name = archive
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("mod.vpk")
+        .to_string();
+    if !name.to_ascii_lowercase().ends_with(".vpk") {
+        name.push_str(".vpk");
+    }
+    let mut source = fs::File::open(archive)?;
+    Ok(vec![write_stream(&mut source, out_dir, &name)?])
+}
+
+fn write_stream(mut reader: impl Read, out_dir: &Path, name: &str) -> io::Result<PathBuf> {
+    let dest = flat_dest(out_dir, name);
+    let mut file = fs::File::create(&dest)?;
+    io::copy(&mut reader, &mut file)?;
+    Ok(dest)
+}
+
+/// Basename of a `.vpk` entry, or None for other files. Rejects `..`,
+/// absolute paths and Windows drive prefixes with `Unsafe`.
+fn flat_name(name: &str) -> Result<Option<String>, ArchiveError> {
+    let normalized = name.replace('\\', "/");
+    let path = Path::new(&normalized);
+    let drive = normalized.as_bytes().get(1) == Some(&b':');
+    if normalized.starts_with('/')
+        || drive
+        || path.is_absolute()
+        || path.components().any(|part| {
+            matches!(
+                part,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        })
+    {
+        return Err(ArchiveError::Unsafe(name.to_string()));
+    }
+    let Some(file) = path.file_name().and_then(|f| f.to_str()) else {
+        return Ok(None);
+    };
+    if !file.to_ascii_lowercase().ends_with(".vpk") {
+        return Ok(None);
+    }
+    Ok(Some(file.to_string()))
+}
+
+fn flat_dest(out_dir: &Path, name: &str) -> PathBuf {
+    let candidate = out_dir.join(name);
+    if !candidate.exists() {
+        return candidate;
+    }
+    let path = Path::new(name);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("file");
+    let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("vpk");
+    for n in 2.. {
+        let candidate = out_dir.join(format!("{stem} ({n}).{ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    unreachable!()
+}
+
+fn require_vpk(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, ArchiveError> {
+    if paths.is_empty() {
+        Err(ArchiveError::NoVpk)
+    } else {
+        Ok(paths)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn zip_with(path: &Path, entries: &[(&str, &[u8])]) {
+        let mut writer = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        for (name, data) in entries {
+            writer
+                .start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(data).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    fn sevenz_with(path: &Path, entries: &[(&str, &[u8])]) {
+        let mut writer = sevenz_rust2::ArchiveWriter::create(path).unwrap();
+        for (name, data) in entries {
+            writer
+                .push_archive_entry(sevenz_rust2::ArchiveEntry::new_file(name), Some(*data))
+                .unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    fn ctx() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let tmp = tempfile::tempdir().unwrap();
+        let archive = tmp.path().join("download");
+        let out = tmp.path().join("out");
+        (tmp, archive, out)
+    }
+
+    #[test]
+    fn zip_flat() {
+        let (_tmp, archive, out) = ctx();
+        zip_with(&archive, &[("a.vpk", b"AAA")]);
+        let paths = extract_vpks(&archive, &out).unwrap();
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0].file_name().unwrap(), "a.vpk");
+        assert_eq!(fs::read(&paths[0]).unwrap(), b"AAA");
+    }
+
+    #[test]
+    fn nested_vpk_found() {
+        let (_tmp, archive, out) = ctx();
+        zip_with(
+            &archive,
+            &[
+                ("readme.txt", b"hi"),
+                ("Mod/Variant B/pak01_dir.vpk", b"VPK"),
+            ],
+        );
+        let paths = extract_vpks(&archive, &out).unwrap();
+        assert_eq!(paths.len(), 1);
+        assert_eq!(paths[0], out.join("pak01_dir.vpk"));
+    }
+
+    #[test]
+    fn no_vpk_is_error() {
+        let (_tmp, archive, out) = ctx();
+        zip_with(&archive, &[("readme.txt", b"hi")]);
+        assert!(matches!(
+            extract_vpks(&archive, &out),
+            Err(ArchiveError::NoVpk)
+        ));
+    }
+
+    #[test]
+    fn zip_slip_rejected() {
+        let (tmp, archive, out) = ctx();
+        zip_with(&archive, &[("../evil.vpk", b"EVIL")]);
+        assert!(matches!(
+            extract_vpks(&archive, &out),
+            Err(ArchiveError::Unsafe(_))
+        ));
+        assert!(!tmp.path().join("evil.vpk").exists());
+        assert!(!out.join("evil.vpk").exists());
+    }
+
+    #[test]
+    fn duplicate_basenames_deduped() {
+        let (_tmp, archive, out) = ctx();
+        zip_with(&archive, &[("a.vpk", b"1"), ("nested/a.vpk", b"2")]);
+        let mut paths = extract_vpks(&archive, &out).unwrap();
+        paths.sort();
+        assert_eq!(paths.len(), 2);
+        assert!(paths.iter().any(|p| p.ends_with("a.vpk")));
+        assert!(paths.iter().any(|p| p.ends_with("a (2).vpk")));
+    }
+
+    #[test]
+    fn raw_vpk_passthrough() {
+        let (_tmp, archive, out) = ctx();
+        let bytes = crate::vpk::synthetic(&[("materials/x.vmat_c", b"x")]);
+        fs::write(&archive, &bytes).unwrap();
+        let paths = extract_vpks(&archive, &out).unwrap();
+        assert_eq!(paths.len(), 1);
+        assert_eq!(fs::read(&paths[0]).unwrap(), bytes);
+    }
+
+    #[test]
+    fn seven_z_flat() {
+        let (_tmp, archive, out) = ctx();
+        sevenz_with(&archive, &[("pak01_dir.vpk", b"7Z"), ("notes.txt", b"n")]);
+        let paths = extract_vpks(&archive, &out).unwrap();
+        assert_eq!(paths.len(), 1);
+        assert_eq!(fs::read(&paths[0]).unwrap(), b"7Z");
+    }
+
+    #[test]
+    fn unsupported_file() {
+        let (_tmp, archive, out) = ctx();
+        fs::write(&archive, b"not an archive").unwrap();
+        assert!(matches!(
+            extract_vpks(&archive, &out),
+            Err(ArchiveError::Unsupported)
+        ));
+    }
+
+    #[test]
+    #[ignore = "needs a local .rar fixture: set CURSED_RAR_FIXTURE"]
+    fn rar_flat() {
+        let fixture = std::env::var("CURSED_RAR_FIXTURE").expect("CURSED_RAR_FIXTURE");
+        let (_tmp, archive, out) = ctx();
+        fs::copy(fixture, &archive).unwrap();
+        let paths = extract_vpks(&archive, &out).unwrap();
+        assert_eq!(paths.len(), 1);
+    }
+}
