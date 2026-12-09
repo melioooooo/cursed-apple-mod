@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~47 %
+## Avancement : ~53 %
 
 | # | Étape | État |
 |---|---|---|
@@ -72,6 +72,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme). Étapes 2 à 8 faites.
+Étape 1 relue (scaffold conforme). Étapes 2 à 9 faites.
 
-Prochaine action : étape 9 — configuration FPS (`cfg.rs` : lecture/écriture réversible de `citadel/cfg/`, presets) puis étape 10 (`.cursed`). Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Prochaine action : étape 10 — fichier de partage `.cursed` (export/parse des mods GameBanana + cfg, plan d'import). Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
