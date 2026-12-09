@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~94 %
+## Avancement : ~99 %
 
 | # | Étape | État |
 |---|---|---|
@@ -38,14 +38,18 @@ Documents complets :
 | 14 | Écran Partage + premier lancement | ✅ fait — export → wipe → import vérifié, reprise DMM dans l'onboarding (2026-12-09) |
 | 15 | Traduction française | ✅ fait — 68 chaînes `.slint` traduites, bascule à chaud (2026-12-09) |
 | 16 | Police et portraits Deadlock | ✅ polices + portraits faits (`src/assets.rs`) — rendu réel à confirmer à la maison |
-| 17 | Mesures RAM, README, release v0.1.0 | à faire |
+| 17 | Mesures RAM, README, release v0.1.0 | 🟡 mesures + README EN/FR faits (2026-12-09) ; tag `v0.1.0` **pas encore créé** (en attente de ton feu vert) ; assets CI à confirmer sur Fedora/CachyOS et Windows |
 
-## Mesures actuelles (fenêtre vide, 4 s après lancement, Fedora)
+## Mesures actuelles (binaire release, 4–5 s après lancement, Fedora X11)
 
-| Rendu | RSS | PSS |
-|---|---|---|
-| Logiciel (par défaut) | ~24 Mo | ~14 Mo |
-| GPU femtovg (`SLINT_BACKEND=winit-femtovg`) | ~74 Mo | ~36 Mo |
+| Rendu | État | RSS | PSS |
+|---|---|---|---|
+| Logiciel (par défaut) | Bibliothèque au repos | ~33 Mo | ~26 Mo |
+| Logiciel (par défaut) | Boutique ouverte 5 min | ~33 Mo | ~26 Mo |
+| Logiciel (par défaut) | après un import de 0,5 Mo | ~34 Mo (pic 35) | ~27 Mo |
+| GPU femtovg (`SLINT_BACKEND=winit-femtovg`) | Bibliothèque au repos | ~109 Mo | ~86 Mo |
+
+Le rendu GPU a été remesuré et inclut les pilotes : il dépasse largement la cible, d'où le rendu logiciel par défaut. La comparaison avec DMM n'a pas été faite (DMM n'est pas installé sur le PC de travail) ; Windows reste à mesurer.
 
 ## Décisions prises en cours de route
 
@@ -86,6 +90,7 @@ Documents complets :
 - Piège corrigé : `fetch_and_extract` laisse les VPK dans son dossier de travail ; l'import doit les déplacer vers le store **avant** de supprimer ce dossier (sinon `os error 2`).
 - **Traduction** : 68 chaînes `@tr` des écrans traduites dans `i18n/fr/LC_MESSAGES/cursed-apple-mod.po` ; les termes de jeu (Skin, Audio, UI, QoL, noms de héros, noms de fichiers) restent en anglais. Deux pièges Slint : le contexte de traduction par défaut est le nom du composant (donc `.po` avec `msgctxt`), réglé par `with_default_translation_context(None)` dans `build.rs` ; et `select_bundled_translation` doit être appelé **après** la création de la première fenêtre, sinon il ne fait rien. Les notifications écrites en Rust restent en anglais pour l'instant.
 - **Portraits** : `assets::portrait` ouvre `pak01_dir.vpk`, cherche les chemins `panorama/images/heroes/` qui portent le nom du héros (préférence `_card`, `portrait`, dossier du héros), puis ne décode que si le `.vtex_c` contient une signature PNG ou JPEG. L'image est affichée à côté du titre de section « SKINS · HÉROS », mise en cache pour la session. Si l'art n'est pas embarqué, le titre reste seul. Tests sur VPK synthétique ; les vrais noms de cartes Deadlock restent à confirmer sur le PC maison.
+- **README et release** : README en anglais puis résumé français (fonctionnalités, installation, chemins de données, annulation, licences). Note UnRAR ajoutée car le binaire la lie statiquement. Le tag `v0.1.0` déclenche le workflow qui attache les binaires Linux et Windows à la release ; les assets restent à lancer sur Fedora/CachyOS et Windows.
 
 ## Compiler
 
@@ -99,6 +104,8 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme). Étapes 2 à 16 faites (logique métier, écrans, partage/onboarding, traduction, portraits).
+Étapes 1 à 16 faites, étape 17 faite sauf le tag de release. Le tag `v0.1.0` n'est **pas** créé : il déclenche la publication des binaires, donc on attend ton accord. Les assets CI restent à tester sur Fedora/CachyOS et Windows.
 
-Prochaine action : **étape 17 (mesures RAM, README, release v0.1.0)**. Les vérifications dans le vrai jeu restent à faire à la maison : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel, et un passage de l'interface en français sur une session déverrouillée. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+**Bug ouvert** : le 2026-12-09, en lançant le binaire release avec `LANG=fr_FR.UTF-8` et `CURSED_PAGE=1`, la fenêtre reste blanche (process vivant, log vide). En français sous rendu logiciel, l'écran s'affichait correctement plus tôt dans la journée. À reproduire et à diagnostiquer avant la release.
+
+Vérifications restantes à la maison, dans le vrai jeu : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel, passage de l'interface en français sur une session déverrouillée, et test des binaires de release. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.

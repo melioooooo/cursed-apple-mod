@@ -284,6 +284,6 @@ tests/fixtures/                   captured GameBanana JSON, sample .dmm.json, sa
 
 ### Task 17: Measure, package, release
 
-- [ ] **Step 1:** RSS table in README: idle, after 5 min store, after an import; Linux (femtovg and software renderer) and Windows; DMM figure for comparison measured the same way.
-- [ ] **Step 2:** README (EN + FR short): what it does, install, where files go, how to undo (restore `gameinfo.gi.cursed-backup`, delete app data), licence note on `unrar`.
-- [ ] **Step 3:** tag `v0.1.0`, confirm CI release assets download and run on Fedora/CachyOS and Windows; commit `docs: README and RAM numbers`.
+- [x] **Step 1:** RSS table in README: idle, after 5 min store, after an import; Linux (femtovg and software renderer) and Windows; DMM figure for comparison measured the same way. *(Linux software: 33/26 idle, 33/26 after 5 min store, 34/27 after import; femtovg 109/86. Windows and the DMM figure are not measured yet.)*
+- [x] **Step 2:** README (EN + FR short): what it does, install, where files go, how to undo (restore `gameinfo.gi.cursed-backup`, delete app data), licence note on `unrar`.
+- [ ] **Step 3:** tag `v0.1.0`, confirm CI release assets download and run on Fedora/CachyOS and Windows; commit `docs: README and RAM numbers`. *(Tag not created yet: waiting for the user's go-ahead, since it publishes release binaries. CI assets and tests on Fedora/CachyOS and Windows are still to do.)*
