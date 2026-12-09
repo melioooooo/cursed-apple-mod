@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~22 %
+## Avancement : ~29 %
 
 | # | Étape | État |
 |---|---|---|
@@ -26,8 +26,8 @@ Documents complets :
 | 2 | Détection du jeu (Steam, Flatpak, plusieurs bibliothèques) | ✅ fait — 8 tests, `cargo clippy` propre |
 | 3 | `gameinfo.gi` : activer le dossier addons (+ sauvegarde) | ✅ fait — 10 tests, sauvegarde `.cursed-backup` unique |
 | 4 | Lecteur VPK | ✅ fait — 8 tests + 1 test réel `#[ignore]` |
-| 5 | Type de mod + héros | ⏳ prochaine étape |
-| 6 | Bibliothèque, placement des `pakNN_dir.vpk`, conflits | à faire |
+| 5 | Type de mod + héros | ✅ fait — 11 tests, fixture catégories réel |
+| 6 | Bibliothèque, placement des `pakNN_dir.vpk`, conflits | ⏳ prochaine étape |
 | 7 | Archives zip / 7z / rar | à faire |
 | 8 | API GameBanana + miniatures | à faire |
 | 9 | Cfg FPS + réglages | à faire |
@@ -56,6 +56,7 @@ Documents complets :
 - Étape 2 : `find_game` accepte des racines Steam **ou** des bibliothèques, et lit lui-même `steamapps/libraryfolders.vdf` (formes moderne `"path"` et ancienne `"1"`). `steam_roots()` renvoie les chemins candidats sans tester leur existence (Flatpak compris) ; `validate()` remonte jusqu'à 3 niveaux pour accepter `Deadlock/`, `Deadlock/game/` ou `game/citadel/`. Un `discover()` pratique est exposé pour les écrans.
 - Étape 3 : le montage est inséré en **première** entrée de `SearchPaths`, avec l'indentation de l'entrée suivante, fins de ligne CRLF préservées. Une ligne `Game citadel/addons` non commentée (DMM ou ajout manuel) compte comme déjà montée ; une ligne commentée non. Fichier sans `SearchPaths` laissé intact (retour `false`). Fixture synthétique versionnée dans `tests/fixtures/gameinfo.gi`, à comparer au vrai fichier à la maison.
 - Étape 4 : lecteur VPK v1 (en-tête 12 o) et v2 (28 o), précharges recollées aux données, archives externes `pak01_NNN.vpk` déduites du nom du `_dir`, refus si l'arbre dépasse la taille du fichier. Un écrivain VPK v2 de test (`build_vpk`) fabrique les fixtures ; le test contre le vrai `pak01_dir.vpk` est `#[ignore]` (`cargo test vpk::tests::real -- --ignored`) et liste aussi `panorama/fonts/` pour l'étape 16.
+- Étape 5 : les 8 catégories racines GameBanana sont mappées (`Skins`/`Model Replacement`/`Animations` → Skin, `HUD` → UI, `Maps` → Map, `Gameplay Modifications`/`Quality of Life/Fixes` → QoL, `Other/Misc` → Other) ; aucune catégorie Audio n'existe, l'audio vient donc des chemins. Type par majorité de fichiers, égalité tranchée dans l'ordre Skin > Audio > UI > Map > Other. Héros uniquement si la majorité est Skin, via `models/heroes/` ou `models/heroes_staging/`. Fixture `tests/fixtures/categories.json` capturé sur l'API réelle.
 - Deadlock n'est pas installé sur le PC du travail : les vérifications dans le vrai jeu (étapes 4, 13, 14, 16, 17) se font à la maison, sous forme de tests `#[ignore]` et d'une checklist.
 - `gameinfo.gi` de test synthétique pour l'étape 3 ; à comparer avec le vrai fichier à la maison.
 
@@ -71,6 +72,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme : fenêtre + nav 5 pages, thème Deadlock, CI Linux/Windows, i18n vide, rendu logiciel par défaut documenté). Étapes 2, 3 et 4 faites.
+Étape 1 relue (scaffold conforme : fenêtre + nav 5 pages, thème Deadlock, CI Linux/Windows, i18n vide, rendu logiciel par défaut documenté). Étapes 2 à 5 faites.
 
-Prochaine action : étape 5 — classification (type de mod + héros) à partir des catégories GameBanana et des chemins VPK. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Prochaine action : étape 6 — bibliothèque (`data/store`, slots `pakNN`, activation/désactivation, un skin actif par héros, conflits) + `config.rs`. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.

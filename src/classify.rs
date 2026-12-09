@@ -1,0 +1,208 @@
+//! Mod kind and hero, from GameBanana category names or VPK paths.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Skin,
+    Audio,
+    Ui,
+    Qol,
+    Map,
+    Other,
+}
+
+/// Root GameBanana categories deliberately left unmapped (none today).
+pub const UNMAPPED: &[&str] = &[];
+
+/// Root category name → kind. Unknown names are left to path classification.
+pub fn kind_from_category(name: &str) -> Option<Kind> {
+    let name = name.trim();
+    Some(match name.to_ascii_lowercase().as_str() {
+        "skins" | "model replacement" | "animations" => Kind::Skin,
+        "hud" => Kind::Ui,
+        "maps" => Kind::Map,
+        "gameplay modifications" | "quality of life/fixes" => Kind::Qol,
+        "other/misc" => Kind::Other,
+        _ => return None,
+    })
+}
+
+/// Kind of a mod from the majority of its files.
+pub fn kind_from_paths(paths: &[String]) -> Kind {
+    let mut counts = [0usize; 5];
+    for path in paths {
+        let index = match kind_of_path(path) {
+            Kind::Skin => 0,
+            Kind::Audio => 1,
+            Kind::Ui => 2,
+            Kind::Map => 3,
+            _ => 4,
+        };
+        counts[index] += 1;
+    }
+    let mut best = 4; // Other wins only when nothing else was seen
+    for index in 0..4 {
+        if counts[index] > counts[best] {
+            best = index;
+        }
+    }
+    [Kind::Skin, Kind::Audio, Kind::Ui, Kind::Map, Kind::Other][best]
+}
+
+fn kind_of_path(path: &str) -> Kind {
+    let path = path.replace('\\', "/");
+    let path = path.trim_start_matches('/');
+    if path.starts_with("models/") || path.starts_with("materials/") {
+        Kind::Skin
+    } else if path.starts_with("sounds/") || path.starts_with("soundevents/") {
+        Kind::Audio
+    } else if path.starts_with("panorama/") {
+        Kind::Ui
+    } else if path.starts_with("maps/") {
+        Kind::Map
+    } else {
+        Kind::Other
+    }
+}
+
+/// Hero folder under `models/heroes/` or `models/heroes_staging/`, for skins.
+pub fn hero_from_paths(paths: &[String]) -> Option<String> {
+    if kind_from_paths(paths) != Kind::Skin {
+        return None;
+    }
+    let mut counts: std::collections::BTreeMap<String, usize> = Default::default();
+    for path in paths {
+        let path = path.replace('\\', "/");
+        let segments: Vec<&str> = path.split('/').collect();
+        for window in segments.windows(3) {
+            if window[0] == "models"
+                && matches!(window[1], "heroes" | "heroes_staging")
+                && !window[2].is_empty()
+            {
+                *counts.entry(window[2].to_ascii_lowercase()).or_default() += 1;
+            }
+        }
+    }
+    counts
+        .into_iter()
+        .max_by_key(|(_, count)| *count)
+        .map(|(hero, _)| hero)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paths(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn skin_with_hero() {
+        let p = paths(&[
+            "models/heroes/haze/haze.vmdl_c",
+            "materials/models/heroes/haze/haze_color.vmat_c",
+        ]);
+        assert_eq!(kind_from_paths(&p), Kind::Skin);
+        assert_eq!(hero_from_paths(&p), Some("haze".to_string()));
+    }
+
+    #[test]
+    fn heroes_staging_counts() {
+        let p = paths(&[
+            "models/heroes_staging/bebop/body.vmdl_c",
+            "materials/models/heroes_staging/bebop/body.vmat_c",
+        ]);
+        assert_eq!(kind_from_paths(&p), Kind::Skin);
+        assert_eq!(hero_from_paths(&p), Some("bebop".to_string()));
+    }
+
+    #[test]
+    fn audio_majority() {
+        let p = paths(&[
+            "sounds/a.vsnd_c",
+            "soundevents/b.vsndevts_c",
+            "models/x.vmdl_c",
+        ]);
+        assert_eq!(kind_from_paths(&p), Kind::Audio);
+    }
+
+    #[test]
+    fn panorama_is_ui() {
+        let p = paths(&["panorama/hud/x.vxml_c", "panorama/layout/y.vxml_c"]);
+        assert_eq!(kind_from_paths(&p), Kind::Ui);
+    }
+
+    #[test]
+    fn maps_are_map() {
+        let p = paths(&["maps/dl_street.vmap_c", "maps/prefabs/x.vmap_c"]);
+        assert_eq!(kind_from_paths(&p), Kind::Map);
+    }
+
+    #[test]
+    fn other_fallback() {
+        assert_eq!(kind_from_paths(&paths(&["readme.txt"])), Kind::Other);
+        assert_eq!(kind_from_paths(&[]), Kind::Other);
+    }
+
+    #[test]
+    fn hero_none_for_non_skin() {
+        let p = paths(&[
+            "sounds/a.vsnd_c",
+            "sounds/b.vsnd_c",
+            "models/heroes/haze/haze.vmdl_c",
+        ]);
+        assert_eq!(kind_from_paths(&p), Kind::Audio);
+        assert_eq!(hero_from_paths(&p), None);
+    }
+
+    #[test]
+    fn hero_none_without_hero_folder() {
+        let p = paths(&["models/props/chair.vmdl_c", "materials/props/chair.vmat_c"]);
+        assert_eq!(kind_from_paths(&p), Kind::Skin);
+        assert_eq!(hero_from_paths(&p), None);
+    }
+
+    #[test]
+    fn categories_map_to_kinds() {
+        assert_eq!(kind_from_category("Skins"), Some(Kind::Skin));
+        assert_eq!(kind_from_category("  hud "), Some(Kind::Ui));
+        assert_eq!(kind_from_category("Maps"), Some(Kind::Map));
+        assert_eq!(kind_from_category("Quality of Life/Fixes"), Some(Kind::Qol));
+        assert_eq!(kind_from_category("Model Replacement"), Some(Kind::Skin));
+        assert_eq!(kind_from_category("Animations"), Some(Kind::Skin));
+        assert_eq!(
+            kind_from_category("Gameplay Modifications"),
+            Some(Kind::Qol)
+        );
+        assert_eq!(kind_from_category("Other/Misc"), Some(Kind::Other));
+        assert_eq!(kind_from_category("Something Else"), None);
+    }
+
+    #[test]
+    fn every_fixture_category_mapped() {
+        let raw = include_str!("../tests/fixtures/categories.json");
+        let list: Vec<serde_json::Value> = serde_json::from_str(raw).unwrap();
+        assert!(!list.is_empty());
+        for category in &list {
+            let name = category["_sName"].as_str().unwrap();
+            if UNMAPPED.contains(&name) {
+                continue;
+            }
+            assert!(
+                kind_from_category(name).is_some(),
+                "unmapped category: {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn kinds_serialize_lowercase() {
+        assert_eq!(serde_json::to_string(&Kind::Skin).unwrap(), "\"skin\"");
+        assert_eq!(serde_json::to_string(&Kind::Ui).unwrap(), "\"ui\"");
+        assert_eq!(serde_json::to_string(&Kind::Qol).unwrap(), "\"qol\"");
+        assert_eq!(serde_json::from_str::<Kind>("\"map\"").unwrap(), Kind::Map);
+    }
+}
