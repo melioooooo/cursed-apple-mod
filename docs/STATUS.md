@@ -1,4 +1,4 @@
-# Cursed Apple Mod — où on en est
+# Cursed Apple's Mods — où on en est
 
 Mis à jour le 2026-12-09. Branche de travail : `v1`.
 
@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~75 %
+## Avancement : ~85 %
 
 | # | Étape | État |
 |---|---|---|
@@ -33,11 +33,11 @@ Documents complets :
 | 9 | Cfg FPS + réglages | ✅ fait — 11 tests, presets sourcés |
 | 10 | Fichier de partage `.cursed` | ✅ fait — 5 tests |
 | 11 | Reprise des mods DMM | ✅ fait — 6 tests, manifeste renommé |
-| 12 | Écrans Bibliothèque, Cfg, Réglages | 🟡 UI fonctionnelle faite — **passe direction artistique Deadlock à faire** |
-| 13 | Écran Boutique + installation | prochaine étape |
-| 14 | Écran Partage + premier lancement | à faire |
+| 12 | Écrans Bibliothèque, Cfg, Réglages | ✅ fait, passe visuelle Deadlock faite (2026-12-09) |
+| 13 | Écran Boutique + installation | ✅ fait — test réseau `#[ignore]` d'une vraie install (`store::tests::installs_a_real_mod`) ; à confirmer en jeu |
+| 14 | Écran Partage + premier lancement | prochaine étape |
 | 15 | Traduction française | à faire |
-| 16 | Police et portraits Deadlock | à faire |
+| 16 | Police et portraits Deadlock | 🟡 polices faites (`src/assets.rs`), portraits à faire |
 | 17 | Mesures RAM, README, release v0.1.0 | à faire |
 
 ## Mesures actuelles (fenêtre vide, 4 s après lancement, Fedora)
@@ -64,6 +64,22 @@ Documents complets :
 - Étape 11 : manifeste DMM repris depuis son propre format, fichiers survivants déplacés dans notre store, `.dmm.json` renommé `.dmm.json.cursed-adopted` (jamais supprimé), reprise idempotente.
 - Étape 12 : `src/config.rs` persiste `settings.json` (dossier du jeu, langue, dernier cfg appliqué) dans le dossier de données ; `CURSED_GAME_DIR` sert de dossier de jeu factice pour les essais. Écrans branchés sur `Library`/`CfgState`, actions testées en pilotant les callbacks ; miniatures et VPK factices pour les captures.
 - **Look actuel = coquille fonctionnelle, pas la DA finale.** L'utilisateur a demandé une vraie patte Deadlock : à faire avant/avec l'étape 16, en s'appuyant sur les polices Valve Occult/Pulp lues dans le VPK du joueur (jamais versionnées). Piste : art déco 1920-40, vert-noir, laiton, filets doubles, losanges, libellés en petites capitales, aucune carte arrondie ni glow.
+
+## Session du 2026-12-09 (PC maison, Deadlock installé)
+
+- Tests réels passés : `vpk::tests::real` (158 721 fichiers dans `pak01`), nouveau `gameinfo::tests::real` (montage OK sur le vrai `gameinfo.gi`, indenté en espaces, déjà monté par DMM).
+- **Les polices ne sont pas dans les VPK** : fichiers `.ttf/.otf` en clair dans `game/citadel/panorama/fonts/`. On charge Reaver (titres, texte) et VALVE Pulp (libellés, petites capitales) au lancement via `slint::fontique_012` (feature `unstable-fontique-012`). Retail Demo écartée : glyphes manquants (`-`, `:`).
+- Boutique : l'API de liste ne donne pas le nombre de téléchargements → les cartes affichent les likes ; la fiche affiche les téléchargements (profil). Filtre héros = sous-catégories de Skins (`Mod/Categories?_idCategoryRow=33295`).
+- Héros d'un mod installé : chemins du VPK d'abord (noms internes), sinon sous-catégorie GameBanana.
+- Mise à jour signalée seulement si la version stockée est connue (> 0) : les mods repris de DMM (version 0) ne sont pas comparés.
+- Conflits : les fichiers à la racine du VPK (README.txt…) sont ignorés.
+- DA : vert-noir, laiton, filets doubles, losanges, coins carrés, aucune ombre ni glow. `CURSED_PAGE=<n>` ouvre directement un écran (captures).
+- Nom affiché : **Cursed Apple's Mods** (le nom technique `cursed-apple-mod` ne change pas : binaire, dossier de données, format `.cursed`).
+- **Cfg refait** (inspiré de l'écran Performance de DMM, sans reprendre son code) : slider à 6 crans (Off, Pretty, Balanced, Lean, Sweaty, Potato), cumulatifs, définis dans `src/cfg.rs` (`TIERS`). Chaque convar est vérifiée sur le dump de Valve (SchemaExplorer, build 6899) : présente, pas `gameinfo_cannot_override`, pas `cheat`, rien qui cache du gameplay.
+- **Les convars vont maintenant dans le bloc `ConVars` de `gameinfo.gi`**, plus dans `autoexec.cfg` : plus d'option de lancement Steam. Nos lignes sont entre deux marqueurs ; une ligne existante qu'on écrase (Valve ou DMM) est commentée `// cursed-apple-mod-orig:` et remise quand on désactive. Réécrit à chaque lancement (survit aux mises à jour). L'ancien bloc `autoexec.cfg` est retiré automatiquement.
+- Lignes perso : `nom valeur`, écrites après le cran.
+- Pas encore vérifié **en jeu** que les crans changent bien les FPS.
+- RAM : ~34–36 Mo RSS avec la boutique et 20 miniatures (rendu logiciel).
 
 ## Compiler
 

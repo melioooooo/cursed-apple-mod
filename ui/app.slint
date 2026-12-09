@@ -1,8 +1,9 @@
 import { Theme } from "theme.slint";
 import { Palette } from "std-widgets.slint";
-import { NoticeBar, PageTitle } from "widgets.slint";
+import { Diamond, DoubleRule, NoticeBar, PageTitle } from "widgets.slint";
 import { LibraryPage, ModRow } from "library.slint";
-import { CfgPage } from "cfg.slint";
+import { StorePage, StoreCard, Category, FileRow, DownloadRow } from "store.slint";
+import { CfgPage, CfgTier } from "cfg.slint";
 import { SettingsPage } from "settings.slint";
 
 component NavItem inherits Rectangle {
@@ -10,25 +11,30 @@ component NavItem inherits Rectangle {
     in property <bool> active;
     callback clicked;
 
-    height: 36px;
-    background: active ? Theme.panel : transparent;
+    height: 38px;
+    background: touch.has-hover && !active ? Theme.raised : transparent;
 
-    Rectangle {
-        x: 0;
-        width: 2px;
-        background: active ? Theme.accent : transparent;
+    HorizontalLayout {
+        padding-left: Theme.space-l;
+        spacing: 10px;
+        Diamond {
+            y: (parent.height - self.height) / 2;
+            size: 8px;
+            on: root.active;
+            opacity: root.active || touch.has-hover ? 1 : 0;
+        }
+        Text {
+            text: root.label.to-lowercase();
+            color: root.active ? Theme.accent : Theme.ink;
+            font-size: 17px;
+            font-family: Theme.font-label;
+            letter-spacing: 1.2px;
+            vertical-alignment: center;
+        }
     }
 
-    Text {
-        x: Theme.space-m + 4px;
-        text: label;
-        color: active ? Theme.accent : Theme.ink;
-        font-size: Theme.font-body;
-        font-family: Theme.font-family;
-        vertical-alignment: center;
-    }
-
-    TouchArea {
+    touch := TouchArea {
+        mouse-cursor: pointer;
         clicked => {
             root.clicked();
         }
@@ -59,7 +65,7 @@ component PlaceholderPage inherits Rectangle {
 }
 
 export component AppWindow inherits Window {
-    title: "Cursed Apple Mod";
+    title: "Cursed Apple's Mods";
     min-width: 860px;
     min-height: 560px;
     preferred-width: 1060px;
@@ -76,7 +82,7 @@ export component AppWindow inherits Window {
     in-out property <bool> has-game: true;
     in-out property <string> cfg-preset: "";
     in-out property <string> custom-text: "";
-    in-out property <string> launch-option: "+exec autoexec";
+    in-out property <[CfgTier]> cfg-tiers;
     in-out property <bool> cfg-applied: false;
     in-out property <string> game-path: "";
     in-out property <string> language: "system";
@@ -85,23 +91,76 @@ export component AppWindow inherits Window {
     in-out property <string> notice: "";
     in-out property <bool> notice-error: false;
 
+    in-out property <[StoreCard]> store-cards;
+    in-out property <[Category]> store-categories;
+    in-out property <[string]> store-heroes;
+    in-out property <int> store-category: 0;
+    in-out property <int> store-hero: 0;
+    in-out property <int> store-sort: 0;
+    in-out property <int> store-page: 1;
+    in-out property <bool> store-loading;
+    in-out property <string> store-error;
+    in-out property <string> store-query;
+    in-out property <[DownloadRow]> downloads;
+    in-out property <bool> detail-open;
+    in-out property <string> detail-name;
+    in-out property <string> detail-category;
+    in-out property <string> detail-text;
+    in-out property <[image]> detail-images;
+    in-out property <[FileRow]> detail-files;
+    in-out property <bool> detail-installed;
+    in-out property <bool> detail-loading;
+
     callback toggle(string);
     callback remove(string);
     callback set-kind(string, string);
     callback apply-cfg();
-    callback copy-launch-option();
     callback select-preset(string);
     callback apply-game-path(string);
     callback detect-game();
     callback set-language(string);
+    callback store-search(string);
+    callback store-set-sort(int);
+    callback store-set-category(int);
+    callback store-set-hero(int);
+    callback store-turn-page(int);
+    callback store-open(int);
+    callback store-close-detail();
+    callback store-toggle-file(int);
+    callback store-install();
 
     HorizontalLayout {
         Rectangle {
-            width: 180px;
+            width: 200px;
             background: Theme.panel;
 
             VerticalLayout {
-                padding-top: Theme.space-m;
+                padding-top: Theme.space-l;
+                spacing: 2px;
+                VerticalLayout {
+                    vertical-stretch: 0;
+                    padding-left: Theme.space-l;
+                    padding-right: Theme.space-m;
+                    padding-bottom: Theme.space-l;
+                    spacing: 2px;
+                    Text {
+                        text: "cursed";
+                        color: Theme.accent;
+                        font-size: 15px;
+                        font-family: Theme.font-label;
+                        letter-spacing: 4px;
+                    }
+                    Text {
+                        text: "APPLE'S MODS";
+                        color: Theme.ink;
+                        font-size: 20px;
+                        font-family: Theme.font-family;
+                        font-weight: 700;
+                        letter-spacing: 1px;
+                    }
+                    Rectangle { height: 6px; }
+                    DoubleRule { }
+                }
                 for name[i] in [@tr("Store"), @tr("Library"), @tr("Cfg"), @tr("Share"), @tr("Settings")]: NavItem {
                     label: name;
                     active: root.page == i;
@@ -109,20 +168,51 @@ export component AppWindow inherits Window {
                         root.page = i;
                     }
                 }
-                Rectangle { }
+                Rectangle { vertical-stretch: 1; }
             }
 
             Rectangle {
+                x: parent.width - 4px;
+                width: Theme.hairline;
+                background: Theme.rule;
+            }
+            Rectangle {
                 x: parent.width - 1px;
                 width: Theme.hairline;
-                background: Theme.muted;
+                background: Theme.rule;
             }
         }
 
         VerticalLayout {
-            if root.page == 0: PlaceholderPage {
-                title: @tr("Store");
-                detail: @tr("Browse GameBanana mods and install them in one click. Coming in the next step.");
+            if root.page == 0: StorePage {
+                cards: root.store-cards;
+                categories: root.store-categories;
+                heroes: root.store-heroes;
+                category: root.store-category;
+                hero: root.store-hero;
+                sort: root.store-sort;
+                page: root.store-page;
+                loading: root.store-loading;
+                error: root.store-error;
+                downloads: root.downloads;
+                query <=> root.store-query;
+                detail-open: root.detail-open;
+                detail-name: root.detail-name;
+                detail-category: root.detail-category;
+                detail-text: root.detail-text;
+                detail-images: root.detail-images;
+                detail-files: root.detail-files;
+                detail-installed: root.detail-installed;
+                detail-loading: root.detail-loading;
+                search(q) => { root.store-search(q); }
+                set-sort(i) => { root.store-set-sort(i); }
+                set-category(i) => { root.store-set-category(i); }
+                set-hero(i) => { root.store-set-hero(i); }
+                turn-page(d) => { root.store-turn-page(d); }
+                open(id) => { root.store-open(id); }
+                close-detail => { root.store-close-detail(); }
+                toggle-file(i) => { root.store-toggle-file(i); }
+                install => { root.store-install(); }
             }
 
             if root.page == 1: LibraryPage {
@@ -142,16 +232,13 @@ export component AppWindow inherits Window {
             if root.page == 2: CfgPage {
                 preset: root.cfg-preset;
                 custom-text <=> root.custom-text;
-                launch-option: root.launch-option;
+                tiers: root.cfg-tiers;
                 applied: root.cfg-applied;
                 select-preset(id) => {
                     root.select-preset(id);
                 }
                 apply-cfg => {
                     root.apply-cfg();
-                }
-                copy-launch-option => {
-                    root.copy-launch-option();
                 }
             }
 

@@ -14,6 +14,7 @@ pub enum Kind {
 }
 
 /// Root GameBanana categories deliberately left unmapped (none today).
+#[cfg_attr(not(test), allow(dead_code))]
 pub const UNMAPPED: &[&str] = &[];
 
 /// Root category name → kind. Unknown names are left to path classification.

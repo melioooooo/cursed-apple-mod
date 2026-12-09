@@ -1,4 +1,4 @@
-# Cursed Apple Mod
+# Cursed Apple's Mods
 
 Native mod manager for Deadlock. 100% Rust + Slint, one binary per platform, no WebView. MIT licensed. Never ships Valve files.
 

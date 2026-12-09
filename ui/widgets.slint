@@ -1,20 +1,63 @@
 import { Theme } from "theme.slint";
 
-export component PageTitle inherits Text {
-    color: Theme.ink;
-    font-size: Theme.font-title;
-    font-family: Theme.font-family;
-    vertical-alignment: center;
-    height: 34px;
+/// Two brass hairlines, the art-deco divider used under titles.
+export component DoubleRule inherits Rectangle {
+    height: 4px;
+    Rectangle { y: 0; height: 1px; background: Theme.rule; }
+    Rectangle { y: 3px; height: 1px; background: Theme.rule; }
 }
 
-export component SectionLabel inherits Text {
-    color: Theme.muted;
-    font-size: 11px;
-    font-family: Theme.font-family;
-    letter-spacing: 1.4px;
-    vertical-alignment: center;
+/// Small lozenge, filled when `on`.
+export component Diamond inherits Path {
+    in property <bool> on: true;
+    in property <length> size: 8px;
+    width: size;
+    height: size;
+    viewbox-width: 8;
+    viewbox-height: 8;
+    commands: "M 4 0.5 L 7.5 4 L 4 7.5 L 0.5 4 Z";
+    stroke: Theme.accent;
+    stroke-width: 1px;
+    fill: on ? Theme.accent : transparent;
+}
+
+export component PageTitle inherits VerticalLayout {
+    in property <string> text;
+    spacing: 6px;
+    horizontal-stretch: 1;
+    title := Text {
+        // Short titles never elide; long mod names do past 260px.
+        min-width: min(self.preferred-width, 260px);
+        text: root.text;
+        color: Theme.ink;
+        font-size: Theme.font-title;
+        font-family: Theme.font-family;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        overflow: elide;
+        height: 34px;
+        vertical-alignment: bottom;
+    }
+    DoubleRule { }
+}
+
+export component SectionLabel inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 8px;
     height: 26px;
+    Diamond {
+        y: (parent.height - self.height) / 2;
+        size: 7px;
+    }
+    Text {
+        text: root.text.to-lowercase();
+        color: Theme.accent;
+        font-size: 14px;
+        font-family: Theme.font-label;
+        letter-spacing: 1.2px;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
 }
 
 export component ActionButton inherits Rectangle {
@@ -26,22 +69,23 @@ export component ActionButton inherits Rectangle {
 
     height: 30px;
     width: max(30px, label-text.preferred-width + Theme.space-l);
-    background: !active ? Theme.panel : (primary ? Theme.accent : transparent);
+    background: !active ? Theme.panel : (primary ? (touch.has-hover ? Theme.accent.brighter(0.1) : Theme.accent) : (touch.has-hover ? Theme.raised : transparent));
     border-width: Theme.hairline;
-    border-radius: Theme.radius;
-    border-color: danger ? Theme.danger : (primary ? Theme.accent : Theme.muted);
+    border-color: danger ? Theme.danger : (primary || touch.has-hover ? Theme.accent : Theme.rule);
 
     label-text := Text {
-        text: root.label;
+        text: root.label.to-lowercase();
         color: primary ? Theme.background : (danger ? Theme.danger : Theme.ink);
-        font-size: Theme.font-body;
-        font-family: Theme.font-family;
+        font-size: 14px;
+        font-family: Theme.font-label;
+        letter-spacing: 0.8px;
         horizontal-alignment: center;
         vertical-alignment: center;
         opacity: root.active ? 1 : 0.5;
     }
 
-    TouchArea {
+    touch := TouchArea {
+        mouse-cursor: root.active ? pointer : default;
         clicked => {
             if (root.active) {
                 root.clicked();
@@ -54,23 +98,22 @@ export component Switch inherits Rectangle {
     in property <bool> checked;
     callback toggled;
 
-    width: 34px;
+    width: 36px;
     height: 18px;
-    border-radius: 9px;
-    background: checked ? Theme.accent : Theme.panel;
+    background: checked ? Theme.accent : transparent;
     border-width: Theme.hairline;
-    border-color: checked ? Theme.accent : Theme.muted;
+    border-color: checked ? Theme.accent : Theme.rule;
 
     Rectangle {
-        x: root.checked ? root.width - 15px : 2px;
-        y: 2px;
-        width: 13px;
-        height: 13px;
-        border-radius: 7px;
+        x: root.checked ? root.width - 15px : 3px;
+        y: 3px;
+        width: 12px;
+        height: 12px;
         background: root.checked ? Theme.background : Theme.muted;
     }
 
     TouchArea {
+        mouse-cursor: pointer;
         clicked => {
             root.toggled();
         }
@@ -83,22 +126,23 @@ export component Chip inherits Rectangle {
     callback clicked;
 
     height: 24px;
-    width: chip-text.preferred-width + Theme.space-m;
-    border-radius: Theme.radius;
-    background: current ? Theme.accent : transparent;
+    width: chip-text.preferred-width + Theme.space-m + 4px;
+    background: current ? Theme.accent : (chip-touch.has-hover ? Theme.raised : transparent);
     border-width: Theme.hairline;
-    border-color: current ? Theme.accent : Theme.muted;
+    border-color: current || chip-touch.has-hover ? Theme.accent : Theme.rule;
 
     chip-text := Text {
-        text: root.label;
+        text: root.label.to-lowercase();
         color: current ? Theme.background : Theme.ink;
-        font-size: 12px;
-        font-family: Theme.font-family;
+        font-size: 13px;
+        font-family: Theme.font-label;
+        letter-spacing: 0.6px;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
 
-    TouchArea {
+    chip-touch := TouchArea {
+        mouse-cursor: pointer;
         clicked => {
             root.clicked();
         }
@@ -109,12 +153,22 @@ export component TextField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     callback text-edited(string);
+    callback accepted(string);
 
     height: 30px;
     background: Theme.panel;
     border-width: Theme.hairline;
-    border-radius: Theme.radius;
-    border-color: Theme.muted;
+    border-color: input.has-focus ? Theme.accent : Theme.rule;
+
+    if root.text == "": Text {
+        x: Theme.space-s;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.muted;
+        font-size: Theme.font-body;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+    }
 
     input := TextInput {
         x: Theme.space-s;
@@ -130,6 +184,9 @@ export component TextField inherits Rectangle {
         edited => {
             root.text = input.text;
             root.text-edited(input.text);
+        }
+        accepted => {
+            root.accepted(input.text);
         }
     }
 }

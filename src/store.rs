@@ -1,0 +1,666 @@
+//! Store screen: GameBanana browsing, mod detail and the install pipeline.
+//!
+//! Network and disk work runs on plain threads; results come back to the UI
+//! thread through `crate::on_ui`, which hands over the window and the app state.
+
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+
+use crate::classify::{self, Kind};
+use crate::gamebanana::{self, GbFile, ModProfile, ModSummary, Sort};
+use crate::library::Source;
+use crate::{App, AppWindow, Category, DownloadRow, FileRow, StoreCard, images, on_ui};
+
+const SKINS: &str = "Skins";
+const DETAIL_IMAGES: usize = 4;
+
+#[derive(Default)]
+pub struct StoreState {
+    sort: i32,
+    category: u64,
+    hero: usize,
+    query: String,
+    page: u32,
+    /// Bumped on every page load / detail open so late results are dropped.
+    generation: u64,
+    categories: Vec<(u64, String)>,
+    skins_id: Option<u64>,
+    heroes: Vec<(u64, String)>,
+    summaries: Vec<ModSummary>,
+    profile: Option<ModProfile>,
+    checked: Vec<bool>,
+    downloads: Vec<DownloadRow>,
+    /// GameBanana mod ids with a newer file than the installed one.
+    pub updates: HashSet<u64>,
+}
+
+pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_store_search({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |query| {
+            let mut app = state.borrow_mut();
+            app.store.query = query.trim().to_string();
+            app.store.page = 1;
+            reload(&weak.unwrap(), &mut app);
+        }
+    });
+    ui.on_store_set_sort({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |sort| {
+            let ui = weak.unwrap();
+            let mut app = state.borrow_mut();
+            app.store.sort = sort;
+            app.store.query.clear();
+            ui.set_store_query("".into());
+            app.store.page = 1;
+            reload(&ui, &mut app);
+        }
+    });
+    ui.on_store_set_category({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |id| {
+            let mut app = state.borrow_mut();
+            app.store.category = id as u64;
+            app.store.hero = 0;
+            app.store.page = 1;
+            reload(&weak.unwrap(), &mut app);
+        }
+    });
+    ui.on_store_set_hero({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |index| {
+            let mut app = state.borrow_mut();
+            app.store.hero = index.max(0) as usize;
+            app.store.page = 1;
+            reload(&weak.unwrap(), &mut app);
+        }
+    });
+    ui.on_store_turn_page({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |delta| {
+            let mut app = state.borrow_mut();
+            app.store.page = (app.store.page as i64 + delta as i64).max(1) as u32;
+            reload(&weak.unwrap(), &mut app);
+        }
+    });
+    ui.on_store_open({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |id| open(&weak.unwrap(), &mut state.borrow_mut(), id as u64)
+    });
+    ui.on_store_close_detail({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move || {
+            let mut app = state.borrow_mut();
+            app.store.generation += 1;
+            app.store.profile = None;
+            let ui = weak.unwrap();
+            ui.set_detail_open(false);
+            // Free the decoded preview images.
+            ui.set_detail_images(ModelRc::default());
+        }
+    });
+    ui.on_store_toggle_file({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |index| {
+            let mut app = state.borrow_mut();
+            if let Some(checked) = app.store.checked.get_mut(index as usize) {
+                *checked = !*checked;
+            }
+            show_files(&weak.unwrap(), &app);
+        }
+    });
+    ui.on_store_install({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move || install(&weak.unwrap(), &mut state.borrow_mut())
+    });
+}
+
+/// First load: categories, hero list, first page, and the update check.
+pub fn start(ui: &AppWindow, app: &mut App) {
+    app.store.page = 1;
+    reload(ui, app);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let Ok(categories) = gamebanana::categories() else {
+            return;
+        };
+        let skins_id = categories
+            .iter()
+            .find(|(_, n)| n == SKINS)
+            .map(|(id, _)| *id);
+        let heroes = skins_id
+            .and_then(|id| gamebanana::subcategories(id).ok())
+            .unwrap_or_default();
+        on_ui(&weak, move |ui, app| {
+            app.store.categories = categories;
+            app.store.skins_id = skins_id;
+            app.store.heroes = heroes;
+            show_filters(ui, app);
+        });
+    });
+    check_updates(ui, app);
+}
+
+fn show_filters(ui: &AppWindow, app: &App) {
+    let s = &app.store;
+    let cats: Vec<Category> = s
+        .categories
+        .iter()
+        .map(|(id, name)| Category {
+            id: *id as i32,
+            name: short_category(name).into(),
+        })
+        .collect();
+    ui.set_store_categories(ModelRc::new(VecModel::from(cats)));
+    let heroes: Vec<SharedString> = if s.skins_id.is_some() && s.skins_id == Some(s.category) {
+        std::iter::once(SharedString::from("All heroes"))
+            .chain(s.heroes.iter().map(|(_, n)| n.into()))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    ui.set_store_heroes(ModelRc::new(VecModel::from(heroes)));
+    ui.set_store_category(s.category as i32);
+    ui.set_store_hero(s.hero as i32);
+    ui.set_store_sort(s.sort);
+    ui.set_store_page(s.page as i32);
+}
+
+fn reload(ui: &AppWindow, app: &mut App) {
+    app.store.generation += 1;
+    let generation = app.store.generation;
+    show_filters(ui, app);
+    ui.set_store_loading(true);
+    ui.set_store_error("".into());
+
+    let s = &app.store;
+    let query = s.query.clone();
+    let page = s.page;
+    let sort = match s.sort {
+        1 => Sort::Latest,
+        2 => Sort::Updated,
+        _ => Sort::Popular,
+    };
+    let category = match (s.hero, s.skins_id == Some(s.category)) {
+        (h, true) if h > 0 => s.heroes.get(h - 1).map(|(id, _)| *id),
+        _ => (s.category != 0).then_some(s.category),
+    };
+    let thumbs = app.cache.join("thumbs");
+    let weak = ui.as_weak();
+
+    std::thread::spawn(move || {
+        let result = if query.is_empty() {
+            gamebanana::list(page, sort, category)
+        } else {
+            gamebanana::search(&query, page)
+        };
+        let summaries = match result {
+            Ok(list) => list,
+            Err(e) => {
+                return on_ui(&weak, move |ui, app| {
+                    if app.store.generation == generation {
+                        ui.set_store_loading(false);
+                        ui.set_store_error(format!("GameBanana: {e}").into());
+                    }
+                });
+            }
+        };
+        let urls: Vec<Option<String>> = summaries.iter().map(|s| s.thumb.clone()).collect();
+        on_ui(&weak, move |ui, app| {
+            if app.store.generation != generation {
+                return;
+            }
+            app.store.summaries = summaries;
+            ui.set_store_loading(false);
+            show_cards(ui, app);
+        });
+        // Thumbnails one by one; each replaces the card's empty image.
+        for (index, url) in urls.into_iter().enumerate() {
+            let Some(url) = url else { continue };
+            let Ok(pixels) = images::thumb(&url, &thumbs) else {
+                continue;
+            };
+            let weak = weak.clone();
+            on_ui(&weak, move |ui, app| {
+                if app.store.generation != generation {
+                    return;
+                }
+                let cards = ui.get_store_cards();
+                if let Some(mut card) = cards.row_data(index) {
+                    card.thumb = slint::Image::from_rgba8(pixels);
+                    cards.set_row_data(index, card);
+                }
+            });
+        }
+    });
+}
+
+fn installed_ids(app: &App) -> HashSet<u64> {
+    app.lib
+        .mods
+        .iter()
+        .filter_map(|m| match m.source {
+            Source::GameBanana { mod_id, .. } => Some(mod_id),
+            Source::Local => None,
+        })
+        .collect()
+}
+
+/// Rebuild the card model, keeping thumbnails already loaded.
+fn show_cards(ui: &AppWindow, app: &App) {
+    let installed = installed_ids(app);
+    let old = ui.get_store_cards();
+    let cards: Vec<StoreCard> = app
+        .store
+        .summaries
+        .iter()
+        .enumerate()
+        .map(|(i, s)| StoreCard {
+            id: s.id as i32,
+            name: s.name.as_str().into(),
+            thumb: old
+                .row_data(i)
+                .filter(|c| c.id == s.id as i32)
+                .map(|c| c.thumb)
+                .unwrap_or_default(),
+            category: s.category.as_str().into(),
+            stat: format!("{} likes", count(s.likes)).into(),
+            installed: installed.contains(&s.id),
+        })
+        .collect();
+    ui.set_store_cards(ModelRc::new(VecModel::from(cards)));
+}
+
+fn open(ui: &AppWindow, app: &mut App, id: u64) {
+    app.store.generation += 1;
+    let generation = app.store.generation;
+    app.store.profile = None;
+    app.store.checked.clear();
+    let summary = app.store.summaries.iter().find(|s| s.id == id);
+    ui.set_detail_name(summary.map(|s| s.name.as_str()).unwrap_or_default().into());
+    ui.set_detail_category(summary.map(category_line).unwrap_or_default().into());
+    ui.set_detail_text("".into());
+    ui.set_detail_images(ModelRc::default());
+    ui.set_detail_files(ModelRc::default());
+    ui.set_detail_installed(installed_ids(app).contains(&id));
+    ui.set_detail_loading(true);
+    ui.set_detail_open(true);
+
+    let thumbs = app.cache.join("thumbs");
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let profile = match gamebanana::profile(id) {
+            Ok(p) => p,
+            Err(e) => {
+                return on_ui(&weak, move |ui, app| {
+                    if app.store.generation == generation {
+                        ui.set_detail_loading(false);
+                        ui.set_detail_text(format!("GameBanana: {e}").into());
+                    }
+                });
+            }
+        };
+        let urls: Vec<String> = profile.images.iter().take(DETAIL_IMAGES).cloned().collect();
+        on_ui(&weak, move |ui, app| {
+            if app.store.generation != generation {
+                return;
+            }
+            ui.set_detail_name(profile.summary.name.as_str().into());
+            ui.set_detail_category(category_line(&profile.summary).into());
+            ui.set_detail_text(profile.text.as_str().into());
+            ui.set_detail_loading(false);
+            // Nothing pre-checked when there is a choice to make.
+            app.store.checked = vec![profile.files.len() == 1; profile.files.len()];
+            app.store.profile = Some(profile);
+            show_files(ui, app);
+            ui.set_detail_images(ModelRc::new(VecModel::<slint::Image>::default()));
+        });
+        for url in urls {
+            let Ok(pixels) = images::thumb(&url, &thumbs) else {
+                continue;
+            };
+            on_ui(&weak, move |ui, app| {
+                if app.store.generation != generation {
+                    return;
+                }
+                let model = ui.get_detail_images();
+                if let Some(vec) = model.as_any().downcast_ref::<VecModel<slint::Image>>() {
+                    vec.push(slint::Image::from_rgba8(pixels));
+                }
+            });
+        }
+    });
+}
+
+fn category_line(s: &ModSummary) -> String {
+    let mut line = s.category.to_uppercase();
+    if !s.subcategory.is_empty() && s.subcategory != s.category {
+        line.push_str(" · ");
+        line.push_str(&s.subcategory.to_uppercase());
+    }
+    if s.downloads > 0 {
+        line.push_str(&format!(" · {} DOWNLOADS", count(s.downloads)));
+    }
+    line
+}
+
+fn show_files(ui: &AppWindow, app: &App) {
+    let Some(profile) = &app.store.profile else {
+        return;
+    };
+    let rows: Vec<FileRow> = profile
+        .files
+        .iter()
+        .zip(&app.store.checked)
+        .map(|(f, checked)| FileRow {
+            id: f.id as i32,
+            name: f.name.as_str().into(),
+            size: size(f.size).into(),
+            checked: *checked,
+        })
+        .collect();
+    ui.set_detail_files(ModelRc::new(VecModel::from(rows)));
+}
+
+fn install(ui: &AppWindow, app: &mut App) {
+    let Some(profile) = app.store.profile.clone() else {
+        return;
+    };
+    let files: Vec<GbFile> = profile
+        .files
+        .iter()
+        .zip(&app.store.checked)
+        .filter(|(_, c)| **c)
+        .map(|(f, _)| f.clone())
+        .collect();
+    if files.is_empty() {
+        app.notice = Some(("Pick at least one file to install.".into(), true));
+        return crate::show_notice(ui, app);
+    }
+    if app.game.is_none() {
+        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        return crate::show_notice(ui, app);
+    }
+    if installed_ids(app).contains(&profile.summary.id) {
+        return;
+    }
+    ui.set_detail_installed(true);
+
+    let key = profile.summary.name.clone();
+    app.store.downloads.push(DownloadRow {
+        name: key.as_str().into(),
+        done: 0.0,
+        error: "".into(),
+    });
+    show_downloads(ui, app);
+
+    let work = app
+        .cache
+        .join("downloads")
+        .join(profile.summary.id.to_string());
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut last = -1i32;
+        let result = fetch_and_extract(&profile, &files, &work, &mut |done| {
+            let percent = (done * 100.0) as i32;
+            if percent == last {
+                return;
+            }
+            last = percent;
+            let key = key.clone();
+            on_ui(&weak, move |ui, app| {
+                if let Some(row) = app
+                    .store
+                    .downloads
+                    .iter_mut()
+                    .find(|d| d.name == key.as_str())
+                {
+                    row.done = done;
+                }
+                show_downloads(ui, app);
+            });
+        });
+        on_ui(&weak, move |ui, app| {
+            let outcome =
+                result.and_then(|prepared| add_to_library(app, &profile, &files, prepared));
+            let _ = fs::remove_dir_all(&work);
+            match outcome {
+                Ok(()) => app.store.downloads.retain(|d| d.name != key.as_str()),
+                Err(e) => {
+                    if let Some(row) = app
+                        .store
+                        .downloads
+                        .iter_mut()
+                        .find(|d| d.name == key.as_str())
+                    {
+                        row.error = e.into();
+                    }
+                    ui.set_detail_installed(false);
+                }
+            }
+            show_downloads(ui, app);
+            show_cards(ui, app);
+            crate::refresh_library(ui, app);
+            crate::show_notice(ui, app);
+        });
+    });
+}
+
+struct Prepared {
+    vpks: Vec<PathBuf>,
+    kind: Kind,
+    hero: Option<String>,
+}
+
+/// Download every chosen file and pull the VPKs out. Runs off the UI thread.
+fn fetch_and_extract(
+    profile: &ModProfile,
+    files: &[GbFile],
+    work: &Path,
+    progress: &mut dyn FnMut(f32),
+) -> Result<Prepared, String> {
+    let _ = fs::remove_dir_all(work);
+    let vpk_dir = work.join("vpks");
+    fs::create_dir_all(&vpk_dir).map_err(|e| e.to_string())?;
+    let total: u64 = files.iter().map(|f| f.size.max(1)).sum();
+    let mut before = 0u64;
+    let mut vpks = Vec::new();
+    for file in files {
+        let archive = work.join(format!("{}.download", file.id));
+        gamebanana::download(file, &archive, &mut |got, _| {
+            progress((before + got) as f32 / total as f32)
+        })
+        .map_err(|e| format!("{}: {e}", file.name))?;
+        before += file.size.max(1);
+        let found = crate::archive::extract_vpks(&archive, &vpk_dir)
+            .map_err(|e| format!("{}: {e}", file.name))?;
+        let _ = fs::remove_file(&archive);
+        vpks.extend(found);
+    }
+    let paths: Vec<String> = vpks
+        .iter()
+        .filter_map(|p| crate::vpk::list_paths(p).ok())
+        .flatten()
+        .collect();
+    let kind = classify::kind_from_category(&profile.summary.category)
+        .unwrap_or_else(|| classify::kind_from_paths(&paths));
+    // Internal hero folder names first, so they match skins found by path.
+    let hero = classify::hero_from_paths(&paths).or_else(|| {
+        (kind == Kind::Skin
+            && profile.summary.category == SKINS
+            && !profile.summary.subcategory.is_empty())
+        .then(|| profile.summary.subcategory.to_lowercase())
+    });
+    Ok(Prepared { vpks, kind, hero })
+}
+
+fn add_to_library(
+    app: &mut App,
+    profile: &ModProfile,
+    files: &[GbFile],
+    p: Prepared,
+) -> Result<(), String> {
+    let game = app
+        .game
+        .clone()
+        .ok_or("Set the Deadlock folder in Settings first.")?;
+    let source = Source::GameBanana {
+        mod_id: profile.summary.id,
+        file_ids: files.iter().map(|f| f.id).collect(),
+        version: files.iter().map(|f| f.added).max().unwrap_or(0),
+    };
+    let id = app
+        .lib
+        .add(
+            &profile.summary.name,
+            p.kind,
+            p.hero.as_deref(),
+            source,
+            p.vpks,
+        )
+        .map_err(|e| e.to_string())?;
+    if let Err(e) = app.lib.set_enabled(&id, true, &game) {
+        app.notice = Some((format!("Installed, but could not enable: {e}"), true));
+    } else {
+        app.notice = Some((format!("Installed {}", profile.summary.name), false));
+    }
+    Ok(())
+}
+
+fn show_downloads(ui: &AppWindow, app: &App) {
+    ui.set_downloads(ModelRc::new(VecModel::from(app.store.downloads.clone())));
+}
+
+/// Once per launch: flag GameBanana mods whose newest file is newer than ours.
+fn check_updates(ui: &AppWindow, app: &App) {
+    // version 0 = unknown (adopted from DMM): no way to compare, skip.
+    let mods: Vec<(u64, i64)> = app
+        .lib
+        .mods
+        .iter()
+        .filter_map(|m| match m.source {
+            Source::GameBanana {
+                mod_id, version, ..
+            } if version > 0 => Some((mod_id, version)),
+            _ => None,
+        })
+        .collect();
+    if mods.is_empty() {
+        return;
+    }
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let updates: HashSet<u64> = mods
+            .into_iter()
+            .filter(|(id, version)| {
+                gamebanana::profile(*id)
+                    .ok()
+                    .and_then(|p| p.files.iter().map(|f| f.added).max())
+                    .is_some_and(|newest| newest > *version)
+            })
+            .map(|(id, _)| id)
+            .collect();
+        on_ui(&weak, move |ui, app| {
+            app.store.updates = updates;
+            crate::refresh_library(ui, app);
+        });
+    });
+}
+
+/// Chip labels: GameBanana's root names are long for a single row.
+fn short_category(name: &str) -> &str {
+    match name {
+        "Gameplay Modifications" => "Gameplay",
+        "Model Replacement" => "Models",
+        "Other/Misc" => "Other",
+        "Quality of Life/Fixes" => "QoL",
+        _ => name,
+    }
+}
+
+fn count(n: u64) -> String {
+    match n {
+        0..1_000 => n.to_string(),
+        1_000..1_000_000 => format!("{:.1}k", n as f64 / 1e3),
+        _ => format!("{:.1}M", n as f64 / 1e6),
+    }
+}
+
+fn size(bytes: u64) -> String {
+    match bytes {
+        0..1_048_576 => format!("{} KB", bytes.div_ceil(1024)),
+        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Real network: smallest file of a popular HUD mod, through to `addons/`.
+    #[test]
+    #[ignore = "needs network"]
+    fn installs_a_real_mod() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("Deadlock");
+        fs::create_dir_all(root.join("game/citadel/addons")).unwrap();
+        fs::copy(
+            "tests/fixtures/gameinfo.gi",
+            root.join("game/citadel/gameinfo.gi"),
+        )
+        .unwrap();
+        let game = crate::game::validate(&root).unwrap();
+
+        let list = gamebanana::list(1, Sort::Popular, Some(31713)).unwrap();
+        let profile = list
+            .iter()
+            .filter_map(|s| gamebanana::profile(s.id).ok())
+            .find(|p| p.files.iter().any(|f| f.size < 20_000_000))
+            .expect("no small HUD mod on page 1");
+        let file = profile.files.iter().min_by_key(|f| f.size).unwrap().clone();
+        let mut calls = 0;
+        let prepared = fetch_and_extract(
+            &profile,
+            std::slice::from_ref(&file),
+            &tmp.path().join("work"),
+            &mut |_| calls += 1,
+        )
+        .unwrap();
+        assert!(calls > 0 && !prepared.vpks.is_empty());
+        println!(
+            "{} → {:?} {:?}",
+            profile.summary.name, prepared.kind, prepared.hero
+        );
+
+        let mut lib = crate::library::Library::new(&tmp.path().join("data"));
+        let source = Source::GameBanana {
+            mod_id: profile.summary.id,
+            file_ids: vec![file.id],
+            version: file.added,
+        };
+        let id = lib
+            .add(
+                &profile.summary.name,
+                prepared.kind,
+                prepared.hero.as_deref(),
+                source,
+                prepared.vpks,
+            )
+            .unwrap();
+        lib.set_enabled(&id, true, &game).unwrap();
+        assert!(game.addons().join("pak01_dir.vpk").exists());
+    }
+
+    #[test]
+    fn formats_counts_and_sizes() {
+        assert_eq!(count(999), "999");
+        assert_eq!(count(12_345), "12.3k");
+        assert_eq!(size(2048), "2 KB");
+        assert_eq!(size(5 * 1_048_576), "5.0 MB");
+    }
+}

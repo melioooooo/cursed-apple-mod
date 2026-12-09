@@ -1,22 +1,20 @@
 slint::include_modules!();
 
-#[allow(dead_code)] // wired into the store install flow in Task 13
 mod archive;
+mod assets;
 mod cfg;
-#[allow(dead_code)] // used by the store install flow in Task 13
 mod classify;
 mod config;
 #[allow(dead_code)] // wired into onboarding in Task 14
 mod dmm;
 mod game;
-#[allow(dead_code)] // wired into the store screen in Task 13
 mod gamebanana;
 mod gameinfo;
-#[allow(dead_code)] // wired into the store cards in Task 13
 mod images;
 mod library;
 #[allow(dead_code)] // wired into the share screen in Task 14
 mod share;
+mod store;
 #[allow(dead_code)] // used by library and archive
 mod vpk;
 
@@ -37,6 +35,22 @@ struct App {
     game: Option<game::GamePaths>,
     lib: Library,
     notice: Option<(String, bool)>,
+    store: store::StoreState,
+}
+
+thread_local! {
+    static STATE: std::cell::OnceCell<Rc<RefCell<App>>> = const { std::cell::OnceCell::new() };
+}
+
+/// Run `f` on the UI thread with the window and the app state (from any thread).
+fn on_ui(weak: &slint::Weak<AppWindow>, f: impl FnOnce(&AppWindow, &mut App) + Send + 'static) {
+    let _ = weak.upgrade_in_event_loop(move |ui| {
+        STATE.with(|state| {
+            if let Some(state) = state.get() {
+                f(&ui, &mut state.borrow_mut());
+            }
+        });
+    });
 }
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -84,6 +98,13 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         notice = Some((format!("Could not update the addons folder: {e}"), true));
     }
+    // Same for the FPS convars: a game update drops them from gameinfo.gi.
+    if let Some(game) = &game
+        && settings.cfg != cfg::CfgState::default()
+        && let Err(e) = cfg::write(game, &settings.cfg)
+    {
+        notice = Some((format!("Could not write the FPS settings: {e}"), true));
+    }
 
     let app = App {
         data,
@@ -92,6 +113,7 @@ fn main() -> Result<(), slint::PlatformError> {
         game,
         lib,
         notice,
+        store: Default::default(),
     };
     let language = app
         .settings
@@ -100,11 +122,32 @@ fn main() -> Result<(), slint::PlatformError> {
         .unwrap_or_else(system_language);
     let _ = slint::select_bundled_translation(&language);
 
+    // Fonts come from the real install even when CURSED_GAME_DIR points at a fake one.
+    if let Some(fonts_from) = app
+        .game
+        .as_ref()
+        .filter(|g| !assets::font_files(g).is_empty())
+        .cloned()
+        .or_else(game::discover)
+    {
+        assets::register_fonts(&fonts_from);
+    }
+
     let ui = AppWindow::new()?;
+    // Dev aid for screenshots: open on a given page (0 Store … 4 Settings).
+    if let Some(page) = std::env::var("CURSED_PAGE")
+        .ok()
+        .and_then(|p| p.parse().ok())
+    {
+        ui.set_page(page);
+    }
     refresh_all(&ui, &app);
 
     let state = Rc::new(RefCell::new(app));
+    STATE.with(|s| s.set(state.clone()).ok());
     wire(&ui, &state);
+    store::wire(&ui, &state);
+    store::start(&ui, &mut state.borrow_mut());
 
     ui.run()
 }
@@ -237,13 +280,17 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             };
             match &app.game {
                 Some(game) => match cfg::write(game, &cfg_state) {
-                    Ok(()) => {
+                    Ok(_) => {
                         app.settings.cfg = cfg_state;
-                        app.notice = Some((format!("Wrote {}", cfg::LAUNCH_OPTION), false));
+                        app.notice = Some((
+                            "FPS settings written to gameinfo.gi. Active from the next launch."
+                                .into(),
+                            false,
+                        ));
                         save_settings(&mut app);
                     }
                     Err(e) => {
-                        app.notice = Some((format!("Could not write autoexec.cfg: {e}"), true))
+                        app.notice = Some((format!("Could not write gameinfo.gi: {e}"), true))
                     }
                 },
                 None => {
@@ -253,19 +300,6 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             ui.set_custom_text(custom.join("\n").into());
             refresh_cfg(&ui, &app);
             show_notice(&ui, &app);
-        }
-    });
-
-    ui.on_copy_launch_option({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        move || {
-            let mut app = state.borrow_mut();
-            app.notice = Some(match copy_to_clipboard(cfg::LAUNCH_OPTION) {
-                Ok(()) => ("Launch option copied.".into(), false),
-                Err(e) => (format!("Could not copy: {e}"), true),
-            });
-            show_notice_weak(&weak, &app);
         }
     });
 
@@ -366,11 +400,6 @@ fn save_settings(app: &mut App) {
     }
 }
 
-fn copy_to_clipboard(text: &str) -> Result<(), String> {
-    let mut clipboard = arboard::Clipboard::new().map_err(|e| e.to_string())?;
-    clipboard.set_text(text).map_err(|e| e.to_string())
-}
-
 fn show_library(weak: &slint::Weak<AppWindow>, app: &App) {
     if let Some(ui) = weak.upgrade() {
         refresh_library(&ui, app);
@@ -382,12 +411,6 @@ fn show_settings(weak: &slint::Weak<AppWindow>, app: &App) {
     if let Some(ui) = weak.upgrade() {
         refresh_settings(&ui, app);
         refresh_library(&ui, app);
-        show_notice(&ui, app);
-    }
-}
-
-fn show_notice_weak(weak: &slint::Weak<AppWindow>, app: &App) {
-    if let Some(ui) = weak.upgrade() {
         show_notice(&ui, app);
     }
 }
@@ -460,13 +483,19 @@ fn refresh_library(ui: &AppWindow, app: &App) {
             hero_label(&hero)
         };
         rows.push(section_row(format!("SKINS · {hero}").as_str()));
-        rows.extend(mods.into_iter().map(|m| mod_row(m, &conflict_lines)));
+        rows.extend(
+            mods.into_iter()
+                .map(|m| mod_row(m, &conflict_lines, &app.store.updates)),
+        );
     }
 
     for mut mods in others.into_values() {
         mods.sort_by(|a, b| (a.order, &a.name).cmp(&(b.order, &b.name)));
         rows.push(section_row(kind_title(mods[0].kind)));
-        rows.extend(mods.into_iter().map(|m| mod_row(m, &conflict_lines)));
+        rows.extend(
+            mods.into_iter()
+                .map(|m| mod_row(m, &conflict_lines, &app.store.updates)),
+        );
     }
 
     ui.set_mods(ModelRc::new(VecModel::from(rows)));
@@ -481,10 +510,15 @@ fn section_row(title: &str) -> ModRow {
         hero: "".into(),
         enabled: false,
         conflict: "".into(),
+        update: false,
     }
 }
 
-fn mod_row(installed: &InstalledMod, conflicts: &BTreeMap<String, Vec<String>>) -> ModRow {
+fn mod_row(
+    installed: &InstalledMod,
+    conflicts: &BTreeMap<String, Vec<String>>,
+    updates: &std::collections::HashSet<u64>,
+) -> ModRow {
     ModRow {
         id: installed.id.clone().into(),
         name: installed.name.clone().into(),
@@ -501,17 +535,31 @@ fn mod_row(installed: &InstalledMod, conflicts: &BTreeMap<String, Vec<String>>) 
             .map(|lines| lines.join(" · "))
             .unwrap_or_default()
             .into(),
+        update: matches!(installed.source, library::Source::GameBanana { mod_id, .. } if updates.contains(&mod_id)),
     }
 }
 
 fn refresh_cfg(ui: &AppWindow, app: &App) {
     ui.set_cfg_preset(app.settings.cfg.preset.clone().unwrap_or_default().into());
     ui.set_custom_text(app.settings.cfg.custom.join("\n").into());
-    ui.set_launch_option(cfg::LAUNCH_OPTION.into());
+    let tiers: Vec<CfgTier> = cfg::TIERS
+        .iter()
+        .map(|t| CfgTier {
+            id: t.id.into(),
+            label: t.label.into(),
+            detail: t.detail.into(),
+            count: cfg::entries(&cfg::CfgState {
+                preset: Some(t.id.into()),
+                custom: vec![],
+            })
+            .len() as i32,
+        })
+        .collect();
+    ui.set_cfg_tiers(ModelRc::new(VecModel::from(tiers)));
     let applied = app
         .game
         .as_ref()
-        .and_then(|game| std::fs::read_to_string(game.cfg_dir().join("autoexec.cfg")).ok())
+        .and_then(|game| std::fs::read_to_string(game.gameinfo()).ok())
         .is_some_and(|text| cfg::installed(&text));
     ui.set_cfg_applied(applied);
 }

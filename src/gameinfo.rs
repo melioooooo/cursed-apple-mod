@@ -62,15 +62,20 @@ pub fn apply(game: &GamePaths) -> io::Result<bool> {
     let Some(patched) = ensure_addons(&text) else {
         return Ok(false);
     };
-    let mut backup: PathBuf = path.clone().into_os_string().into();
-    let mut name = backup.into_os_string();
-    name.push(BACKUP_SUFFIX);
-    backup = name.into();
-    if !backup.exists() {
-        fs::copy(&path, &backup)?;
-    }
+    backup_once(&path)?;
     fs::write(&path, patched)?;
     Ok(true)
+}
+
+/// Copy `gameinfo.gi` to `gameinfo.gi.cursed-backup` unless already done.
+pub fn backup_once(path: &std::path::Path) -> io::Result<()> {
+    let mut name = path.as_os_str().to_owned();
+    name.push(BACKUP_SUFFIX);
+    let backup = PathBuf::from(name);
+    if !backup.exists() {
+        fs::copy(path, &backup)?;
+    }
+    Ok(())
 }
 
 fn is_addons_mount(line: &str) -> bool {
@@ -200,5 +205,27 @@ mod tests {
             root: tmp.path().to_path_buf(),
         };
         assert!(apply(&game).is_err());
+    }
+
+    #[test]
+    #[ignore = "needs a Deadlock install"]
+    fn real() {
+        let game = crate::game::discover().expect("Deadlock install not found");
+        let text = std::fs::read_to_string(game.gameinfo()).unwrap();
+        // Strip any existing mount (DMM's or ours) to simulate a game update.
+        let vanilla: String = text
+            .split_inclusive('\n')
+            .filter(|l| !is_addons_mount(l.trim_end()))
+            .collect();
+        let out = ensure_addons(&vanilla).expect("real gameinfo.gi not understood");
+        println!(
+            "{}",
+            out.lines()
+                .skip_while(|l| !l.contains("SearchPaths"))
+                .take(6)
+                .collect::<Vec<_>>()
+                .join("\n")
+        );
+        assert!(ensure_addons(&out).is_none());
     }
 }

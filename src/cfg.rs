@@ -1,8 +1,10 @@
-//! Managed block inside `citadel/cfg/autoexec.cfg`, plus FPS presets.
+//! FPS tiers, written as convars into the `ConVars` block of `gameinfo.gi`.
 //!
-//! Deadlock only runs `autoexec.cfg` when launched with `+exec autoexec`;
-//! the UI shows that option next to the copy button, it is never written
-//! into the file itself.
+//! Deadlock reads that block at every launch, so no Steam launch option is
+//! needed (unlike `autoexec.cfg`). Our lines sit between two marker comments;
+//! a stock line we override is commented out with `ORIG` and put back when the
+//! tier is turned off. A game update replaces the file: `write` runs again at
+//! every launch.
 
 use std::fs;
 use std::io;
@@ -13,236 +15,353 @@ use crate::game::GamePaths;
 
 pub const BEGIN: &str = "// >>> cursed-apple-mod (managed) >>>";
 pub const END: &str = "// <<< cursed-apple-mod <<<";
-/// Paste this into Steam ▸ Deadlock ▸ Properties ▸ Launch Options.
-pub const LAUNCH_OPTION: &str = "+exec autoexec";
+const ORIG: &str = "// cursed-apple-mod-orig: ";
 
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
 pub struct CfgState {
+    /// Tier id from `TIERS`, or None for off.
     #[serde(default)]
     pub preset: Option<String>,
+    /// Extra `name value` lines, written after the tier.
     #[serde(default)]
     pub custom: Vec<String>,
 }
 
-pub fn presets() -> &'static [(&'static str, &'static str)] {
-    &[
-        ("perf-max", include_str!("../presets/perf-max.cfg")),
-        ("balanced", include_str!("../presets/balanced.cfg")),
-    ]
+pub struct Tier {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub detail: &'static str,
+    /// Added on top of every lighter tier.
+    pub adds: &'static [(&'static str, &'static str)],
 }
 
-/// Lines to place inside the managed block: the preset's own text (with its
-/// source comments) followed by the user's custom lines.
-pub fn render(state: &CfgState) -> Vec<String> {
-    let mut lines = Vec::new();
-    if let Some(id) = state.preset.as_deref()
-        && let Some((_, text)) = presets().iter().find(|(preset, _)| *preset == id)
+// Every key checked against Valve's convar dump (ValveResourceFormat
+// SchemaExplorer, build 6899): present, not `gameinfo_cannot_override`, not
+// `cheat`, value in range. Left out on purpose: anything that hides gameplay
+// (small-object culling, low ragdoll limits that hide Doorman's ultimate,
+// outlines, draw distance).
+pub const TIERS: &[Tier] = &[
+    Tier {
+        id: "pretty",
+        label: "Pretty",
+        detail: "Game looks as shipped. Lower input latency, menus capped at 120 fps.",
+        adds: &[
+            ("engine_low_latency_sleep_after_client_tick", "true"),
+            ("fps_max_ui", "120"),
+        ],
+    },
+    Tier {
+        id: "balanced",
+        label: "Balanced",
+        detail: "Drops effects you rarely notice: depth of field, translucent shadows, flicker, wind, UI shadows.",
+        adds: &[
+            ("r_depth_of_field", "0"),
+            ("lb_csm_draw_translucent", "0"),
+            ("r_light_flickering_enabled", "0"),
+            ("r_world_wind_strength", "0"),
+            ("panorama_disable_box_shadow", "1"),
+        ],
+    },
+    Tier {
+        id: "lean",
+        label: "Lean",
+        detail: "No ambient occlusion or foliage shadows, low grass, lighter particles and decals.",
+        adds: &[
+            ("r_ssao", "0"),
+            ("lb_csm_draw_alpha_tested", "0"),
+            ("r_grass_quality", "1"),
+            ("r_particle_max_detail_level", "2"),
+            ("r_character_decal_resolution", "512"),
+            ("r_texture_budget_update_period", "0.5"),
+        ],
+    },
+    Tier {
+        id: "sweaty",
+        label: "Sweaty",
+        detail: "No light shadows, grass, clutter, fog or 3D skybox. Menus capped at 60 fps.",
+        adds: &[
+            ("lb_enable_shadow_casting", "0"),
+            ("r_grass_quality", "0"),
+            ("sc_clutter_enable", "0"),
+            ("r_particle_max_detail_level", "1"),
+            ("r_citadel_fog_quality", "0"),
+            ("r_draw3dskybox", "0"),
+            ("r_decals", "64"),
+            ("r_ropetranslucent", "0"),
+            ("fps_max_ui", "60"),
+        ],
+    },
+    Tier {
+        id: "potato",
+        label: "Potato",
+        detail: "Everything off that can be: no anti-aliasing, bilinear textures, minimum particles.",
+        adds: &[
+            ("sparseshadowtree_enable_rendering", "0"),
+            ("r_particle_max_detail_level", "0"),
+            ("r_character_decal_resolution", "256"),
+            ("r_citadel_antialiasing", "0"),
+            ("r_physics_particle_op_spawn_scale", "0"),
+            ("r_texturefilteringquality", "0"),
+        ],
+    },
+];
+
+/// Convars to write: the tier and all lighter ones (later values win), then
+/// custom `name value` lines. Order kept, one entry per name.
+pub fn entries(state: &CfgState) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut set = |name: &str, value: &str| match out.iter_mut().find(|(n, _)| n == name) {
+        Some(entry) => entry.1 = value.to_string(),
+        None => out.push((name.to_string(), value.to_string())),
+    };
+    if let Some(last) = state
+        .preset
+        .as_deref()
+        .and_then(|id| TIERS.iter().position(|t| t.id == id))
     {
-        lines.extend(text.lines().map(str::to_string));
-    }
-    for custom in &state.custom {
-        let line = custom.trim();
-        if !line.is_empty() {
-            lines.push(line.to_string());
-        }
-    }
-    while lines.last().is_some_and(|line| line.trim().is_empty()) {
-        lines.pop();
-    }
-    lines
-}
-
-/// Replace our managed block (if any) with `lines`, leaving every other line
-/// untouched. An empty `lines` removes the block. Line endings follow the
-/// existing text.
-pub fn apply_block(existing: &str, lines: &[String]) -> String {
-    let crlf = existing.contains("\r\n");
-    let newline = if crlf { "\r\n" } else { "\n" };
-
-    let mut kept: Vec<String> = Vec::new();
-    let mut inside = false;
-    for raw in existing.split('\n') {
-        let line = raw.strip_suffix('\r').unwrap_or(raw);
-        if line.trim() == BEGIN {
-            inside = true;
-            continue;
-        }
-        if inside {
-            if line.trim() == END {
-                inside = false;
+        for tier in &TIERS[..=last] {
+            for (name, value) in tier.adds {
+                set(name, value);
             }
+        }
+    }
+    for line in &state.custom {
+        let line = line.trim().trim_end_matches(';');
+        if line.is_empty() || line.starts_with("//") {
             continue;
         }
-        kept.push(line.to_string());
-    }
-    while kept.last().is_some_and(|line| line.is_empty()) {
-        kept.pop();
-    }
-
-    if !lines.is_empty() {
-        kept.push(BEGIN.to_string());
-        kept.extend(lines.iter().cloned());
-        kept.push(END.to_string());
-    }
-
-    let mut out = kept.join(newline);
-    if !out.is_empty() {
-        out.push_str(newline);
+        let mut parts = line.splitn(2, char::is_whitespace);
+        let name = parts.next().unwrap_or_default().trim_matches('"');
+        let value = parts.next().unwrap_or("").trim().trim_matches('"');
+        // shortcut: only `name value` convars; console commands are skipped.
+        if !name.is_empty()
+            && !value.is_empty()
+            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            set(name, value);
+        }
     }
     out
 }
 
-/// Read `autoexec.cfg`, replace our block, write it back. Never touches
-/// anything outside the block.
-pub fn write(game: &GamePaths, state: &CfgState) -> io::Result<()> {
-    let dir = game.cfg_dir();
-    let target = dir.join("autoexec.cfg");
-    let existing = match fs::read_to_string(&target) {
-        Ok(text) => text,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(e),
-    };
-    let updated = apply_block(&existing, &render(state));
-    fs::create_dir_all(&dir)?;
-    let temp = dir.join("autoexec.cfg.cursed-tmp");
-    fs::write(&temp, updated)?;
-    match fs::rename(&temp, &target) {
-        Ok(()) => Ok(()),
-        Err(_) if target.exists() => {
-            fs::remove_file(&target)?;
-            fs::rename(&temp, &target)
-        }
-        Err(e) => Err(e),
-    }
+/// Name of a `"key" "value"` line, if that is what it is.
+fn convar_name(line: &str) -> Option<&str> {
+    let rest = line.trim().strip_prefix('"')?;
+    let (name, after) = rest.split_once('"')?;
+    after.trim_start().starts_with('"').then_some(name)
 }
 
-/// True when the text currently has our block.
-pub fn installed(existing: &str) -> bool {
-    existing.lines().any(|line| line.trim() == BEGIN)
+/// Put `entries` into the `ConVars` block of `text`, removing what we wrote
+/// before and restoring stock lines we had commented out. Empty `entries`
+/// leaves the file as it was before us. None when there is no `ConVars` block.
+pub fn apply_convars(text: &str, entries: &[(String, String)]) -> Option<String> {
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let lines: Vec<&str> = text
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .collect();
+    let head = lines
+        .iter()
+        .position(|l| l.trim().eq_ignore_ascii_case("ConVars"))?;
+    let open = (head + 1..lines.len()).find(|&i| lines[i].trim().starts_with('{'))?;
+
+    let mut out: Vec<String> = lines[..=open].iter().map(|l| l.to_string()).collect();
+    let indent = "\t\t";
+    if !entries.is_empty() {
+        out.push(format!("{indent}{BEGIN}"));
+        for (name, value) in entries {
+            out.push(format!("{indent}\"{name}\"\t\t\"{value}\""));
+        }
+        out.push(format!("{indent}{END}"));
+    }
+
+    let mut depth = 1i32;
+    let mut inside_ours = false;
+    for line in &lines[open + 1..] {
+        if depth <= 0 {
+            // Past the end of ConVars: other sections stay as they are.
+            out.push(line.to_string());
+            continue;
+        }
+        let trimmed = line.trim();
+        if trimmed == BEGIN {
+            inside_ours = true;
+            continue;
+        }
+        if inside_ours {
+            inside_ours = trimmed != END;
+            continue;
+        }
+        // Undo an earlier override, then decide again below.
+        let restored;
+        let line: &str = match trimmed.strip_prefix(ORIG.trim_start()) {
+            Some(original) if depth == 1 => {
+                let lead = &line[..line.len() - line.trim_start().len()];
+                restored = format!("{lead}{original}");
+                &restored
+            }
+            _ => line,
+        };
+        if depth == 1 && convar_name(line).is_some_and(|n| entries.iter().any(|(e, _)| e == n)) {
+            let lead = &line[..line.len() - line.trim_start().len()];
+            out.push(format!("{lead}{ORIG}{}", line.trim_start()));
+        } else {
+            out.push(line.to_string());
+        }
+        let code = line.split("//").next().unwrap_or("");
+        depth += code.matches('{').count() as i32 - code.matches('}').count() as i32;
+    }
+    Some(out.join(nl))
+}
+
+/// Write the state into `gameinfo.gi` (backed up once before the first write)
+/// and remove the block older versions put in `autoexec.cfg`.
+pub fn write(game: &GamePaths, state: &CfgState) -> io::Result<bool> {
+    let path = game.gameinfo();
+    let text = fs::read_to_string(&path)?;
+    let updated = apply_convars(&text, &entries(state)).ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            "gameinfo.gi has no ConVars block",
+        )
+    })?;
+    remove_old_autoexec_block(game);
+    if updated == text {
+        return Ok(false);
+    }
+    crate::gameinfo::backup_once(&path)?;
+    let temp = path.with_extension("gi.cursed-tmp");
+    fs::write(&temp, updated)?;
+    fs::rename(&temp, &path)?;
+    Ok(true)
+}
+
+/// True when the text has our convar block.
+pub fn installed(text: &str) -> bool {
+    text.lines().any(|line| line.trim() == BEGIN)
+}
+
+fn remove_old_autoexec_block(game: &GamePaths) {
+    let path = game.cfg_dir().join("autoexec.cfg");
+    let Ok(text) = fs::read_to_string(&path) else {
+        return;
+    };
+    if !installed(&text) {
+        return;
+    }
+    let kept: Vec<&str> = {
+        let mut inside = false;
+        text.lines()
+            .filter(|line| {
+                let t = line.trim();
+                if t == BEGIN {
+                    inside = true;
+                }
+                let keep = !inside;
+                if t == END {
+                    inside = false;
+                }
+                keep
+            })
+            .collect()
+    };
+    let _ = fs::write(&path, kept.join("\n") + "\n");
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn state(preset: &str, custom: &[&str]) -> CfgState {
+    const GI: &str = "\"GameInfo\"\n{\n\tConVars\n\t{\n\t\t\"rate\"\n\t\t{\n\t\t\t\"min\"\t\"1\"\n\t\t}\n\t\t\"r_ssao\"\t\"1\"\n\t\t\"sv_minrate\"\t\"133120\"\n\t}\n\tOther\n\t{\n\t\t\"r_ssao\"\t\"1\"\n\t}\n}\n";
+
+    fn tier(id: &str) -> CfgState {
         CfgState {
-            preset: Some(preset.to_string()),
-            custom: custom.iter().map(|line| line.to_string()).collect(),
+            preset: Some(id.into()),
+            custom: vec![],
         }
     }
 
     #[test]
-    fn keeps_user_lines() {
-        let existing = "// my binds\nbind x \"say hi\"\n";
-        let block = render(&state("balanced", &[]));
-        let updated = apply_block(existing, &block);
-
-        assert!(updated.starts_with("// my binds\nbind x \"say hi\"\n"));
-        assert_eq!(updated.matches(BEGIN).count(), 1);
-        assert!(updated.contains("fps_max_ui 120"));
+    fn tiers_accumulate_and_later_values_win() {
+        let e = entries(&tier("sweaty"));
+        assert!(e.iter().any(|(n, v)| n == "r_depth_of_field" && v == "0"));
+        assert!(e.iter().any(|(n, v)| n == "r_grass_quality" && v == "0"));
+        assert_eq!(e.iter().filter(|(n, _)| n == "r_grass_quality").count(), 1);
+        assert!(!e.iter().any(|(n, _)| n == "r_citadel_antialiasing"));
     }
 
     #[test]
-    fn replaces_block() {
-        let once = apply_block("bind q quit\n", &render(&state("balanced", &[])));
-        let twice = apply_block(&once, &render(&state("perf-max", &["fps_max 240"])));
-
-        assert_eq!(twice.matches(BEGIN).count(), 1);
-        assert_eq!(twice.matches(END).count(), 1);
-        assert!(twice.contains("cl_ragdoll_limit 0"));
-        assert!(twice.contains("fps_max 240"));
-        assert!(!twice.contains("fps_max_ui 120"));
-        assert!(twice.starts_with("bind q quit\n"));
-    }
-
-    #[test]
-    fn empty_removes_block() {
-        let existing = "bind q quit\n";
-        let with_block = apply_block(existing, &render(&state("balanced", &[])));
-        assert!(installed(&with_block));
-
-        let removed = apply_block(&with_block, &[]);
-        assert_eq!(removed, existing);
-        assert!(!installed(&removed));
-    }
-
-    #[test]
-    fn presets_are_clean() {
-        for (id, text) in presets() {
-            assert!(!id.is_empty());
-            let mut sources = 0;
-            let mut commands = 0;
-            for line in text.lines() {
-                let line = line.trim();
-                if line.is_empty() {
-                    continue;
-                }
-                if line.starts_with("//") {
-                    if line.starts_with("// source: http") {
-                        sources += 1;
-                    }
-                    continue;
-                }
-                commands += 1;
-                assert!(is_command(line), "preset {id} has an invalid line: {line}");
-                assert!(!line.contains("sv_cheats"));
-            }
-            assert!(sources >= 2, "preset {id} needs at least two sources");
-            assert!(commands > 0, "preset {id} is empty");
-        }
-    }
-
-    fn is_command(line: &str) -> bool {
-        let mut parts = line.splitn(2, ' ');
-        let name = parts.next().unwrap_or("");
-        if name.is_empty()
-            || !name
-                .bytes()
-                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
-        {
-            return false;
-        }
-        match parts.next() {
-            Some(value) => !value.trim().is_empty(),
-            None => true,
-        }
-    }
-
-    #[test]
-    fn render_ignores_unknown_preset_and_blank_custom() {
-        let lines = render(&CfgState {
-            preset: Some("nope".into()),
-            custom: vec!["  fps_max 144  ".into(), "   ".into()],
-        });
-        assert_eq!(lines, vec!["fps_max 144".to_string()]);
-    }
-
-    #[test]
-    fn write_is_reversible() {
-        let tmp = tempfile::tempdir().unwrap();
-        let game = GamePaths {
-            root: tmp.path().join("Deadlock"),
+    fn custom_lines_parse_and_override() {
+        let state = CfgState {
+            preset: Some("pretty".into()),
+            custom: vec![
+                "fps_max_ui 240".into(),
+                "// note".into(),
+                "bind x y z".into(),
+                "\"r_ssao\" \"0\"".into(),
+            ],
         };
-        fs::create_dir_all(game.cfg_dir()).unwrap();
-        let file = game.cfg_dir().join("autoexec.cfg");
-        fs::write(&file, "bind q quit\n").unwrap();
-
-        write(&game, &state("perf-max", &["fps_max 144"])).unwrap();
-        let after = fs::read_to_string(&file).unwrap();
-        assert!(after.starts_with("bind q quit\n"));
-        assert!(after.contains("fps_max 144"));
-        assert!(installed(&after));
-
-        write(&game, &CfgState::default()).unwrap();
-        assert_eq!(fs::read_to_string(&file).unwrap(), "bind q quit\n");
+        let e = entries(&state);
+        assert!(e.contains(&("fps_max_ui".into(), "240".into())));
+        assert!(e.contains(&("r_ssao".into(), "0".into())));
     }
 
     #[test]
-    fn crlf_is_preserved() {
-        let existing = "bind q quit\r\n";
-        let updated = apply_block(existing, &render(&state("balanced", &[])));
-        assert!(updated.starts_with("bind q quit\r\n"));
-        assert!(!updated.replace("\r\n", "").contains('\n'));
+    fn apply_overrides_and_restores_stock_lines() {
+        let e = entries(&tier("lean"));
+        let on = apply_convars(GI, &e).unwrap();
+        assert!(installed(&on));
+        assert!(on.contains("// cursed-apple-mod-orig: \"r_ssao\"\t\"1\""));
+        // Nested "rate" block and other sections untouched.
+        assert!(on.contains("\t\t\t\"min\"\t\"1\""));
+        assert!(on.contains("\tOther\n\t{\n\t\t\"r_ssao\"\t\"1\""));
+        // Re-applying is stable, turning off gives back the original.
+        assert_eq!(apply_convars(&on, &e).unwrap(), on);
+        assert_eq!(apply_convars(&on, &[]).unwrap(), GI);
+    }
+
+    #[test]
+    fn switching_tier_keeps_one_block() {
+        let on = apply_convars(GI, &entries(&tier("potato"))).unwrap();
+        let down = apply_convars(&on, &entries(&tier("pretty"))).unwrap();
+        assert_eq!(down.matches(BEGIN).count(), 1);
+        assert!(
+            down.contains("\t\t\"r_ssao\"\t\"1\""),
+            "stock line restored: {down}"
+        );
+    }
+
+    #[test]
+    fn crlf_preserved_and_no_convars_is_none() {
+        let crlf = GI.replace('\n', "\r\n");
+        let on = apply_convars(&crlf, &entries(&tier("pretty"))).unwrap();
+        assert!(!on.replace("\r\n", "").contains('\n'));
+        assert!(apply_convars("\"GameInfo\"\n{\n}\n", &[]).is_none());
+    }
+
+    #[test]
+    fn tier_values_are_plain() {
+        for t in TIERS {
+            for (name, value) in t.adds {
+                assert!(
+                    name.chars()
+                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+                );
+                assert!(!value.is_empty() && !value.contains('"'));
+                assert_ne!(*name, "sv_cheats");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "needs a Deadlock install"]
+    fn real() {
+        let game = crate::game::discover().expect("Deadlock install not found");
+        let text = fs::read_to_string(game.gameinfo()).unwrap();
+        let on = apply_convars(&text, &entries(&tier("potato"))).expect("no ConVars block");
+        assert_eq!(
+            apply_convars(&on, &[]).unwrap(),
+            apply_convars(&text, &[]).unwrap()
+        );
     }
 }

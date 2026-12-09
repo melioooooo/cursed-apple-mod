@@ -290,7 +290,8 @@ impl Library {
         let mut by_path: BTreeMap<&str, Vec<&InstalledMod>> = BTreeMap::new();
         for m in enabled {
             for vpk in &m.vpks {
-                for file in &vpk.files {
+                // Root files (README.txt, credits) are never loaded by the game.
+                for file in vpk.files.iter().filter(|f| f.contains('/')) {
                     let owners = by_path.entry(file.as_str()).or_default();
                     if !owners.iter().any(|owner| owner.id == m.id) {
                         owners.push(m);
@@ -558,5 +559,25 @@ mod tests {
             .add("B", Kind::Skin, None, source(), vec![again])
             .unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+    }
+
+    #[test]
+    fn root_files_are_not_conflicts() {
+        let mut ctx = setup();
+        for name in ["a", "b"] {
+            let vpk = ctx.vpk(
+                &format!("{name}.vpk"),
+                &[
+                    ("README.txt", b"r"),
+                    (&format!("panorama/{name}.vxml_c"), b"x"),
+                ],
+            );
+            let id = ctx
+                .lib
+                .add(name, Kind::Ui, None, Source::Local, vec![vpk])
+                .unwrap();
+            ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        }
+        assert!(ctx.lib.conflicts().is_empty());
     }
 }

@@ -895,7 +895,6 @@ dependencies = [
 name = "cursed-apple-mod"
 version = "0.1.0"
 dependencies = [
- "arboard",
  "dirs",
  "image",
  "md-5",

@@ -1,18 +1,23 @@
+// Deadlock look: green-black, parchment ink, brass. Flat, square, no glow.
 export global Theme {
-    out property <color> background: #14130f;
-    out property <color> panel: #1d1b16;
-    out property <color> ink: #e9e1cc;
-    out property <color> muted: #9a907a;
-    out property <color> accent: #c8a35a;
+    out property <color> background: #0e1210;
+    out property <color> panel: #161b18;
+    out property <color> raised: #1d2420;
+    out property <color> ink: #ece3cc;
+    out property <color> muted: #8c8a78;
+    out property <color> rule: #4a4330;
+    out property <color> accent: #c9a45c;
     out property <color> accent-2: #5f7d6b;
     out property <color> danger: #b5523b;
     out property <length> hairline: 1px;
-    out property <length> radius: 2px;
+    out property <length> radius: 0px;
     out property <length> space-s: 6px;
     out property <length> space-m: 12px;
     out property <length> space-l: 24px;
     out property <length> font-body: 14px;
-    out property <length> font-title: 22px;
-    // system fonts until Task 16
-    out property <string> font-family: "serif";
+    out property <length> font-title: 28px;
+    // Read from the player's Deadlock install at launch (src/assets.rs);
+    // when missing, Slint falls back to the system font.
+    out property <string> font-family: "Reaver";
+    out property <string> font-label: "VALVE Pulp";
 }

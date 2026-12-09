@@ -1,0 +1,429 @@
+import { Theme } from "theme.slint";
+import { ComboBox, ScrollView } from "std-widgets.slint";
+import { ActionButton, Chip, Diamond, PageTitle, SectionLabel, TextField } from "widgets.slint";
+
+export struct StoreCard {
+    id: int,
+    name: string,
+    thumb: image,
+    category: string,
+    stat: string,
+    installed: bool,
+}
+
+export struct Category {
+    id: int,
+    name: string,
+}
+
+export struct FileRow {
+    id: int,
+    name: string,
+    size: string,
+    checked: bool,
+}
+
+export struct DownloadRow {
+    name: string,
+    done: float,
+    error: string,
+}
+
+component Card inherits Rectangle {
+    in property <StoreCard> card;
+    callback clicked;
+
+    background: touch.has-hover ? Theme.raised : Theme.panel;
+    border-width: Theme.hairline;
+    border-color: touch.has-hover ? Theme.accent : Theme.rule;
+
+    VerticalLayout {
+        padding: Theme.hairline;
+        spacing: 4px;
+        Rectangle {
+            height: root.width * 9 / 16;
+            background: Theme.background;
+            clip: true;
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.card.thumb;
+                image-fit: cover;
+            }
+        }
+        VerticalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            padding-bottom: Theme.space-s;
+            spacing: 2px;
+            Text {
+                text: root.card.name;
+                color: Theme.ink;
+                font-size: 14px;
+                font-weight: 600;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+            Text {
+                text: root.card.installed ? @tr("Installed") + " · " + root.card.category : root.card.category + " · " + root.card.stat;
+                color: root.card.installed ? Theme.accent : Theme.muted;
+                font-size: 11px;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component Checkbox inherits Rectangle {
+    in property <bool> checked;
+    width: 14px;
+    height: 14px;
+    border-width: Theme.hairline;
+    border-color: checked ? Theme.accent : Theme.rule;
+    background: transparent;
+    Rectangle {
+        width: 8px;
+        height: 8px;
+        background: root.checked ? Theme.accent : transparent;
+    }
+}
+
+component Detail inherits Rectangle {
+    in property <string> name;
+    in property <string> category;
+    in property <string> text;
+    in property <[image]> images;
+    in property <[FileRow]> files;
+    in property <bool> installed;
+    in property <bool> loading;
+    callback back;
+    callback toggle-file(int);
+    callback install;
+
+    background: Theme.background;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-m;
+
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            ActionButton {
+                label: "← " + @tr("Back");
+                clicked => {
+                    root.back();
+                }
+            }
+            PageTitle {
+                text: root.name;
+            }
+        }
+
+        if root.loading: Text {
+            text: @tr("Loading…");
+            color: Theme.muted;
+            font-size: Theme.font-body;
+            font-family: Theme.font-family;
+        }
+
+        ScrollView {
+            VerticalLayout {
+                spacing: Theme.space-m;
+
+                SectionLabel {
+                    text: root.category;
+                }
+
+                if root.images.length > 0: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    alignment: start;
+                    for img in root.images: Rectangle {
+                        width: 240px;
+                        height: 135px;
+                        background: Theme.panel;
+                        clip: true;
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: img;
+                            image-fit: cover;
+                        }
+                    }
+                }
+
+                if root.files.length > 0: SectionLabel {
+                    text: root.files.length > 1 ? @tr("FILES · PICK ONE OR MORE") : @tr("FILE");
+                }
+
+                for file[i] in root.files: Rectangle {
+                    height: 30px;
+                    background: file-touch.has-hover ? Theme.panel : transparent;
+                    HorizontalLayout {
+                        padding-left: Theme.space-s;
+                        padding-right: Theme.space-s;
+                        spacing: Theme.space-m;
+                        alignment: start;
+                        Checkbox {
+                            y: (parent.height - self.height) / 2;
+                            checked: file.checked;
+                        }
+                        Text {
+                            text: file.name;
+                            color: Theme.ink;
+                            font-size: Theme.font-body;
+                            font-family: Theme.font-family;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        Text {
+                            text: file.size;
+                            color: Theme.muted;
+                            font-size: 12px;
+                            font-family: Theme.font-family;
+                            vertical-alignment: center;
+                        }
+                    }
+                    file-touch := TouchArea {
+                        clicked => {
+                            root.toggle-file(i);
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: start;
+                    ActionButton {
+                        label: root.installed ? @tr("Installed") : @tr("Install");
+                        primary: !root.installed;
+                        active: !root.installed && !root.loading;
+                        clicked => {
+                            root.install();
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.text;
+                    color: Theme.ink;
+                    font-size: Theme.font-body;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
+
+export component StorePage inherits Rectangle {
+    in property <[StoreCard]> cards;
+    in property <[Category]> categories;
+    in property <[string]> heroes;
+    in property <int> category: 0;
+    in property <int> hero: 0;
+    in property <int> sort: 0;
+    in property <int> page: 1;
+    in property <bool> loading;
+    in property <string> error;
+    in property <[DownloadRow]> downloads;
+    in-out property <string> query;
+
+    in property <bool> detail-open;
+    in property <string> detail-name;
+    in property <string> detail-category;
+    in property <string> detail-text;
+    in property <[image]> detail-images;
+    in property <[FileRow]> detail-files;
+    in property <bool> detail-installed;
+    in property <bool> detail-loading;
+
+    callback search(string);
+    callback set-sort(int);
+    callback set-category(int);
+    callback set-hero(int);
+    callback turn-page(int);
+    callback open(int);
+    callback close-detail;
+    callback toggle-file(int);
+    callback install;
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-m;
+
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            PageTitle {
+                text: @tr("Store");
+            }
+            Rectangle { horizontal-stretch: 1; }
+            TextField {
+                width: 240px;
+                text <=> root.query;
+                placeholder: @tr("Search GameBanana");
+                accepted(text) => {
+                    root.search(text);
+                }
+            }
+            for label[i] in [@tr("Popular"), @tr("Latest"), @tr("Updated")]: Chip {
+                y: (parent.height - self.height) / 2;
+                label: label;
+                current: root.sort == i && root.query == "";
+                clicked => {
+                    root.set-sort(i);
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            // Scrolls sideways instead of forcing the window wider.
+            Flickable {
+                height: 24px;
+                content-width: chips.preferred-width;
+                chips := HorizontalLayout {
+                    spacing: 4px;
+                    Chip {
+                        label: @tr("All");
+                        current: root.category == 0;
+                        clicked => {
+                            root.set-category(0);
+                        }
+                    }
+                    for cat in root.categories: Chip {
+                        label: cat.name;
+                        current: root.category == cat.id;
+                        clicked => {
+                            root.set-category(cat.id);
+                        }
+                    }
+                }
+            }
+            if root.heroes.length > 1: ComboBox {
+                height: 24px;
+                width: 160px;
+                model: root.heroes;
+                current-index: root.hero;
+                selected => {
+                    root.set-hero(self.current-index);
+                }
+            }
+        }
+
+        if root.error != "": Text {
+            text: root.error;
+            color: Theme.danger;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        grid := Flickable {
+            property <int> cols: max(1, floor(self.width / 190px));
+            property <length> gap: Theme.space-s;
+            property <length> card-w: (self.width - (cols - 1) * gap) / cols;
+            property <length> card-h: card-w * 9 / 16 + 46px;
+            content-height: ceil(root.cards.length / cols) * (card-h + gap);
+
+            for c[i] in root.cards: Card {
+                x: mod(i, grid.cols) * (grid.card-w + grid.gap);
+                y: floor(i / grid.cols) * (grid.card-h + grid.gap);
+                width: grid.card-w;
+                height: grid.card-h;
+                card: c;
+                clicked => {
+                    root.open(c.id);
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            ActionButton {
+                label: "‹";
+                active: root.page > 1 && !root.loading;
+                clicked => {
+                    root.turn-page(-1);
+                }
+            }
+            Text {
+                text: root.loading ? @tr("Loading…") : @tr("Page {}", root.page);
+                color: Theme.muted;
+                font-size: 12px;
+                font-family: Theme.font-family;
+                vertical-alignment: center;
+            }
+            ActionButton {
+                label: "›";
+                active: root.cards.length >= 20 && !root.loading;
+                clicked => {
+                    root.turn-page(1);
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        for d in root.downloads: HorizontalLayout {
+            spacing: Theme.space-m;
+            height: 20px;
+            Text {
+                text: d.name;
+                color: d.error != "" ? Theme.danger : Theme.ink;
+                font-size: 12px;
+                font-family: Theme.font-family;
+                vertical-alignment: center;
+                overflow: elide;
+                width: 220px;
+            }
+            if d.error == "": Rectangle {
+                height: 4px;
+                y: (parent.height - self.height) / 2;
+                background: Theme.panel;
+                horizontal-stretch: 1;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(d.done, 0, 1);
+                    background: Theme.accent;
+                }
+            }
+            if d.error != "": Text {
+                text: d.error;
+                color: Theme.danger;
+                font-size: 12px;
+                font-family: Theme.font-family;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+    }
+
+    if root.detail-open: Detail {
+        name: root.detail-name;
+        category: root.detail-category;
+        text: root.detail-text;
+        images: root.detail-images;
+        files: root.detail-files;
+        installed: root.detail-installed;
+        loading: root.detail-loading;
+        back => {
+            root.close-detail();
+        }
+        toggle-file(i) => {
+            root.toggle-file(i);
+        }
+        install => {
+            root.install();
+        }
+    }
+}

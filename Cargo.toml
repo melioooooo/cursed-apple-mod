@@ -5,14 +5,13 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
-arboard = { version = "3.7.0", default-features = false }
 dirs = "7.0.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 md-5 = "0.11.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sevenz-rust2 = "0.27.0"
-slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "renderer-software", "compat-1-2"] }
+slint = { version = "1.19.1", default-features = false, features = ["std", "backend-winit", "renderer-femtovg", "renderer-software", "compat-1-2", "unstable-fontique-012"] }
 unrar = "0.5.8"
 ureq = "3.6.0"
 zip = "9.9.0"

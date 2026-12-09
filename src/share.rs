@@ -73,13 +73,13 @@ pub fn parse(text: &str) -> Result<ShareFile, String> {
         serde_json::from_str(text).map_err(|e| format!("invalid .cursed file: {e}"))?;
     if share.format != FORMAT {
         return Err(format!(
-            "not a Cursed Apple Mod share file (format: {:?})",
+            "not a Cursed Apple's Mods share file (format: {:?})",
             share.format
         ));
     }
     if share.version > VERSION {
         return Err(format!(
-            "this .cursed file needs a newer Cursed Apple Mod (file version {}, supported {VERSION})",
+            "this .cursed file needs a newer Cursed Apple's Mods (file version {}, supported {VERSION})",
             share.version
         ));
     }
@@ -224,7 +224,11 @@ mod tests {
         assert!(err.contains("newer"), "{err}");
 
         let wrong = r#"{"format":"other","version":1,"mods":[],"cfg":{}}"#;
-        assert!(parse(wrong).unwrap_err().contains("not a Cursed Apple Mod"));
+        assert!(
+            parse(wrong)
+                .unwrap_err()
+                .contains("not a Cursed Apple's Mods")
+        );
 
         assert!(parse("{").is_err());
     }

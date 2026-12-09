@@ -19,7 +19,12 @@ pub struct ModSummary {
     pub name: String,
     pub thumb: Option<String>,
     pub category: String,
+    /// Leaf category (the hero name for skins); empty when unknown.
+    pub subcategory: String,
     pub downloads: u64,
+    /// The list endpoint has no download count; likes are what it offers.
+    pub likes: u64,
+    #[allow(dead_code)] // kept for a future "updated" sort label
     pub updated: i64,
 }
 
@@ -103,6 +108,12 @@ pub fn profile(id: u64) -> GbResult<ModProfile> {
 
 pub fn categories() -> GbResult<Vec<(u64, String)>> {
     let url = format!("{API}Mod/Categories?_idGameRow={GAME}&_sSort=a_to_z&_bShowEmpty=true");
+    parse_categories(&get_text(&url)?)
+}
+
+/// Child categories of `parent` (for Skins: one per hero).
+pub fn subcategories(parent: u64) -> GbResult<Vec<(u64, String)>> {
+    let url = format!("{API}Mod/Categories?_idCategoryRow={parent}&_sSort=a_to_z&_bShowEmpty=true");
     parse_categories(&get_text(&url)?)
 }
 
@@ -214,8 +225,18 @@ fn summary_from(record: &Value) -> Option<ModSummary> {
         .find_map(|key| record.get(*key)?.get("_sName")?.as_str())
         .unwrap_or("")
         .to_string();
+    let subcategory = record
+        .get("_aCategory")
+        .and_then(|c| c.get("_sName"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     let downloads = record
         .get("_nDownloadCount")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let likes = record
+        .get("_nLikeCount")
         .and_then(Value::as_u64)
         .unwrap_or(0);
     let updated = ["_tsDateUpdated", "_tsDateModified", "_tsDateAdded"]
@@ -227,7 +248,9 @@ fn summary_from(record: &Value) -> Option<ModSummary> {
         name,
         thumb: thumb_url(record.get("_aPreviewMedia")),
         category,
+        subcategory,
         downloads,
+        likes,
         updated,
     })
 }

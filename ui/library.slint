@@ -8,6 +8,7 @@ export struct ModRow {
     hero: string,
     enabled: bool,
     conflict: string,
+    update: bool,
 }
 
 component ModRowView inherits Rectangle {
@@ -62,6 +63,14 @@ component ModRowView inherits Rectangle {
             }
 
             Rectangle { horizontal-stretch: 1; }
+
+            if entry.update: Text {
+                text: @tr("Update available");
+                color: Theme.accent;
+                font-size: 11px;
+                font-family: Theme.font-family;
+                vertical-alignment: center;
+            }
 
             Switch {
                 checked: entry.enabled;
@@ -160,11 +169,8 @@ export component LibraryPage inherits Rectangle {
         padding: Theme.space-l;
         spacing: Theme.space-m;
 
-        HorizontalLayout {
-            PageTitle {
-                text: @tr("Library");
-            }
-            Rectangle { horizontal-stretch: 1; }
+        PageTitle {
+            text: @tr("Library");
         }
 
         if !root.has-game: Text {

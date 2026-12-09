@@ -1,78 +1,77 @@
 import { Theme } from "theme.slint";
 import { TextEdit } from "std-widgets.slint";
-import { ActionButton, PageTitle, SectionLabel } from "widgets.slint";
+import { ActionButton, Diamond, PageTitle, SectionLabel } from "widgets.slint";
 
-component PresetOption inherits Rectangle {
-    in property <string> label;
-    in property <string> detail;
-    in property <bool> current;
-    callback clicked;
+export struct CfgTier {
+    id: string,
+    label: string,
+    detail: string,
+    count: int,
+}
 
-    height: detail == "" ? 36px : 50px;
-    background: current ? Theme.panel : transparent;
-    border-width: current ? Theme.hairline : 0px;
-    border-color: Theme.accent;
-    border-radius: Theme.radius;
+/// Looks ⟷ Frames track: Off, then one stop per tier.
+component TierTrack inherits Rectangle {
+    in property <[CfgTier]> tiers;
+    in property <string> current;
+    callback select(string);
 
-    HorizontalLayout {
-        padding-left: Theme.space-s;
-        padding-right: Theme.space-m;
-        padding-top: Theme.space-s;
-        padding-bottom: Theme.space-s;
-        spacing: Theme.space-m;
-        alignment: start;
+    property <int> stops: tiers.length + 1;
+    height: 60px;
 
-        Rectangle {
-            width: 12px;
-            height: 12px;
-            border-radius: 6px;
-            border-width: 1px;
-            border-color: current ? Theme.accent : Theme.muted;
-
-            if current: Rectangle {
-                x: 3px;
-                y: 3px;
-                width: 6px;
-                height: 6px;
-                border-radius: 3px;
-                background: Theme.accent;
-            }
-        }
-
-        VerticalLayout {
-            spacing: 1px;
-            vertical-stretch: 0;
-            Text {
-                text: label;
-                color: Theme.ink;
-                font-size: Theme.font-body;
-                font-family: Theme.font-family;
-                vertical-alignment: center;
-            }
-            if detail != "": Text {
-                text: detail;
-                color: Theme.muted;
-                font-size: 11px;
-                font-family: Theme.font-family;
-            }
-        }
+    // Brass rule under the stops, filled up to the selected one.
+    property <length> step: (self.width - 40px) / max(1, stops - 1);
+    Rectangle {
+        x: 20px;
+        y: 20px;
+        width: root.width - 40px;
+        height: 1px;
+        background: Theme.rule;
     }
 
-    TouchArea {
-        clicked => {
-            root.clicked();
+    for i in root.stops: stop := Rectangle {
+        property <string> id: i == 0 ? "" : root.tiers[i - 1].id;
+        property <bool> on: root.current == id;
+        x: 20px + i * root.step - 20px;
+        y: 0;
+        width: 40px;
+        height: root.height;
+
+        Rectangle {
+            y: 12px;
+            width: 16px;
+            height: 16px;
+            Diamond {
+                size: stop.on ? 16px : 11px;
+                on: stop.on;
+            }
+        }
+        Text {
+            y: 38px;
+            width: 90px;
+            x: (parent.width - self.width) / 2;
+            horizontal-alignment: center;
+            text: (i == 0 ? @tr("Off") : root.tiers[i - 1].label).to-lowercase();
+            color: stop.on ? Theme.accent : (touch.has-hover ? Theme.ink : Theme.muted);
+            font-size: 13px;
+            font-family: Theme.font-label;
+            letter-spacing: 0.8px;
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.select(stop.id);
+            }
         }
     }
 }
 
 export component CfgPage inherits Rectangle {
+    in property <[CfgTier]> tiers;
     in property <string> preset: "";
     in-out property <string> custom-text: "";
-    in property <string> launch-option: "+exec autoexec";
     in property <bool> applied: false;
     callback select-preset(string);
     callback apply-cfg;
-    callback copy-launch-option;
 
     background: transparent;
 
@@ -85,68 +84,57 @@ export component CfgPage inherits Rectangle {
         }
 
         Text {
-            text: @tr("Deadlock only reads autoexec.cfg with a launch option. Add this in Steam ▸ Deadlock ▸ Properties ▸ Launch Options:");
+            text: @tr("FPS settings are written into gameinfo.gi, which Deadlock reads at launch. No launch option needed. They are written again after every game update.");
             color: Theme.muted;
             font-size: 12px;
             font-family: Theme.font-family;
             wrap: word-wrap;
         }
 
-        HorizontalLayout {
-            spacing: Theme.space-s;
-            Text {
-                text: root.launch-option;
-                color: Theme.accent;
-                font-size: Theme.font-body;
-                font-family: "monospace";
-                vertical-alignment: center;
-                height: 30px;
+        SectionLabel {
+            text: @tr("LOOKS ⟷ FRAMES");
+        }
+
+        TierTrack {
+            tiers: root.tiers;
+            current: root.preset;
+            select(id) => {
+                root.select-preset(id);
             }
-            ActionButton {
-                label: @tr("Copy");
-                clicked => {
-                    root.copy-launch-option();
+        }
+
+        for t in root.tiers: VerticalLayout {
+            if t.id == root.preset: Rectangle {
+                height: detail-box.preferred-height;
+                background: Theme.panel;
+                border-width: Theme.hairline;
+                border-color: Theme.rule;
+                detail-box := VerticalLayout {
+                    padding: Theme.space-m;
+                    spacing: 4px;
+                    Text {
+                        text: t.label + " · " + @tr("{} settings", t.count);
+                        color: Theme.ink;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        font-family: Theme.font-family;
+                    }
+                    Text {
+                        text: t.detail;
+                        color: Theme.muted;
+                        font-size: 12px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
                 }
             }
         }
 
         Text {
-            text: root.applied
-                ? @tr("The managed block is in autoexec.cfg.")
-                : @tr("autoexec.cfg does not contain the managed block yet.");
+            text: root.applied ? @tr("Active in gameinfo.gi.") : @tr("Nothing written to gameinfo.gi yet.");
             color: root.applied ? Theme.accent : Theme.muted;
             font-size: 12px;
             font-family: Theme.font-family;
-            wrap: word-wrap;
-        }
-
-        SectionLabel {
-            text: @tr("PRESET");
-        }
-
-        PresetOption {
-            label: @tr("Balanced");
-            detail: @tr("Uncapped gameplay, smooth menus, low-latency sleep.");
-            current: root.preset == "balanced";
-            clicked => {
-                root.select-preset("balanced");
-            }
-        }
-        PresetOption {
-            label: @tr("Performance max");
-            detail: @tr("No ragdolls, menus capped at 60, low-latency sleep.");
-            current: root.preset == "perf-max";
-            clicked => {
-                root.select-preset("perf-max");
-            }
-        }
-        PresetOption {
-            label: @tr("No preset");
-            detail: @tr("Only the custom lines below.");
-            current: root.preset == "";
-            clicked => {
-                root.select-preset("");
-            }
         }
 
         SectionLabel {
@@ -154,7 +142,7 @@ export component CfgPage inherits Rectangle {
         }
 
         Text {
-            text: @tr("One console command per line. They are written inside the managed block, below the preset.");
+            text: @tr("One convar per line, as name value (for example fps_max 240). Written after the tier, so they win.");
             color: Theme.muted;
             font-size: 12px;
             font-family: Theme.font-family;

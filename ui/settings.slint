@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, PageTitle, SectionLabel, TextField } from "widgets.slint";
+import { ActionButton, Diamond, PageTitle, SectionLabel, TextField } from "widgets.slint";
 
 component LanguageOption inherits Rectangle {
     in property <string> label;
@@ -16,21 +16,10 @@ component LanguageOption inherits Rectangle {
         spacing: Theme.space-m;
         alignment: start;
 
-        Rectangle {
-            width: 12px;
-            height: 12px;
-            border-radius: 6px;
-            border-width: 1px;
-            border-color: current ? Theme.accent : Theme.muted;
-
-            if current: Rectangle {
-                x: 3px;
-                y: 3px;
-                width: 6px;
-                height: 6px;
-                border-radius: 3px;
-                background: Theme.accent;
-            }
+        Diamond {
+            y: (parent.height - self.height) / 2;
+            size: 11px;
+            on: current;
         }
 
         Text {
