@@ -16,6 +16,8 @@ mod gameinfo;
 mod images;
 #[allow(dead_code)] // wired into the UI in Task 12
 mod library;
+#[allow(dead_code)] // wired into the UI in Task 12
+mod share;
 #[allow(dead_code)] // wired into the library/store in Tasks 6 and 8
 mod vpk;
 
