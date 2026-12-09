@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~85 %
+## Avancement : ~88 %
 
 | # | Étape | État |
 |---|---|---|
@@ -35,7 +35,7 @@ Documents complets :
 | 11 | Reprise des mods DMM | ✅ fait — 6 tests, manifeste renommé |
 | 12 | Écrans Bibliothèque, Cfg, Réglages | ✅ fait, passe visuelle Deadlock faite (2026-12-09) |
 | 13 | Écran Boutique + installation | ✅ fait — test réseau `#[ignore]` d'une vraie install (`store::tests::installs_a_real_mod`) ; à confirmer en jeu |
-| 14 | Écran Partage + premier lancement | prochaine étape |
+| 14 | Écran Partage + premier lancement | ✅ fait — export → wipe → import vérifié, reprise DMM dans l'onboarding (2026-12-09) |
 | 15 | Traduction française | à faire |
 | 16 | Police et portraits Deadlock | 🟡 polices faites (`src/assets.rs`), portraits à faire |
 | 17 | Mesures RAM, README, release v0.1.0 | à faire |
@@ -80,6 +80,10 @@ Documents complets :
 - Lignes perso : `nom valeur`, écrites après le cran.
 - Pas encore vérifié **en jeu** que les crans changent bien les FPS.
 - RAM : ~34–36 Mo RSS avec la boutique et 20 miniatures (rendu logiciel).
+- **Partage et premier lancement** : l'écran Partage écrit le `.cursed` (chemin par défaut = dossier Téléchargements), affiche le nombre de mods locaux laissés de côté, puis importe : plan `download` / `already`, téléchargement + extraction + MD5 par le même pipeline que la boutique, ordre et activation restaurés, cfg réécrite. Vérifié sur le PC de travail : export d'un skin réel → suppression de `library.json`, du store et des paks → import → même mod activé (`pak01_dir.vpk`), même bloc `ConVars`. Un fichier dont l'upload a changé retombe sur les fichiers actuels du profil au lieu d'échouer.
+- **Onboarding** au premier lancement (aucun `settings.json`) : détection Steam, champ de dossier, montage de `gameinfo.gi`, et reprise DMM proposée avec le rappel « quitte DMM d'abord ». Vérifié : mod DMM (skin réel) repris, activé, manifeste renommé `.dmm.json.cursed-adopted`, slot conservé. L'overlay se ferme sur « start » et enregistre les réglages.
+- Aides debug (`#[cfg(debug_assertions)]`) : `CURSED_PAGE=<n>`, `CURSED_EXPORT=<fichier>`, `CURSED_IMPORT=<fichier>`, `CURSED_TAKEOVER=1`. Elles ont servi aux captures et aux essais sans cliquer.
+- Piège corrigé : `fetch_and_extract` laisse les VPK dans son dossier de travail ; l'import doit les déplacer vers le store **avant** de supprimer ce dossier (sinon `os error 2`).
 
 ## Compiler
 
@@ -93,6 +97,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme). Étapes 2 à 11 faites (toute la logique métier hors UI). Étape 12 livrée en version fonctionnelle, en attente de la passe visuelle Deadlock.
+Étape 1 relue (scaffold conforme). Étapes 2 à 14 faites (toute la logique métier et les écrans, hors traduction). Rendu visuel Deadlock appliqué.
 
-Prochaine action : **passe direction artistique Deadlock** sur les trois écrans (thème, ornements, hiérarchie, typographie de secours), puis étape 13 (Boutique + installation). Les vraies polices et les portraits arrivent à l'étape 16, lus dans l'installation du joueur. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Prochaine action : **étape 15 (traduction française)**, puis étape 16 (portraits de héros ; les polices sont faites) et étape 17 (mesures RAM, README, release v0.1.0). Les vérifications dans le vrai jeu restent à faire à la maison : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.

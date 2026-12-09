@@ -451,14 +451,14 @@ fn install(ui: &AppWindow, app: &mut App) {
     });
 }
 
-struct Prepared {
-    vpks: Vec<PathBuf>,
-    kind: Kind,
-    hero: Option<String>,
+pub(crate) struct Prepared {
+    pub(crate) vpks: Vec<PathBuf>,
+    pub(crate) kind: Kind,
+    pub(crate) hero: Option<String>,
 }
 
 /// Download every chosen file and pull the VPKs out. Runs off the UI thread.
-fn fetch_and_extract(
+pub(crate) fn fetch_and_extract(
     profile: &ModProfile,
     files: &[GbFile],
     work: &Path,

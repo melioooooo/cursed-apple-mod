@@ -1,0 +1,153 @@
+import { Theme } from "theme.slint";
+import { ActionButton, Diamond, DoubleRule, SectionLabel, TextField } from "widgets.slint";
+
+export component OnboardingOverlay inherits Rectangle {
+    in property <bool> has-game: false;
+    in property <int> dmm-count: 0;
+    in property <bool> busy: false;
+    in property <string> status: "";
+    in-out property <string> game-path: "";
+    callback detect();
+    callback use-path(string);
+    callback takeover();
+    callback finish();
+
+    background: #0e1210f2;
+
+    VerticalLayout {
+        alignment: center;
+
+        Rectangle {
+            width: min(parent.width - 2 * Theme.space-l, 620px);
+            background: Theme.panel;
+            border-width: Theme.hairline;
+            border-color: Theme.accent;
+
+            VerticalLayout {
+                padding: Theme.space-l;
+                spacing: Theme.space-m;
+
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Diamond {
+                        y: (parent.height - self.height) / 2;
+                        size: 11px;
+                    }
+                    Text {
+                        text: @tr("CURSED APPLE'S MODS");
+                        color: Theme.accent;
+                        font-size: 15px;
+                        font-family: Theme.font-label;
+                        letter-spacing: 3px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: @tr("FIRST LAUNCH");
+                        color: Theme.muted;
+                        font-size: 12px;
+                        font-family: Theme.font-label;
+                        letter-spacing: 1.4px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                DoubleRule { }
+
+                Text {
+                    text: root.has-game
+                        ? @tr("Deadlock is ready. Your addons folder and gameinfo.gi will be updated when you continue.")
+                        : @tr("Deadlock was not found. Point to the folder that contains game/citadel, or continue and set it later in Settings.");
+                    color: Theme.ink;
+                    font-size: 14px;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
+                }
+
+                SectionLabel {
+                    text: @tr("DEADLOCK FOLDER");
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    TextField {
+                        horizontal-stretch: 1;
+                        text <=> root.game-path;
+                        placeholder: @tr("Path to the Deadlock folder");
+                    }
+                    ActionButton {
+                        label: @tr("Use path");
+                        primary: true;
+                        active: !root.busy;
+                        clicked => {
+                            root.use-path(root.game-path);
+                        }
+                    }
+                    ActionButton {
+                        label: @tr("Detect");
+                        active: !root.busy;
+                        clicked => {
+                            root.detect();
+                        }
+                    }
+                }
+
+                if root.dmm-count > 0: Rectangle {
+                    background: Theme.background;
+                    border-width: Theme.hairline;
+                    border-color: Theme.rule;
+
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: Theme.space-s;
+
+                        SectionLabel {
+                            text: @tr("DEADLOCK MOD MANAGER");
+                        }
+                        Text {
+                            text: @tr("{} mod(s) installed by Deadlock Mod Manager were found. Quit DMM first: its open window can rewrite the addons folder.", root.dmm-count);
+                            color: Theme.ink;
+                            font-size: 12px;
+                            font-family: Theme.font-family;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: Theme.space-s;
+                            ActionButton {
+                                label: @tr("Take over {} mod(s)", root.dmm-count);
+                                active: !root.busy;
+                                clicked => {
+                                    root.takeover();
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+                }
+
+                if root.status != "": Text {
+                    text: root.status;
+                    color: Theme.accent;
+                    font-size: 12px;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
+                }
+
+                DoubleRule { }
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Rectangle { horizontal-stretch: 1; }
+                    ActionButton {
+                        label: root.has-game ? @tr("Start") : @tr("Set up later");
+                        primary: true;
+                        active: !root.busy;
+                        clicked => {
+                            root.finish();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

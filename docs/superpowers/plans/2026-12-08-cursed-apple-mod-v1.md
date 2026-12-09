@@ -264,7 +264,7 @@ tests/fixtures/                   captured GameBanana JSON, sample .dmm.json, sa
 - Share: "Export" writes `<name>.cursed` (text field for path, default `~/Downloads` / `dirs::download_dir()`), shows the skipped-local-mods count; "Import" takes a path, shows the `ImportPlan` summary, then downloads/toggles with the same pipeline as Task 13 and writes the cfg.
 - Onboarding (first launch, no settings file): detect game (Task 2) or ask for path; if `dmm::read` finds mods, offer takeover with the "close DMM first" note; run `gameinfo::apply`.
 
-- [ ] **Step 1:** Implement. **Step 2 (verify):** export from the dev machine, wipe app data + `addons/`, import → same mods enabled, same cfg block. **Step 3:** commit `feat: share import/export and onboarding`.
+- [x] **Step 1:** Implement. **Step 2 (verify):** export from the dev machine, wipe app data + `addons/`, import → same mods enabled, same cfg block. **Step 3:** commit `feat: share import/export and onboarding`.
 
 ### Task 15: French translation
 

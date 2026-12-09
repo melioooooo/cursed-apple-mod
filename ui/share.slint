@@ -1,0 +1,149 @@
+import { Theme } from "theme.slint";
+import { ActionButton, PageTitle, SectionLabel, TextField } from "widgets.slint";
+
+export component SharePage inherits Rectangle {
+    in-out property <string> export-path: "";
+    in-out property <string> import-path: "";
+    in property <string> export-summary: "";
+    in property <string> import-summary: "";
+    in property <bool> busy: false;
+    callback export();
+    callback import();
+
+    background: transparent;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-m;
+
+        PageTitle {
+            text: @tr("Share");
+        }
+
+        Text {
+            text: @tr("A .cursed file keeps your GameBanana mods and FPS settings. Send it to a friend: their app downloads the mods again and restores the same list. Local mods stay on your disk and are not included.");
+            color: Theme.muted;
+            font-size: 13px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-m;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.panel;
+                border-width: Theme.hairline;
+                border-color: Theme.rule;
+
+                VerticalLayout {
+                    padding: Theme.space-l;
+                    spacing: Theme.space-m;
+
+                    SectionLabel {
+                        text: @tr("EXPORT");
+                    }
+
+                    Text {
+                        text: @tr("Write a file from the current library and FPS tier.");
+                        color: Theme.muted;
+                        font-size: 12px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
+
+                    TextField {
+                        text <=> root.export-path;
+                        placeholder: @tr("Path to the .cursed file");
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        ActionButton {
+                            label: @tr("Write file");
+                            primary: true;
+                            active: !root.busy;
+                            clicked => {
+                                root.export();
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    Text {
+                        text: root.export-summary;
+                        color: Theme.ink;
+                        font-size: 12px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.panel;
+                border-width: Theme.hairline;
+                border-color: Theme.rule;
+
+                VerticalLayout {
+                    padding: Theme.space-l;
+                    spacing: Theme.space-m;
+
+                    SectionLabel {
+                        text: @tr("IMPORT");
+                    }
+
+                    Text {
+                        text: @tr("Choose a .cursed file: missing mods are downloaded, installed mods are toggled, and the FPS tier is written.");
+                        color: Theme.muted;
+                        font-size: 12px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
+
+                    TextField {
+                        text <=> root.import-path;
+                        placeholder: @tr("Path to the .cursed file");
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        ActionButton {
+                            label: root.busy ? @tr("Importing…") : @tr("Import");
+                            primary: true;
+                            active: !root.busy;
+                            clicked => {
+                                root.import();
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+
+                    Text {
+                        text: root.import-summary;
+                        color: Theme.ink;
+                        font-size: 12px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
+
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        Text {
+            text: @tr("The file is plain JSON: mod ids, file ids and the cfg block. Nothing from the game is copied.");
+            color: Theme.muted;
+            font-size: 11px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+    }
+}

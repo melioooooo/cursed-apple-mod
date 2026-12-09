@@ -1,9 +1,11 @@
 import { Theme } from "theme.slint";
 import { Palette } from "std-widgets.slint";
-import { Diamond, DoubleRule, NoticeBar, PageTitle } from "widgets.slint";
+import { Diamond, DoubleRule, NoticeBar } from "widgets.slint";
 import { LibraryPage, ModRow } from "library.slint";
 import { StorePage, StoreCard, Category, FileRow, DownloadRow } from "store.slint";
 import { CfgPage, CfgTier } from "cfg.slint";
+import { SharePage } from "share.slint";
+import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 
 component NavItem inherits Rectangle {
@@ -41,28 +43,6 @@ component NavItem inherits Rectangle {
     }
 }
 
-component PlaceholderPage inherits Rectangle {
-    in property <string> title;
-    in property <string> detail;
-
-    background: transparent;
-
-    VerticalLayout {
-        padding: Theme.space-l;
-        spacing: Theme.space-m;
-        PageTitle {
-            text: root.title;
-        }
-        Text {
-            text: root.detail;
-            color: Theme.muted;
-            font-size: Theme.font-body;
-            font-family: Theme.font-family;
-            wrap: word-wrap;
-        }
-        Rectangle { vertical-stretch: 1; }
-    }
-}
 
 export component AppWindow inherits Window {
     title: "Cursed Apple's Mods";
@@ -90,6 +70,19 @@ export component AppWindow inherits Window {
     in-out property <string> cache-path: "";
     in-out property <string> notice: "";
     in-out property <bool> notice-error: false;
+
+    in-out property <bool> first-run: false;
+    in-out property <bool> onboarding-has-game: false;
+    in-out property <string> onboarding-path: "";
+    in-out property <int> onboarding-dmm: 0;
+    in-out property <bool> onboarding-busy: false;
+    in-out property <string> onboarding-status: "";
+
+    in-out property <string> share-export-path: "";
+    in-out property <string> share-import-path: "";
+    in-out property <string> share-export-summary: "";
+    in-out property <string> share-import-summary: "";
+    in-out property <bool> share-busy: false;
 
     in-out property <[StoreCard]> store-cards;
     in-out property <[Category]> store-categories;
@@ -128,6 +121,14 @@ export component AppWindow inherits Window {
     callback store-close-detail();
     callback store-toggle-file(int);
     callback store-install();
+
+    callback share-export();
+    callback share-import();
+
+    callback onboard-detect();
+    callback onboard-use-path(string);
+    callback onboard-takeover();
+    callback onboard-finish();
 
     HorizontalLayout {
         Rectangle {
@@ -242,9 +243,18 @@ export component AppWindow inherits Window {
                 }
             }
 
-            if root.page == 3: PlaceholderPage {
-                title: @tr("Share");
-                detail: @tr("Import and export .cursed files to share a mod list. Coming in the next step.");
+            if root.page == 3: SharePage {
+                export-path <=> root.share-export-path;
+                import-path <=> root.share-import-path;
+                export-summary: root.share-export-summary;
+                import-summary: root.share-import-summary;
+                busy: root.share-busy;
+                export => {
+                    root.share-export();
+                }
+                import => {
+                    root.share-import();
+                }
             }
 
             if root.page == 4: SettingsPage {
@@ -267,6 +277,30 @@ export component AppWindow inherits Window {
                 text: root.notice;
                 error: root.notice-error;
             }
+        }
+    }
+
+    if root.first-run: OnboardingOverlay {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        has-game: root.onboarding-has-game;
+        game-path <=> root.onboarding-path;
+        dmm-count: root.onboarding-dmm;
+        busy: root.onboarding-busy;
+        status: root.onboarding-status;
+        detect => {
+            root.onboard-detect();
+        }
+        use-path(path) => {
+            root.onboard-use-path(path);
+        }
+        takeover => {
+            root.onboard-takeover();
+        }
+        finish => {
+            root.onboard-finish();
         }
     }
 }

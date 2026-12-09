@@ -5,14 +5,12 @@ mod assets;
 mod cfg;
 mod classify;
 mod config;
-#[allow(dead_code)] // wired into onboarding in Task 14
 mod dmm;
 mod game;
 mod gamebanana;
 mod gameinfo;
 mod images;
 mod library;
-#[allow(dead_code)] // wired into the share screen in Task 14
 mod share;
 mod store;
 #[allow(dead_code)] // used by library and archive
@@ -36,6 +34,11 @@ struct App {
     lib: Library,
     notice: Option<(String, bool)>,
     store: store::StoreState,
+    first_run: bool,
+    /// DMM installs seen on the first launch (or after picking a folder).
+    dmm: Option<Vec<dmm::DmmMod>>,
+    /// One import or DMM takeover at a time.
+    busy: bool,
 }
 
 thread_local! {
@@ -66,15 +69,15 @@ fn main() -> Result<(), slint::PlatformError> {
     let cache = config::cache_dir();
 
     let mut notice = None;
-    let settings = match config::Settings::load(&data) {
-        Ok(Some(settings)) => settings,
-        Ok(None) => config::Settings::default(),
+    let (settings, first_run) = match config::Settings::load(&data) {
+        Ok(Some(settings)) => (settings, false),
+        Ok(None) => (config::Settings::default(), true),
         Err(e) => {
             notice = Some((
                 format!("Settings could not be read, using defaults: {e}"),
                 true,
             ));
-            config::Settings::default()
+            (config::Settings::default(), false)
         }
     };
 
@@ -106,6 +109,10 @@ fn main() -> Result<(), slint::PlatformError> {
         notice = Some((format!("Could not write the FPS settings: {e}"), true));
     }
 
+    let dmm = game
+        .as_ref()
+        .and_then(|g| dmm::read(&g.addons()))
+        .filter(|mods| !mods.is_empty());
     let app = App {
         data,
         cache,
@@ -114,6 +121,9 @@ fn main() -> Result<(), slint::PlatformError> {
         lib,
         notice,
         store: Default::default(),
+        first_run,
+        dmm,
+        busy: false,
     };
     let language = app
         .settings
@@ -142,11 +152,31 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_page(page);
     }
     refresh_all(&ui, &app);
+    if ui.get_share_export_path().is_empty() {
+        ui.set_share_export_path(default_export_path().display().to_string().into());
+    }
 
     let state = Rc::new(RefCell::new(app));
     STATE.with(|s| s.set(state.clone()).ok());
     wire(&ui, &state);
     store::wire(&ui, &state);
+
+    // Dev aids for the test setup and screenshots (also used by CURSED_PAGE).
+    #[cfg(debug_assertions)]
+    {
+        if let Ok(path) = std::env::var("CURSED_EXPORT") {
+            ui.set_share_export_path(path.into());
+            export_share(&ui, &mut state.borrow_mut());
+        }
+        if let Ok(path) = std::env::var("CURSED_IMPORT") {
+            ui.set_share_import_path(path.into());
+            import_share(&ui, &mut state.borrow_mut());
+        }
+        if std::env::var_os("CURSED_TAKEOVER").is_some() {
+            takeover_dmm(&ui.as_weak(), &state);
+        }
+    }
+
     store::start(&ui, &mut state.borrow_mut());
 
     ui.run()
@@ -377,6 +407,446 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             show_settings(&weak, &app);
         }
     });
+
+    ui.on_share_export({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            let Some(ui) = weak.upgrade() else { return };
+            export_share(&ui, &mut app);
+        }
+    });
+
+    ui.on_share_import({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            let Some(ui) = weak.upgrade() else { return };
+            import_share(&ui, &mut app);
+        }
+    });
+
+    ui.on_onboard_detect({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            let Some(ui) = weak.upgrade() else { return };
+            match game::discover() {
+                Some(found) => onboarding_game(&ui, &mut app, found),
+                None => ui.set_onboarding_status(
+                    "No Deadlock install found through Steam. Pick the folder manually.".into(),
+                ),
+            }
+        }
+    });
+
+    ui.on_onboard_use_path({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |path| {
+            let mut app = state.borrow_mut();
+            let Some(ui) = weak.upgrade() else { return };
+            let input = path.trim().to_string();
+            let selected = if input.is_empty() {
+                game::discover()
+            } else {
+                game::validate(Path::new(&input))
+            };
+            match selected {
+                Some(found) => onboarding_game(&ui, &mut app, found),
+                None if input.is_empty() => ui.set_onboarding_status(
+                    "No Deadlock install found through Steam. Pick the folder manually.".into(),
+                ),
+                None => ui.set_onboarding_status(
+                    format!(
+                        "No Deadlock install at {input:?}. Point to the folder containing game/citadel."
+                    )
+                    .into(),
+                ),
+            }
+        }
+    });
+
+    ui.on_onboard_takeover({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || takeover_dmm(&weak, &state)
+    });
+
+    ui.on_onboard_finish({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            let Some(ui) = weak.upgrade() else { return };
+            app.first_run = false;
+            app.notice = None;
+            save_settings(&mut app);
+            ui.set_first_run(false);
+            refresh_all(&ui, &app);
+            refresh_onboarding(&ui, &app);
+        }
+    });
+}
+
+fn onboarding_game(ui: &AppWindow, app: &mut App, found: game::GamePaths) {
+    switch_game(app, found);
+    app.notice = None;
+    save_settings(app);
+    refresh_onboarding(ui, app);
+    refresh_settings(ui, app);
+    let count = app.dmm.as_ref().map_or(0, Vec::len);
+    ui.set_onboarding_status(
+        if count > 0 {
+            format!("Deadlock found. {count} mod(s) from Deadlock Mod Manager can be taken over.")
+        } else {
+            "Deadlock found. The addons folder and gameinfo.gi will be set up when you start."
+                .to_string()
+        }
+        .into(),
+    );
+}
+
+fn takeover_dmm(weak: &slint::Weak<AppWindow>, state: &Rc<RefCell<App>>) {
+    let (mods, game) = {
+        let app = state.borrow();
+        let Some(mods) = app.dmm.clone() else {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_onboarding_status("No Deadlock Mod Manager install to take over.".into());
+            }
+            return;
+        };
+        let Some(game) = app.game.clone() else {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_onboarding_status("Set the Deadlock folder first.".into());
+            }
+            return;
+        };
+        if app.busy {
+            return;
+        }
+        (mods, game)
+    };
+
+    if let Some(ui) = weak.upgrade() {
+        ui.set_onboarding_busy(true);
+        ui.set_onboarding_status("Reading mod names from GameBanana…".into());
+    }
+    let weak = weak.clone();
+    std::thread::spawn(move || {
+        let mut names = std::collections::HashMap::new();
+        for id in mods.iter().filter_map(|m| m.key.parse::<u64>().ok()) {
+            if let Ok(profile) = gamebanana::profile(id) {
+                names.insert(id, (profile.summary.name, profile.summary.category));
+            }
+        }
+        on_ui(&weak, move |ui, app| {
+            app.busy = false;
+            ui.set_onboarding_busy(false);
+            let result = dmm::adopt(&mut app.lib, &game, mods, &|id| names.get(&id).cloned());
+            match result {
+                Ok(count) if count > 0 => {
+                    app.dmm = None;
+                    ui.set_onboarding_dmm(0);
+                    ui.set_onboarding_status(format!("{count} mod(s) taken over.").into());
+                    app.notice = Some((
+                        format!("Took over {count} mod(s) from Deadlock Mod Manager."),
+                        false,
+                    ));
+                    refresh_library(ui, app);
+                }
+                Ok(_) => {
+                    ui.set_onboarding_status(
+                        "No mod files were left to take over. DMM may have removed them.".into(),
+                    );
+                }
+                Err(e) => {
+                    ui.set_onboarding_status(format!("Takeover failed: {e}").into());
+                }
+            }
+            show_notice(ui, app);
+        });
+    });
+}
+
+fn default_export_path() -> PathBuf {
+    dirs::download_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("cursed-apple-mods.cursed")
+}
+
+fn export_share(ui: &AppWindow, app: &mut App) {
+    app.notice = None;
+    let input = ui.get_share_export_path().trim().to_string();
+    let mut path = if input.is_empty() {
+        default_export_path()
+    } else {
+        PathBuf::from(input)
+    };
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("cursed"))
+    {
+        path.set_extension("cursed");
+    }
+    match share::write(&path, &app.lib, &app.settings.cfg) {
+        Ok(skipped) => {
+            let exported = app
+                .lib
+                .mods
+                .iter()
+                .filter(|m| matches!(m.source, library::Source::GameBanana { .. }))
+                .count();
+            let mut summary = format!("{exported} mod(s) written to\n{}", path.display());
+            if skipped > 0 {
+                summary.push_str(&format!("\n{skipped} local mod(s) not included."));
+            }
+            ui.set_share_export_summary(summary.into());
+            ui.set_share_export_path(path.display().to_string().into());
+            app.notice = Some((format!("Shared file written: {}", path.display()), false));
+        }
+        Err(e) => {
+            ui.set_share_export_summary(format!("Could not write the file: {e}").into());
+            app.notice = Some((format!("Could not write the .cursed file: {e}"), true));
+        }
+    }
+    show_notice(ui, app);
+}
+
+fn import_share(ui: &AppWindow, app: &mut App) {
+    app.notice = None;
+    if app.busy {
+        return;
+    }
+    let input = ui.get_share_import_path().trim().to_string();
+    if input.is_empty() {
+        ui.set_share_import_summary("Choose a .cursed file first.".into());
+        return;
+    }
+    if app.game.is_none() {
+        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        return show_notice(ui, app);
+    }
+    let text = match std::fs::read_to_string(&input) {
+        Ok(text) => text,
+        Err(e) => {
+            ui.set_share_import_summary(format!("Could not read {input}: {e}").into());
+            return;
+        }
+    };
+    let file = match share::parse(&text) {
+        Ok(file) => file,
+        Err(e) => {
+            ui.set_share_import_summary(e.clone().into());
+            app.notice = Some((e, true));
+            return show_notice(ui, app);
+        }
+    };
+    let plan = share::plan(&file, &app.lib);
+    let summary = format!(
+        "{} mod(s) to download, {} already installed.",
+        plan.download.len(),
+        plan.already.len()
+    );
+    ui.set_share_import_summary(summary.into());
+
+    let cfg_state = file.cfg.clone();
+    let mut jobs: Vec<PendingImport> = plan
+        .already
+        .into_iter()
+        .map(|(id, shared)| PendingImport::Existing(id, shared))
+        .collect();
+    let to_download = plan.download;
+    let total = to_download.len();
+    let work_root = app.cache.join("import");
+    app.busy = true;
+    ui.set_share_busy(true);
+
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut errors = Vec::new();
+        for (index, shared) in to_download.into_iter().enumerate() {
+            let label = shared.name.clone();
+            let position = index + 1;
+            on_ui(&weak, move |ui, _| {
+                ui.set_share_import_summary(
+                    format!("Downloading {label} ({position} of {total})…").into(),
+                );
+            });
+            match fetch_shared_mod(&shared, &work_root) {
+                Ok((profile, files, prepared)) => {
+                    jobs.push(PendingImport::Downloaded(
+                        Box::new(profile),
+                        files,
+                        prepared,
+                        shared,
+                    ));
+                }
+                Err(e) => errors.push(e),
+            }
+        }
+        on_ui(&weak, move |ui, app| {
+            finish_import(ui, app, jobs, cfg_state, errors, &input);
+        });
+    });
+}
+
+enum PendingImport {
+    Existing(String, share::SharedMod),
+    Downloaded(
+        Box<gamebanana::ModProfile>,
+        Vec<gamebanana::GbFile>,
+        store::Prepared,
+        share::SharedMod,
+    ),
+}
+
+impl PendingImport {
+    fn order(&self) -> u32 {
+        match self {
+            Self::Existing(_, shared) | Self::Downloaded(_, _, _, shared) => shared.order,
+        }
+    }
+}
+
+/// Profile + chosen files + extracted VPKs for one shared mod. Thread side.
+fn fetch_shared_mod(
+    shared: &share::SharedMod,
+    work_root: &Path,
+) -> Result<
+    (
+        gamebanana::ModProfile,
+        Vec<gamebanana::GbFile>,
+        store::Prepared,
+    ),
+    String,
+> {
+    let profile =
+        gamebanana::profile(shared.gb_mod_id).map_err(|e| format!("{}: {e}", shared.name))?;
+    let mut files: Vec<gamebanana::GbFile> = profile
+        .files
+        .iter()
+        .filter(|file| shared.file_ids.contains(&file.id))
+        .cloned()
+        .collect();
+    // The uploader may have replaced the file since the share was made: fall
+    // back to every current file rather than failing the whole import.
+    if files.is_empty() {
+        files = profile.files.clone();
+    }
+    if files.is_empty() {
+        return Err(format!("{}: no downloadable file", shared.name));
+    }
+    let work = work_root.join(shared.gb_mod_id.to_string());
+    let prepared = store::fetch_and_extract(&profile, &files, &work, &mut |_| {})?;
+    Ok((profile, files, prepared))
+}
+
+fn finish_import(
+    ui: &AppWindow,
+    app: &mut App,
+    mut jobs: Vec<PendingImport>,
+    cfg_state: cfg::CfgState,
+    mut errors: Vec<String>,
+    source: &str,
+) {
+    app.busy = false;
+    ui.set_share_busy(false);
+    let Some(game) = app.game.clone() else {
+        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        return show_notice(ui, app);
+    };
+
+    jobs.sort_by_key(PendingImport::order);
+    let mut installed = 0usize;
+    let mut toggled = 0usize;
+    for job in jobs {
+        match job {
+            PendingImport::Existing(id, shared) => {
+                if let Some(installed) = app.lib.mods.iter_mut().find(|m| m.id == id) {
+                    installed.order = shared.order;
+                }
+                match app.lib.set_enabled(&id, shared.enabled, &game) {
+                    Ok(()) => toggled += 1,
+                    Err(e) => errors.push(format!("{}: {e}", shared.name)),
+                }
+            }
+            PendingImport::Downloaded(profile, files, prepared, shared) => {
+                let source = library::Source::GameBanana {
+                    mod_id: profile.summary.id,
+                    file_ids: files.iter().map(|f| f.id).collect(),
+                    version: files.iter().map(|f| f.added).max().unwrap_or(0),
+                };
+                let added = app.lib.add(
+                    &profile.summary.name,
+                    prepared.kind,
+                    prepared.hero.as_deref(),
+                    source,
+                    prepared.vpks,
+                );
+                let id = match added {
+                    Ok(id) => Some(id),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => app
+                        .lib
+                        .mods
+                        .iter()
+                        .find(|m| {
+                            matches!(m.source, library::Source::GameBanana { mod_id, .. } if mod_id == profile.summary.id)
+                        })
+                        .map(|m| m.id.clone()),
+                    Err(e) => {
+                        errors.push(format!("{}: {e}", profile.summary.name));
+                        None
+                    }
+                };
+                if let Some(id) = id {
+                    if let Some(installed) = app.lib.mods.iter_mut().find(|m| m.id == id) {
+                        installed.order = shared.order;
+                    }
+                    match app.lib.set_enabled(&id, shared.enabled, &game) {
+                        Ok(()) => installed += 1,
+                        Err(e) => errors.push(format!("{}: {e}", profile.summary.name)),
+                    }
+                }
+            }
+        }
+    }
+    let _ = app.lib.sync(&game);
+    // Extracted VPKs have been moved into the store; drop the temp tree.
+    let _ = std::fs::remove_dir_all(app.cache.join("import"));
+
+    app.settings.cfg = cfg_state;
+    if let Err(e) = cfg::write(&game, &app.settings.cfg) {
+        errors.push(format!("gameinfo.gi: {e}"));
+    }
+    save_settings(app);
+
+    let mut summary = format!(
+        "Imported {installed} new mod(s), updated {toggled} installed mod(s), FPS settings applied."
+    );
+    // `installed` and `toggled` count attempted rows; say so when it is empty.
+    if installed == 0 && toggled == 0 && errors.is_empty() {
+        summary = "Nothing to install: the file is empty or its mods are already gone.".into();
+    }
+    if !errors.is_empty() {
+        summary.push_str(&format!(
+            "\n{} problem(s): {}",
+            errors.len(),
+            errors.join(" · ")
+        ));
+    }
+    ui.set_share_import_summary(summary.clone().into());
+    app.notice = if errors.is_empty() {
+        Some((format!("Imported {}", source), false))
+    } else {
+        Some((summary, true))
+    };
+    refresh_library(ui, app);
+    refresh_cfg(ui, app);
+    show_notice(ui, app);
 }
 
 fn switch_game(app: &mut App, found: game::GamePaths) {
@@ -387,6 +857,11 @@ fn switch_game(app: &mut App, found: game::GamePaths) {
     }
     app.settings.game_dir = Some(found.root.clone());
     app.game = Some(found);
+    app.dmm = app
+        .game
+        .as_ref()
+        .and_then(|g| dmm::read(&g.addons()))
+        .filter(|mods| !mods.is_empty());
     if let Some(game) = &app.game
         && let Err(e) = app.lib.sync(game)
     {
@@ -425,7 +900,23 @@ fn refresh_all(ui: &AppWindow, app: &App) {
     refresh_library(ui, app);
     refresh_cfg(ui, app);
     refresh_settings(ui, app);
+    refresh_onboarding(ui, app);
     show_notice(ui, app);
+}
+
+fn refresh_onboarding(ui: &AppWindow, app: &App) {
+    ui.set_first_run(app.first_run);
+    ui.set_onboarding_has_game(app.game.is_some());
+    let path = app
+        .game
+        .as_ref()
+        .map(|g| g.root.clone())
+        .or_else(|| app.settings.game_dir.clone())
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    ui.set_onboarding_path(path.into());
+    ui.set_onboarding_dmm(app.dmm.as_ref().map_or(0, |mods| mods.len()) as i32);
+    ui.set_onboarding_busy(app.busy);
 }
 
 fn refresh_library(ui: &AppWindow, app: &App) {
