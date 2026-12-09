@@ -105,16 +105,21 @@ fn matching_brace(lines: &[&str], open: usize) -> Option<usize> {
 mod tests {
     use super::*;
 
+    /// Checkout line endings depend on the platform; tests work on LF.
+    fn vanilla() -> String {
+        VANILLA.replace("\r\n", "\n")
+    }
+
     #[test]
     fn reapplies_on_vanilla_file() {
-        let out = ensure_addons(VANILLA).unwrap();
+        let out = ensure_addons(&vanilla()).unwrap();
         assert!(out.contains("Game\t\tcitadel/addons // cursed-apple-mod"));
         assert!(ensure_addons(&out).is_none());
     }
 
     #[test]
     fn dmm_block_counts_as_mounted() {
-        let text = VANILLA.replace(
+        let text = vanilla().replace(
             "SearchPaths\n\t\t{",
             "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/addons // dmm-search-path",
         );
@@ -123,7 +128,7 @@ mod tests {
 
     #[test]
     fn hand_added_block_counts_as_mounted() {
-        let text = VANILLA.replace(
+        let text = vanilla().replace(
             "SearchPaths\n\t\t{",
             "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/addons",
         );
@@ -132,7 +137,7 @@ mod tests {
 
     #[test]
     fn commented_mount_does_not_count() {
-        let text = VANILLA.replace(
+        let text = vanilla().replace(
             "SearchPaths\n\t\t{",
             "SearchPaths\n\t\t{\n\t\t\t// Game\t\tcitadel/addons",
         );
@@ -141,7 +146,7 @@ mod tests {
 
     #[test]
     fn mount_precedes_game_citadel() {
-        let out = ensure_addons(VANILLA).unwrap();
+        let out = ensure_addons(&vanilla()).unwrap();
         let ours = out.find("citadel/addons // cursed-apple-mod").unwrap();
         let first_citadel = out.find("Game\t\t\t\tcitadel").unwrap();
         assert!(ours < first_citadel);
@@ -149,7 +154,7 @@ mod tests {
 
     #[test]
     fn keeps_line_endings() {
-        let crlf = VANILLA.replace('\n', "\r\n");
+        let crlf = vanilla().replace('\n', "\r\n");
         let out = ensure_addons(&crlf).unwrap();
         assert_eq!(out.matches('\n').count(), out.matches("\r\n").count());
         assert!(out.contains("// cursed-apple-mod\r\n"));
@@ -162,7 +167,7 @@ mod tests {
 
     #[test]
     fn mount_is_idempotent() {
-        let once = ensure_addons(VANILLA).unwrap();
+        let once = ensure_addons(&vanilla()).unwrap();
         assert_eq!(ensure_addons(&once), None);
         assert_eq!(once.matches(MARK).count(), 1);
     }
@@ -172,7 +177,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let citadel = tmp.path().join("game/citadel");
         fs::create_dir_all(&citadel).unwrap();
-        fs::write(citadel.join("gameinfo.gi"), VANILLA).unwrap();
+        let original = vanilla();
+        fs::write(citadel.join("gameinfo.gi"), &original).unwrap();
         let game = GamePaths {
             root: tmp.path().to_path_buf(),
         };
@@ -183,7 +189,7 @@ mod tests {
         let written = fs::read_to_string(game.gameinfo()).unwrap();
         assert!(written.contains(MARK));
         let backup = citadel.join("gameinfo.gi.cursed-backup");
-        assert_eq!(fs::read_to_string(backup).unwrap(), VANILLA);
+        assert_eq!(fs::read_to_string(backup).unwrap(), original);
     }
 
     #[test]
