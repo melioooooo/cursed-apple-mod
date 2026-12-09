@@ -1,0 +1,21 @@
+{
+    "version": 1,
+    "mods": {
+        "691764": {
+            "enabled": true,
+            "order": 1,
+            "shard": 0,
+            "currentVpks": ["pak01_dir.vpk"],
+            "disabledVpks": [],
+            "originalVpkNames": ["haze_63f9c.vpk"]
+        },
+        "local-abc": {
+            "enabled": false,
+            "order": 2,
+            "shard": 0,
+            "currentVpks": [],
+            "disabledVpks": ["disabled/pak02_dir.vpk"],
+            "originalVpkNames": ["local.vpk"]
+        }
+    }
+}

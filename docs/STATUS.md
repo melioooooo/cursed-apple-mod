@@ -18,7 +18,7 @@ Documents complets :
 - Design : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 
-## Avancement : ~59 %
+## Avancement : ~65 %
 
 | # | Étape | État |
 |---|---|---|
@@ -72,6 +72,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 ## Reprendre
 
-Étape 1 relue (scaffold conforme). Étapes 2 à 10 faites.
+Étape 1 relue (scaffold conforme). Étapes 2 à 11 faites (toute la logique métier hors UI).
 
-Prochaine action : étape 11 — reprise des mods posés par Deadlock Mod Manager (lecture de ses manifests / slots `pakNN` et adoption sans écraser). Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+Prochaine action : étape 12 — écrans Bibliothèque, Cfg et Réglages en Slint, branchés sur `Library`/`CfgState`, avec `CURSED_GAME_DIR` pour tester sur un faux dossier de jeu. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
