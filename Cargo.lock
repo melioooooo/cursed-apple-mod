@@ -898,6 +898,7 @@ dependencies = [
  "crc32fast",
  "dirs",
  "image",
+ "libc",
  "md-5",
  "serde",
  "serde_json",

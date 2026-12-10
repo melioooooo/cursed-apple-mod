@@ -56,6 +56,8 @@ pub struct ModProfile {
     pub text: String,
     pub images: Vec<String>,
     pub files: Vec<GbFile>,
+    /// Preview clip of a sound mod.
+    pub audio: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,6 +216,13 @@ pub fn parse_profile(text: &str) -> GbResult<ModProfile> {
         summary,
         text: strip_html(root.get("_sText").and_then(Value::as_str).unwrap_or("")),
         images: image_urls(root.get("_aPreviewMedia")),
+        audio: root
+            .get("_aPreviewMedia")
+            .and_then(|m| m.get("_aMetadata"))
+            .and_then(|m| m.get("_sAudioUrl"))
+            .and_then(Value::as_str)
+            .filter(|url| url.starts_with("https://files.gamebanana.com/"))
+            .map(str::to_string),
         files: root
             .get("_aFiles")
             .and_then(Value::as_array)

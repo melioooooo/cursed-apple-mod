@@ -214,6 +214,58 @@ impl Library {
         }
     }
 
+    /// Swap a mod's files for a newer version, keeping its place and state.
+    /// The old files are kept until the new ones are in.
+    pub fn update(
+        &mut self,
+        id: &str,
+        vpk_files: Vec<PathBuf>,
+        file_ids: Vec<u64>,
+        version: i64,
+        game: &GamePaths,
+    ) -> io::Result<()> {
+        let mod_id = match self.get(id)?.source {
+            Source::GameBanana { mod_id, .. } => mod_id,
+            Source::Local => return Err(not_found(id)),
+        };
+        let dir = self.data.join(STORE).join(id);
+        let old = self.data.join(STORE).join(format!("{id}.old"));
+        let _ = fs::remove_dir_all(&old);
+        fs::rename(&dir, &old)?;
+        let moved: io::Result<Vec<InstalledVpk>> = (|| {
+            fs::create_dir_all(&dir)?;
+            vpk_files
+                .iter()
+                .map(|file| {
+                    let name = file.file_name().ok_or_else(|| not_found(id))?;
+                    let stored = dir.join(name);
+                    move_file(file, &stored)?;
+                    let files = vpk::list_paths(&stored)?;
+                    Ok(InstalledVpk { stored, files })
+                })
+                .collect()
+        })();
+        let vpks = match moved {
+            Ok(vpks) => vpks,
+            Err(e) => {
+                let _ = fs::remove_dir_all(&dir);
+                fs::rename(&old, &dir)?;
+                return Err(e);
+            }
+        };
+        if let Some(m) = self.mods.iter_mut().find(|m| m.id == id) {
+            m.vpks = vpks;
+            m.source = Source::GameBanana {
+                mod_id,
+                file_ids,
+                version,
+            };
+        }
+        self.save()?;
+        let _ = fs::remove_dir_all(&old);
+        self.sync(game)
+    }
+
     /// Enable or disable a mod. Enabling a skin disables other skins of the
     /// same hero. Always re-syncs the addons folder.
     pub fn set_enabled(&mut self, id: &str, on: bool, game: &GamePaths) -> io::Result<()> {
@@ -625,6 +677,38 @@ mod tests {
             .add("B", Kind::Skin, None, source(), vec![again])
             .unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+    }
+
+    #[test]
+    fn update_swaps_files_and_keeps_the_old_ones_on_failure() {
+        let mut ctx = setup();
+        let v1 = ctx.vpk("a.vpk", &[("sounds/v1.vsnd_c", b"1")]);
+        let source = Source::GameBanana {
+            mod_id: 7,
+            file_ids: vec![1],
+            version: 1,
+        };
+        let id = ctx
+            .lib
+            .add("m", Kind::Audio, None, source, vec![v1])
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+
+        let broken = ctx.tmp.path().join("broken.vpk");
+        std::fs::write(&broken, b"junk").unwrap();
+        assert!(
+            ctx.lib
+                .update(&id, vec![broken], vec![2], 2, &ctx.game)
+                .is_err()
+        );
+        assert!(ctx.lib.mods[0].vpks[0].stored.exists());
+
+        let v2 = ctx.vpk("b.vpk", &[("sounds/v2.vsnd_c", b"2")]);
+        ctx.lib
+            .update(&id, vec![v2], vec![2], 2, &ctx.game)
+            .unwrap();
+        assert!(ctx.lib.mods[0].enabled && ctx.lib.synced(&ctx.game));
+        assert_eq!(ctx.lib.mods[0].vpks[0].files, ["sounds/v2.vsnd_c"]);
     }
 
     #[test]

@@ -186,6 +186,7 @@ mod tests {
         let state = CfgState {
             preset: Some("balanced".into()),
             custom: vec![],
+            community: None,
         };
         cfg::write(&game, &state).unwrap();
         assert_eq!(check(&game, &lib, &state), vec![]);

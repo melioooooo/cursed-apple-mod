@@ -25,12 +25,95 @@ pub struct CfgState {
     /// Extra `name value` lines, written after the tier.
     #[serde(default)]
     pub custom: Vec<String>,
+    /// A community config, used instead of a tier. Stored whole so it can be
+    /// written again after a game update without the network.
+    #[serde(default)]
+    pub community: Option<Community>,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
+pub struct Community {
+    pub id: String,
+    pub entries: Vec<(String, String)>,
+}
+
+/// Configs published in one GameBanana mod (Sqooky's OptimizationLock,
+/// GPL-3.0): downloaded when the player asks, never shipped with the app.
+pub const COMMUNITY_MOD: u64 = 656341;
+
+/// (id, name, start of the file name in that mod)
+pub const COMMUNITY: &[(&str, &str, &str)] = &[
+    ("sqooky", "Sqooky", "sqooky_s_performance_config"),
+    ("sqooky-max", "Sqooky max FPS", "sqooky_s_maxfps_config"),
+    (
+        "kaizu",
+        "Kaizuchaneru max FPS",
+        "kaizuchaneru_s_max_fps_config",
+    ),
+    ("eskay", "Eskay", "eskay_s_config"),
+    ("piggy", "Piggy", "piggy_s_config"),
+];
+
+/// A convar we are willing to write for someone else's config: a plain name,
+/// a one-line value, and nothing about cheats.
+fn allowed(name: &str, value: &str) -> bool {
+    !name.is_empty()
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !name.to_ascii_lowercase().contains("cheat")
+        && value.len() <= 64
+        && !value.contains(['"', '{', '}', '\n', '\r'])
+}
+
+/// The `name "value"` pairs of a gameinfo.gi `ConVars` block.
+pub fn parse_convars(text: &str) -> Vec<(String, String)> {
+    let mut lines = text.lines();
+    if !lines.any(|l| l.trim().eq_ignore_ascii_case("ConVars")) {
+        return Vec::new();
+    }
+    let mut found: Vec<(String, String)> = Vec::new();
+    let mut depth = 0i32;
+    for line in lines {
+        let code = line.split("//").next().unwrap_or("").trim();
+        if depth == 1
+            && let Some((name, rest)) = code.split_once(char::is_whitespace)
+            && let Some(value) = rest
+                .trim()
+                .strip_prefix('"')
+                .and_then(|v| v.split('"').next())
+        {
+            let name = name.trim_matches('"');
+            found.retain(|(n, _)| n != name);
+            found.push((name.to_string(), value.to_string()));
+        }
+        depth += code.matches('{').count() as i32 - code.matches('}').count() as i32;
+        if depth <= 0 && code.contains('}') {
+            break;
+        }
+    }
+    found
+}
+
+/// What `config` changes compared with the player's own game file (without
+/// our block, nor the one DMM leaves behind).
+pub fn community_entries(config: &str, game: &str) -> Vec<(String, String)> {
+    let mut ours = apply_convars(game, &[]).unwrap_or_else(|| game.to_string());
+    if let (Some(a), Some(b)) = (
+        ours.find("Deadlock Mod Manager · Performance BEGIN"),
+        ours.find("Deadlock Mod Manager · Performance END"),
+    ) && a < b
+    {
+        ours.replace_range(a..b, "");
+    }
+    let stock = parse_convars(&ours);
+    parse_convars(config)
+        .into_iter()
+        .filter(|(n, v)| allowed(n, v) && !stock.iter().any(|(sn, sv)| sn == n && sv == v))
+        .collect()
 }
 
 pub struct Tier {
     pub id: &'static str,
     pub label: &'static str,
-    pub detail: &'static str,
     /// Added on top of every lighter tier.
     pub adds: &'static [(&'static str, &'static str)],
 }
@@ -44,7 +127,6 @@ pub const TIERS: &[Tier] = &[
     Tier {
         id: "pretty",
         label: "Pretty",
-        detail: "Game looks as shipped. Lower input latency, menus capped at 120 fps.",
         adds: &[
             ("engine_low_latency_sleep_after_client_tick", "true"),
             ("fps_max_ui", "120"),
@@ -53,7 +135,6 @@ pub const TIERS: &[Tier] = &[
     Tier {
         id: "balanced",
         label: "Balanced",
-        detail: "Drops effects you rarely notice: depth of field, translucent shadows, flicker, wind, UI shadows.",
         adds: &[
             ("r_depth_of_field", "0"),
             ("lb_csm_draw_translucent", "0"),
@@ -65,7 +146,6 @@ pub const TIERS: &[Tier] = &[
     Tier {
         id: "lean",
         label: "Lean",
-        detail: "No ambient occlusion or foliage shadows, low grass, lighter particles and decals.",
         adds: &[
             ("r_ssao", "0"),
             ("lb_csm_draw_alpha_tested", "0"),
@@ -78,7 +158,6 @@ pub const TIERS: &[Tier] = &[
     Tier {
         id: "sweaty",
         label: "Sweaty",
-        detail: "No light shadows, grass, clutter, fog or 3D skybox. Menus capped at 60 fps.",
         adds: &[
             ("lb_enable_shadow_casting", "0"),
             ("r_grass_quality", "0"),
@@ -94,7 +173,6 @@ pub const TIERS: &[Tier] = &[
     Tier {
         id: "potato",
         label: "Potato",
-        detail: "Everything off that can be: no anti-aliasing, bilinear textures, minimum particles.",
         adds: &[
             ("sparseshadowtree_enable_rendering", "0"),
             ("r_particle_max_detail_level", "0"),
@@ -114,7 +192,14 @@ pub fn entries(state: &CfgState) -> Vec<(String, String)> {
         Some(entry) => entry.1 = value.to_string(),
         None => out.push((name.to_string(), value.to_string())),
     };
-    if let Some(last) = state
+    if let Some(community) = &state.community {
+        for (name, value) in &community.entries {
+            // Also guards what comes from a friend's share file.
+            if allowed(name, value) {
+                set(name, value);
+            }
+        }
+    } else if let Some(last) = state
         .preset
         .as_deref()
         .and_then(|id| TIERS.iter().position(|t| t.id == id))
@@ -278,6 +363,7 @@ mod tests {
         CfgState {
             preset: Some(id.into()),
             custom: vec![],
+            community: None,
         }
     }
 
@@ -300,6 +386,7 @@ mod tests {
                 "bind x y z".into(),
                 "\"r_ssao\" \"0\"".into(),
             ],
+            community: None,
         };
         let e = entries(&state);
         assert!(e.contains(&("fps_max_ui".into(), "240".into())));
@@ -351,6 +438,21 @@ mod tests {
                 assert_ne!(*name, "sv_cheats");
             }
         }
+    }
+
+    #[test]
+    fn community_config_keeps_only_safe_changes() {
+        let config = "x\nConVars\n{\n  r_ssao   \"0\"  // note\n  \"sv_minrate\" \"133120\"\n  sv_cheats \"1\"\n  // r_off \"1\"\n  \"rate\"\n  {\n    \"min\" \"1\"\n  }\n}\nOther\n{\n  r_other \"1\"\n}\n";
+        let found = community_entries(config, GI);
+        assert_eq!(found, [("r_ssao".to_string(), "0".to_string())]);
+        let state = CfgState {
+            community: Some(Community {
+                id: "x".into(),
+                entries: vec![("a b".into(), "1".into()), ("r_ssao".into(), "0".into())],
+            }),
+            ..Default::default()
+        };
+        assert_eq!(entries(&state), found);
     }
 
     #[test]

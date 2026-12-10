@@ -22,9 +22,19 @@ pub fn full(url: &str, cache: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, St
     decode_bounded(&bytes, 1280)
 }
 
-fn cached_bytes(url: &str, cache: &Path) -> Result<Vec<u8>, String> {
+/// Download `url` into the cache (once) and return the file.
+pub fn cached_file(url: &str, cache: &Path) -> Result<std::path::PathBuf, String> {
+    cached_bytes(url, cache)?;
+    Ok(cache.join(cache_name(url)))
+}
+
+fn cache_name(url: &str) -> String {
     let key = crate::gamebanana::hex(Md5::digest(url.as_bytes()).as_slice());
-    let file = cache.join(format!("{key}.img"));
+    format!("{key}.img")
+}
+
+fn cached_bytes(url: &str, cache: &Path) -> Result<Vec<u8>, String> {
+    let file = cache.join(cache_name(url));
     match fs::read(&file) {
         Ok(bytes) => Ok(bytes),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

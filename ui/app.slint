@@ -5,7 +5,7 @@ import { Palette } from "std-widgets.slint";
 import { Diamond, DoubleRule, NoticeBar } from "widgets.slint";
 import { LibraryPage, ModRow } from "library.slint";
 import { StorePage, StoreCard, Category, FileRow, DownloadRow } from "store.slint";
-import { CfgPage, CfgTier } from "cfg.slint";
+import { CfgPage, CfgTier, CfgConfig } from "cfg.slint";
 import { SharePage } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
@@ -81,6 +81,10 @@ export component AppWindow inherits Window {
     in-out property <string> cfg-preset: "";
     in-out property <string> custom-text: "";
     in-out property <[CfgTier]> cfg-tiers;
+    in-out property <[CfgConfig]> cfg-configs;
+    in-out property <string> cfg-community;
+    in-out property <bool> cfg-busy;
+    callback use-community(string);
     in-out property <bool> cfg-applied: false;
     in-out property <string> game-path: "";
     in-out property <string> language: "system";
@@ -110,6 +114,15 @@ export component AppWindow inherits Window {
     in-out property <int> store-sort: 0;
     in-out property <bool> store-ended;
     in-out property <image> detail-big;
+    in-out property <bool> detail-updatable;
+    in-out property <bool> detail-audio;
+    in-out property <bool> detail-playing;
+    callback store-listen();
+    in-out property <string> import-path;
+    in-out property <bool> import-busy;
+    callback import-file(string);
+    callback browse-file();
+    callback update-mod(string);
     in-out property <bool> store-loading;
     in-out property <string> store-error;
     in-out property <string> store-query;
@@ -251,6 +264,10 @@ export component AppWindow inherits Window {
                 load-more => { root.store-load-more(); }
                 view(b) => { root.store-view(b); }
                 zoom(i) => { root.store-zoom(i); }
+                detail-updatable: root.detail-updatable;
+                detail-audio: root.detail-audio;
+                detail-playing: root.detail-playing;
+                listen => { root.store-listen(); }
                 open(id) => { root.store-open(id); }
                 close-detail => { root.store-close-detail(); }
                 toggle-file(i) => { root.store-toggle-file(i); }
@@ -260,6 +277,11 @@ export component AppWindow inherits Window {
             if root.page == 1: Reveal { LibraryPage {
                 mods: root.mods;
                 has-game: root.has-game;
+                import-path <=> root.import-path;
+                busy: root.import-busy;
+                import-file(path) => { root.import-file(path); }
+                browse-file => { root.browse-file(); }
+                update(id) => { root.update-mod(id); }
                 toggle(id) => {
                     root.toggle(id);
                 }
@@ -276,6 +298,12 @@ export component AppWindow inherits Window {
                 custom-text <=> root.custom-text;
                 tiers: root.cfg-tiers;
                 applied: root.cfg-applied;
+                configs: root.cfg-configs;
+                community: root.cfg-community;
+                busy: root.cfg-busy;
+                use-community(id) => {
+                    root.use-community(id);
+                }
                 select-preset(id) => {
                     root.select-preset(id);
                 }

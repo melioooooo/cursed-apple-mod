@@ -17,6 +17,9 @@ unrar = "0.5.8"
 ureq = "3.6.0"
 zip = "9.9.0"
 
+[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
+libc = "0.2"
+
 [build-dependencies]
 slint-build = "1.19.1"
 

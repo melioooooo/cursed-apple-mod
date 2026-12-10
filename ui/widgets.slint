@@ -77,7 +77,7 @@ export component ActionButton inherits Rectangle {
 
     label-text := Text {
         text: root.label.to-lowercase();
-        color: primary ? Theme.background : (danger ? Theme.danger : Theme.ink);
+        color: primary && root.active ? Theme.background : (danger ? Theme.danger : Theme.ink);
         font-size: 14px;
         font-family: Theme.font-label;
         letter-spacing: 0.8px;

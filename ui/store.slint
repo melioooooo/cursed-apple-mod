@@ -117,6 +117,10 @@ component Detail inherits Rectangle {
     in property <bool> loading;
     callback back;
     in property <image> big;
+    in property <bool> updatable;
+    in property <bool> audio;
+    in property <bool> playing;
+    callback listen;
     in-out property <int> zoomed: -1;
     callback toggle-file(int);
     callback install;
@@ -189,6 +193,25 @@ component Detail inherits Rectangle {
                     }
                 }
 
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.space-m;
+                    ActionButton {
+                        label: root.updatable ? @tr("Update") : root.installed ? @tr("Installed") : @tr("Install");
+                        primary: root.updatable || !root.installed;
+                        active: (root.updatable || !root.installed) && !root.loading;
+                        clicked => {
+                            root.install();
+                        }
+                    }
+                    if root.audio: ActionButton {
+                        label: root.playing ? "■  " + @tr("Stop") : "▶  " + @tr("Listen");
+                        clicked => {
+                            root.listen();
+                        }
+                    }
+                }
+
                 if root.files.length > 0: SectionLabel {
                     text: root.files.length > 1 ? @tr("FILES · PICK ONE OR MORE") : @tr("FILE");
                 }
@@ -225,18 +248,6 @@ component Detail inherits Rectangle {
                     file-touch := TouchArea {
                         clicked => {
                             root.toggle-file(i);
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    alignment: start;
-                    ActionButton {
-                        label: root.installed ? @tr("Installed") : @tr("Install");
-                        primary: !root.installed;
-                        active: !root.installed && !root.loading;
-                        clicked => {
-                            root.install();
                         }
                     }
                 }
@@ -331,6 +342,10 @@ export component StorePage inherits Rectangle {
     in property <bool> detail-installed;
     in property <bool> detail-loading;
     in property <image> detail-big;
+    in property <bool> detail-updatable;
+    in property <bool> detail-audio;
+    in property <bool> detail-playing;
+    callback listen;
 
     callback search(string);
     callback set-sort(int);
@@ -515,6 +530,12 @@ export component StorePage inherits Rectangle {
         installed: root.detail-installed;
         loading: root.detail-loading;
         big: root.detail-big;
+        updatable: root.detail-updatable;
+        audio: root.detail-audio;
+        playing: root.detail-playing;
+        listen => {
+            root.listen();
+        }
         zoom(i) => {
             root.zoom(i);
         }

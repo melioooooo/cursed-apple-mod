@@ -81,6 +81,29 @@ fn extract_zip(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveEr
     require_vpk(paths)
 }
 
+/// Read one named text file out of a 7z archive (a community gameinfo.gi).
+pub fn read_7z_text(archive: &Path, name: &str) -> Result<String, ArchiveError> {
+    const LIMIT: u64 = 2 * 1024 * 1024;
+    let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
+        .map_err(|_| ArchiveError::Unsupported)?;
+    let mut found = None;
+    reader
+        .for_each_entries(|entry, data| {
+            let wanted = entry.name().rsplit(['/', '\\']).next() == Some(name);
+            let mut bytes = Vec::new();
+            // Solid archives need every entry read through.
+            if wanted {
+                data.take(LIMIT).read_to_end(&mut bytes)?;
+                found = Some(String::from_utf8_lossy(&bytes).into_owned());
+            } else {
+                std::io::copy(data, &mut std::io::sink())?;
+            }
+            Ok(!wanted)
+        })
+        .map_err(|_| ArchiveError::Unsupported)?;
+    found.ok_or(ArchiveError::Unsupported)
+}
+
 fn extract_7z(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
     let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
         .map_err(|_| ArchiveError::Unsupported)?;

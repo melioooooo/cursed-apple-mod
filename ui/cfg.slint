@@ -1,11 +1,19 @@
 import { Theme } from "theme.slint";
 import { TextEdit } from "std-widgets.slint";
-import { ActionButton, Diamond, PageTitle, SectionLabel } from "widgets.slint";
+import { ActionButton, Chip, Diamond, PageTitle, SectionLabel } from "widgets.slint";
 
 export struct CfgTier {
     id: string,
     label: string,
-    detail: string,
+    count: int,
+    // "name  value", one per line
+    settings: string,
+}
+
+export struct CfgConfig {
+    id: string,
+    name: string,
+    // settings written, 0 when not in use
     count: int,
 }
 
@@ -70,14 +78,38 @@ export component CfgPage inherits Rectangle {
     in property <string> preset: "";
     in-out property <string> custom-text: "";
     in property <bool> applied: false;
+    in property <[CfgConfig]> configs;
+    in property <string> community;
+    in property <bool> busy;
+    property <bool> listed: false;
+    callback use-community(string);
     callback select-preset(string);
     callback apply-cfg;
 
     background: transparent;
 
-    VerticalLayout {
+    pure function tier-detail(id: string) -> string {
+        if (id == "pretty") { return @tr("The game looks as shipped. Lower input lag, menus capped at 120 fps."); }
+        if (id == "balanced") { return @tr("Drops effects you rarely notice: depth of field, translucent shadows, flicker, wind, menu shadows."); }
+        if (id == "lean") { return @tr("No ambient occlusion or foliage shadows, low grass, lighter particles and decals."); }
+        if (id == "sweaty") { return @tr("No light shadows, grass, clutter, fog or distant skyline. Menus capped at 60 fps."); }
+        return @tr("Everything off that can be: no anti-aliasing, blurry textures, minimal particles.");
+    }
+
+    pure function config-detail(id: string) -> string {
+        if (id == "sqooky") { return @tr("Keeps the game good looking while pushing performance."); }
+        if (id == "sqooky-max") { return @tr("The most frames, looks a bit rough."); }
+        if (id == "kaizu") { return @tr("Maximum performance, the game looks quite bad."); }
+        if (id == "eskay") { return @tr("Eskay's own version of Sqooky's config."); }
+        return @tr("Piggy's config.");
+    }
+
+    Flickable {
+        content-height: body.preferred-height;
+        body := VerticalLayout {
         padding: Theme.space-l;
         spacing: Theme.space-m;
+        alignment: start;
 
         PageTitle {
             text: @tr("FPS");
@@ -120,11 +152,26 @@ export component CfgPage inherits Rectangle {
                         font-family: Theme.font-family;
                     }
                     Text {
-                        text: t.detail;
+                        text: root.tier-detail(t.id);
                         color: Theme.muted;
                         font-size: 12px;
                         font-family: Theme.font-family;
                         wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Chip {
+                            label: root.listed ? @tr("Hide the list") : @tr("Show every setting");
+                            clicked => {
+                                root.listed = !root.listed;
+                            }
+                        }
+                    }
+                    if root.listed: Text {
+                        text: t.settings;
+                        color: Theme.muted;
+                        font-size: 11px;
+                        font-family: "monospace";
                     }
                 }
             }
@@ -135,6 +182,56 @@ export component CfgPage inherits Rectangle {
             color: root.applied ? Theme.accent : Theme.muted;
             font-size: 12px;
             font-family: Theme.font-family;
+        }
+
+        SectionLabel {
+            text: @tr("COMMUNITY CONFIGS");
+        }
+
+        Text {
+            text: @tr("From Sqooky's OptimizationLock on GameBanana (GPL-3.0), downloaded when you click. They replace the level above and apply the authors' choices, which can include camera and visibility settings.");
+            color: Theme.muted;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        for c in root.configs: Rectangle {
+            height: 52px;
+            background: Theme.panel;
+            border-radius: Theme.radius;
+            border-width: Theme.hairline;
+            border-color: root.community == c.id ? Theme.accent : transparent;
+            HorizontalLayout {
+                padding: Theme.space-m;
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: root.community == c.id ? c.name + " · " + @tr("{} settings", c.count) : c.name;
+                        color: Theme.ink;
+                        font-size: Theme.font-body;
+                        font-family: Theme.font-family;
+                        font-weight: 600;
+                    }
+                    Text {
+                        text: root.config-detail(c.id);
+                        color: Theme.muted;
+                        font-size: 11px;
+                        font-family: Theme.font-family;
+                        overflow: elide;
+                    }
+                }
+                ActionButton {
+                    y: (parent.height - self.height) / 2;
+                    label: root.community == c.id ? @tr("Update") : @tr("Use");
+                    active: !root.busy;
+                    clicked => {
+                        root.use-community(c.id);
+                    }
+                }
+            }
         }
 
         SectionLabel {
@@ -150,8 +247,7 @@ export component CfgPage inherits Rectangle {
         }
 
         TextEdit {
-            vertical-stretch: 1;
-            min-height: 90px;
+            height: 110px;
             text <=> root.custom-text;
             font-size: Theme.font-body;
             font-family: "monospace";
@@ -169,5 +265,6 @@ export component CfgPage inherits Rectangle {
                 }
             }
         }
+    }
     }
 }

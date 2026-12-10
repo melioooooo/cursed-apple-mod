@@ -2,6 +2,7 @@ slint::include_modules!();
 
 mod archive;
 mod assets;
+mod audio;
 mod cfg;
 mod classify;
 mod config;
@@ -12,6 +13,7 @@ mod gameinfo;
 mod health;
 mod images;
 mod library;
+mod local;
 mod share;
 mod store;
 #[allow(dead_code)] // used by library and archive
@@ -62,6 +64,15 @@ fn on_ui(weak: &slint::Weak<AppWindow>, f: impl FnOnce(&AppWindow, &mut App) + S
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // glibc keeps freed memory in per-thread arenas and stops returning large
+    // buffers: decoding artwork and thumbnails would stay resident.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: called before any other thread exists.
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 2);
+        libc::mallopt(libc::M_MMAP_THRESHOLD, 128 * 1024);
+    }
+
     // Software renderer by default (low RAM); SLINT_BACKEND=winit-femtovg opts into GPU.
     if std::env::var_os("SLINT_BACKEND").is_none() {
         slint::BackendSelector::new()
@@ -262,7 +273,9 @@ fn main() -> Result<(), slint::PlatformError> {
     load_backdrop(&ui, art_from);
     run_check(&ui, &mut state.borrow_mut(), false);
 
-    ui.run()
+    let result = ui.run();
+    state.borrow_mut().store.stop_audio();
+    result
 }
 
 fn resolve_game(settings: &config::Settings) -> (Option<game::GamePaths>, Option<(String, bool)>) {
@@ -295,6 +308,60 @@ fn resolve_game(settings: &config::Settings) -> (Option<game::GamePaths>, Option
             )),
         ),
     }
+}
+
+/// Download one community config and keep what it changes. Off the UI thread.
+fn fetch_community(
+    id: &str,
+    game: &game::GamePaths,
+    cache: &Path,
+) -> Result<cfg::Community, String> {
+    let (_, _, prefix) = cfg::COMMUNITY
+        .iter()
+        .find(|(known, ..)| *known == id)
+        .ok_or("unknown config")?;
+    let profile = gamebanana::profile(cfg::COMMUNITY_MOD)?;
+    let file = profile
+        .files
+        .iter()
+        .filter(|f| f.name.starts_with(prefix))
+        .max_by_key(|f| f.added)
+        .ok_or("this config is no longer published")?;
+    std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
+    let archive = cache.join(format!("{}.7z", file.id));
+    gamebanana::download(file, &archive, &mut |_, _| {})?;
+    let config = archive::read_7z_text(&archive, "gameinfo.gi").map_err(|e| e.to_string());
+    let _ = std::fs::remove_file(&archive);
+    let own = std::fs::read_to_string(game.gameinfo()).map_err(|e| e.to_string())?;
+    let entries = cfg::community_entries(&config?, &own);
+    if entries.is_empty() {
+        return Err("nothing to change was found in it".into());
+    }
+    Ok(cfg::Community {
+        id: id.into(),
+        entries,
+    })
+}
+
+fn add_local(app: &mut App, found: local::Prepared) -> Result<String, String> {
+    let game = app
+        .game
+        .clone()
+        .ok_or("Set the Deadlock folder in Settings first.")?;
+    let id = app
+        .lib
+        .add(
+            &found.name,
+            found.kind,
+            found.hero.as_deref(),
+            library::Source::Local,
+            found.vpks,
+        )
+        .map_err(|e| e.to_string())?;
+    app.lib
+        .set_enabled(&id, true, &game)
+        .map_err(|e| format!("Added, but could not enable: {e}"))?;
+    Ok(found.name)
 }
 
 fn load_backdrop(ui: &AppWindow, game: Option<game::GamePaths>) {
@@ -369,6 +436,124 @@ fn launch_game(ui: &AppWindow, app: &mut App) {
 }
 
 fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_use_community({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            let Some(game) = app.game.clone() else {
+                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                return show_notice(&ui, &app);
+            };
+            if ui.get_cfg_busy() {
+                return;
+            }
+            ui.set_cfg_busy(true);
+            let id = id.to_string();
+            let cache = app.cache.join("configs");
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let found = fetch_community(&id, &game, &cache);
+                on_ui(&weak, move |ui, app| {
+                    ui.set_cfg_busy(false);
+                    let written = found.and_then(|community| {
+                        let count = community.entries.len();
+                        let state = cfg::CfgState {
+                            preset: None,
+                            custom: app.settings.cfg.custom.clone(),
+                            community: Some(community),
+                        };
+                        cfg::write(&game, &state).map_err(|e| e.to_string())?;
+                        app.settings.cfg = state;
+                        Ok(count)
+                    });
+                    app.notice = Some(match written {
+                        Ok(count) => (
+                            format!("{count} settings written. Active from the next launch."),
+                            false,
+                        ),
+                        Err(e) => (format!("Could not use this config: {e}"), true),
+                    });
+                    save_settings(app);
+                    refresh_cfg(ui, app);
+                    show_notice(ui, app);
+                });
+            });
+        }
+    });
+
+    ui.on_update_mod({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            // The mod's page shows what is new and lets the user pick files.
+            if let Some(library::Source::GameBanana { mod_id, .. }) = app
+                .lib
+                .mods
+                .iter()
+                .find(|m| m.id == id.as_str())
+                .map(|m| m.source.clone())
+            {
+                ui.set_page(2);
+                store::open(&ui, &mut app, mod_id);
+            }
+        }
+    });
+
+    ui.on_browse_file({
+        let weak = ui.as_weak();
+        move || {
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let picked = local::pick_file();
+                on_ui(&weak, move |ui, app| match picked {
+                    Some(path) => ui.set_import_path(path.into()),
+                    None => {
+                        app.notice =
+                            Some(("No file chosen. You can also paste its path.".into(), false));
+                        show_notice(ui, app);
+                    }
+                });
+            });
+        }
+    });
+
+    ui.on_import_file({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |path| {
+            let Some(ui) = weak.upgrade() else { return };
+            let app = state.borrow();
+            if ui.get_import_busy() || path.trim().is_empty() {
+                return;
+            }
+            ui.set_import_busy(true);
+            let source = local::clean_path(&path);
+            let work = app.cache.join("import");
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let prepared = local::prepare(&source, &work);
+                on_ui(&weak, move |ui, app| {
+                    ui.set_import_busy(false);
+                    let added = prepared.and_then(|p| add_local(app, p));
+                    let _ = std::fs::remove_dir_all(&work);
+                    app.notice = Some(match added {
+                        Ok(name) => {
+                            ui.set_import_path("".into());
+                            (format!("Added {name}"), false)
+                        }
+                        Err(e) => (e, true),
+                    });
+                    refresh_library(ui, app);
+                    show_notice(ui, app);
+                });
+            });
+        }
+    });
+
     ui.on_home_refresh({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -476,12 +661,15 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |id| {
             let mut app = state.borrow_mut();
+            // A tier (or Off) replaces any community config.
+            app.settings.cfg.community = None;
             app.settings.cfg.preset = if id.is_empty() {
                 None
             } else {
                 Some(id.to_string())
             };
             if let Some(ui) = weak.upgrade() {
+                ui.set_cfg_community("".into());
                 ui.set_cfg_preset(id);
             }
         }
@@ -504,6 +692,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let cfg_state = cfg::CfgState {
                 preset: app.settings.cfg.preset.clone(),
                 custom: custom.clone(),
+                community: app.settings.cfg.community.clone(),
             };
             match &app.game {
                 Some(game) => match cfg::write(game, &cfg_state) {
@@ -1260,24 +1449,50 @@ fn mod_row(
 }
 
 fn refresh_cfg(ui: &AppWindow, app: &App) {
-    ui.set_cfg_preset(app.settings.cfg.preset.clone().unwrap_or_default().into());
-    let label = cfg::TIERS
-        .iter()
-        .find(|t| Some(t.id) == app.settings.cfg.preset.as_deref())
-        .map_or("", |t| t.label);
+    let state = &app.settings.cfg;
+    ui.set_cfg_preset(state.preset.clone().unwrap_or_default().into());
+    let community = state.community.as_ref().map(|c| c.id.as_str());
+    ui.set_cfg_community(community.unwrap_or_default().into());
+    let label = match community {
+        Some(id) => cfg::COMMUNITY
+            .iter()
+            .find(|(known, ..)| *known == id)
+            .map_or("", |c| c.1),
+        None => cfg::TIERS
+            .iter()
+            .find(|t| Some(t.id) == state.preset.as_deref())
+            .map_or("", |t| t.label),
+    };
     ui.set_home_preset(label.into());
-    ui.set_custom_text(app.settings.cfg.custom.join("\n").into());
+    ui.set_custom_text(state.custom.join("\n").into());
+    let configs: Vec<CfgConfig> = cfg::COMMUNITY
+        .iter()
+        .map(|(id, name, _)| CfgConfig {
+            id: (*id).into(),
+            name: (*name).into(),
+            count: state
+                .community
+                .as_ref()
+                .filter(|c| c.id == *id)
+                .map_or(0, |c| c.entries.len() as i32),
+        })
+        .collect();
+    ui.set_cfg_configs(ModelRc::new(VecModel::from(configs)));
     let tiers: Vec<CfgTier> = cfg::TIERS
         .iter()
-        .map(|t| CfgTier {
-            id: t.id.into(),
-            label: t.label.into(),
-            detail: t.detail.into(),
-            count: cfg::entries(&cfg::CfgState {
+        .map(|t| {
+            let entries = cfg::entries(&cfg::CfgState {
                 preset: Some(t.id.into()),
                 custom: vec![],
-            })
-            .len() as i32,
+                community: None,
+            });
+            let lines: Vec<String> = entries.iter().map(|(n, v)| format!("{n}  {v}")).collect();
+            CfgTier {
+                id: t.id.into(),
+                label: t.label.into(),
+                count: entries.len() as i32,
+                settings: lines.join("\n").into(),
+            }
         })
         .collect();
     ui.set_cfg_tiers(ModelRc::new(VecModel::from(tiers)));
@@ -1389,4 +1604,21 @@ fn hero_label(hero: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    /// Real network and game file, read only: every published config parses.
+    #[test]
+    #[ignore = "needs network and a Deadlock install"]
+    fn every_community_config_downloads() {
+        let game = crate::game::discover().expect("Deadlock install not found");
+        let tmp = tempfile::tempdir().unwrap();
+        for (id, ..) in crate::cfg::COMMUNITY {
+            let found = super::fetch_community(id, &game, tmp.path());
+            let count = found.map(|c| c.entries.len());
+            println!("{id}: {count:?}");
+            assert!(count.is_ok_and(|n| n > 5), "{id}");
+        }
+    }
 }

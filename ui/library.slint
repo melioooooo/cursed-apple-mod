@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Chip, PageTitle, SectionLabel, Switch } from "widgets.slint";
+import { ActionButton, Chip, TextField, PageTitle, SectionLabel, Switch } from "widgets.slint";
 
 export struct ModRow {
     id: string,
@@ -25,6 +25,7 @@ component ModRowView inherits Rectangle {
     }
     in property <bool> menu-open;
     callback toggle;
+    callback update;
     callback remove;
     callback set-kind(string);
     callback open-menu;
@@ -86,12 +87,12 @@ component ModRowView inherits Rectangle {
 
             Rectangle { horizontal-stretch: 1; }
 
-            if entry.update: Text {
-                text: @tr("Update available");
-                color: Theme.accent;
-                font-size: 11px;
-                font-family: Theme.font-family;
-                vertical-alignment: center;
+            if entry.update: ActionButton {
+                label: @tr("Update");
+                primary: true;
+                clicked => {
+                    root.update();
+                }
             }
 
             Switch {
@@ -180,6 +181,11 @@ component ModRowView inherits Rectangle {
 export component LibraryPage inherits Rectangle {
     in property <[ModRow]> mods;
     in property <bool> has-game: true;
+    in property <bool> busy;
+    in-out property <string> import-path;
+    callback import-file(string);
+    callback browse-file;
+    callback update(string);
     in-out property <string> open-menu: "";
     callback toggle(string);
     callback remove(string);
@@ -193,6 +199,33 @@ export component LibraryPage inherits Rectangle {
 
         PageTitle {
             text: @tr("My mods");
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            TextField {
+                horizontal-stretch: 1;
+                text <=> root.import-path;
+                placeholder: @tr("Add a mod from your disk: .vpk, zip, 7z or rar");
+                accepted(path) => {
+                    root.import-file(path);
+                }
+            }
+            ActionButton {
+                label: @tr("Browse…");
+                active: !root.busy;
+                clicked => {
+                    root.browse-file();
+                }
+            }
+            ActionButton {
+                label: root.busy ? @tr("Adding…") : @tr("Add");
+                primary: true;
+                active: !root.busy && root.import-path != "";
+                clicked => {
+                    root.import-file(root.import-path);
+                }
+            }
         }
 
         if !root.has-game: Text {
@@ -221,6 +254,9 @@ export component LibraryPage inherits Rectangle {
                     menu-open: row.id != "" && root.open-menu == row.id;
                     toggle => {
                         root.toggle(row.id);
+                    }
+                    update => {
+                        root.update(row.id);
                     }
                     remove => {
                         root.open-menu = "";

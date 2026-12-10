@@ -309,3 +309,69 @@ msgstr "Rien trouvé."
 
 msgid "That's all."
 msgstr "C'est tout."
+
+msgid "Update"
+msgstr "Mettre à jour"
+
+msgid "Stop"
+msgstr "Arrêter"
+
+msgid "Listen"
+msgstr "Écouter"
+
+msgid "Add a mod from your disk: .vpk, zip, 7z or rar"
+msgstr "Ajoute un mod depuis ton disque : .vpk, zip, 7z ou rar"
+
+msgid "Browse…"
+msgstr "Parcourir…"
+
+msgid "Adding…"
+msgstr "Ajout…"
+
+msgid "Add"
+msgstr "Ajouter"
+
+msgid "The game looks as shipped. Lower input lag, menus capped at 120 fps."
+msgstr "Le jeu garde son rendu d'origine. Moins de latence, menus limités à 120 images/s."
+
+msgid "Drops effects you rarely notice: depth of field, translucent shadows, flicker, wind, menu shadows."
+msgstr "Retire des effets qu'on remarque peu : flou de profondeur, ombres translucides, scintillement, vent, ombres des menus."
+
+msgid "No ambient occlusion or foliage shadows, low grass, lighter particles and decals."
+msgstr "Sans occlusion ambiante ni ombres de feuillage, herbe basse, particules et décalques allégés."
+
+msgid "No light shadows, grass, clutter, fog or distant skyline. Menus capped at 60 fps."
+msgstr "Sans ombres des lumières, herbe, décors superflus, brouillard ni horizon lointain. Menus limités à 60 images/s."
+
+msgid "Everything off that can be: no anti-aliasing, blurry textures, minimal particles."
+msgstr "Tout ce qui peut l'être est coupé : pas d'anticrénelage, textures floues, particules au minimum."
+
+msgid "Keeps the game good looking while pushing performance."
+msgstr "Garde un jeu joli tout en poussant les performances."
+
+msgid "The most frames, looks a bit rough."
+msgstr "Le plus d'images par seconde, rendu un peu rude."
+
+msgid "Maximum performance, the game looks quite bad."
+msgstr "Performances maximales, le jeu devient assez moche."
+
+msgid "Eskay's own version of Sqooky's config."
+msgstr "La version d'Eskay de la config de Sqooky."
+
+msgid "Piggy's config."
+msgstr "La config de Piggy."
+
+msgid "Hide the list"
+msgstr "Masquer la liste"
+
+msgid "Show every setting"
+msgstr "Voir tous les réglages"
+
+msgid "COMMUNITY CONFIGS"
+msgstr "CONFIGS DE LA COMMUNAUTÉ"
+
+msgid "From Sqooky's OptimizationLock on GameBanana (GPL-3.0), downloaded when you click. They replace the level above and apply the authors' choices, which can include camera and visibility settings."
+msgstr "Issues d'OptimizationLock de Sqooky sur GameBanana (GPL-3.0), téléchargées à ton clic. Elles remplacent le cran ci-dessus et appliquent les choix de leurs auteurs, qui peuvent toucher à la caméra et à la visibilité."
+
+msgid "Use"
+msgstr "Utiliser"

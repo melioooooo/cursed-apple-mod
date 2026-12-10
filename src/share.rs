@@ -175,6 +175,7 @@ mod tests {
         CfgState {
             preset: Some("perf-max".into()),
             custom: vec!["fps_max 144".into()],
+            community: None,
         }
     }
 

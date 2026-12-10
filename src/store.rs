@@ -45,6 +45,17 @@ pub struct StoreState {
     downloads: Vec<DownloadRow>,
     /// GameBanana mod ids with a newer file than the installed one.
     pub updates: HashSet<u64>,
+    /// Sound preview being played.
+    player: Option<std::process::Child>,
+}
+
+impl StoreState {
+    pub fn stop_audio(&mut self) {
+        if let Some(mut child) = self.player.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
 }
 
 pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
@@ -116,12 +127,18 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             app.store.detail += 1;
             app.store.profile = None;
+            app.store.stop_audio();
             let ui = weak.unwrap();
+            ui.set_detail_playing(false);
             ui.set_detail_open(false);
             // Free the decoded preview images.
             ui.set_detail_images(ModelRc::default());
             ui.set_detail_big(Default::default());
         }
+    });
+    ui.on_store_listen({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move || listen(&weak.unwrap(), &mut state.borrow_mut())
     });
     ui.on_store_toggle_file({
         let (state, weak) = (state.clone(), ui.as_weak());
@@ -366,7 +383,38 @@ fn show_cards(ui: &AppWindow, app: &App) {
     ui.set_store_cards(ModelRc::new(VecModel::from(cards)));
 }
 
-fn open(ui: &AppWindow, app: &mut App, id: u64) {
+/// Play or stop the preview clip of the sound mod on screen.
+fn listen(ui: &AppWindow, app: &mut App) {
+    if ui.get_detail_playing() {
+        app.store.stop_audio();
+        ui.set_detail_playing(false);
+        return;
+    }
+    let Some(url) = app.store.profile.as_ref().and_then(|p| p.audio.clone()) else {
+        return;
+    };
+    ui.set_detail_playing(true);
+    let detail = app.store.detail;
+    let cache = app.cache.join("previews");
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let file = images::cached_file(&url, &cache);
+        on_ui(&weak, move |ui, app| {
+            if app.store.detail != detail || !ui.get_detail_playing() {
+                return;
+            }
+            app.store.stop_audio();
+            app.store.player = file.ok().and_then(|f| crate::audio::play(&f));
+            if app.store.player.is_none() {
+                ui.set_detail_playing(false);
+                app.notice = Some(("Could not play this preview.".into(), true));
+                crate::show_notice(ui, app);
+            }
+        });
+    });
+}
+
+pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     app.store.detail += 1;
     let detail = app.store.detail;
     app.store.profile = None;
@@ -378,6 +426,10 @@ fn open(ui: &AppWindow, app: &mut App, id: u64) {
     ui.set_detail_images(ModelRc::default());
     ui.set_detail_big(Default::default());
     ui.set_detail_files(ModelRc::default());
+    app.store.stop_audio();
+    ui.set_detail_playing(false);
+    ui.set_detail_audio(false);
+    ui.set_detail_updatable(app.store.updates.contains(&id));
     ui.set_detail_installed(installed_ids(app).contains(&id));
     ui.set_detail_loading(true);
     ui.set_detail_open(true);
@@ -407,6 +459,7 @@ fn open(ui: &AppWindow, app: &mut App, id: u64) {
             ui.set_detail_loading(false);
             // Nothing pre-checked when there is a choice to make.
             app.store.checked = vec![profile.files.len() == 1; profile.files.len()];
+            ui.set_detail_audio(profile.audio.is_some());
             app.store.profile = Some(profile);
             show_files(ui, app);
             ui.set_detail_images(ModelRc::new(VecModel::<slint::Image>::default()));
@@ -477,10 +530,12 @@ fn install(ui: &AppWindow, app: &mut App) {
         app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
         return crate::show_notice(ui, app);
     }
-    if installed_ids(app).contains(&profile.summary.id) {
+    let update = app.store.updates.contains(&profile.summary.id);
+    if installed_ids(app).contains(&profile.summary.id) && !update {
         return;
     }
     ui.set_detail_installed(true);
+    ui.set_detail_updatable(false);
 
     let key = profile.summary.name.clone();
     app.store.downloads.push(DownloadRow {
@@ -604,6 +659,17 @@ fn add_to_library(
         .game
         .clone()
         .ok_or("Set the Deadlock folder in Settings first.")?;
+    let installed = format!("gb-{}", profile.summary.id);
+    if app.lib.mods.iter().any(|m| m.id == installed) {
+        let file_ids = files.iter().map(|f| f.id).collect();
+        let version = files.iter().map(|f| f.added).max().unwrap_or(0);
+        app.lib
+            .update(&installed, p.vpks, file_ids, version, &game)
+            .map_err(|e| e.to_string())?;
+        app.store.updates.remove(&profile.summary.id);
+        app.notice = Some((format!("Updated {}", profile.summary.name), false));
+        return Ok(());
+    }
     let source = Source::GameBanana {
         mod_id: profile.summary.id,
         file_ids: files.iter().map(|f| f.id).collect(),

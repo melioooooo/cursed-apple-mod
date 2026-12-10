@@ -104,7 +104,14 @@ Retours du 2026-12-10 traités : texte du champ de recherche centré ; clics qui
 
 Brand et logo : explorés dans une session à part (livrables dans `~/Documents/cursed-apple-brand/`).
 
-Reste : configs FPS communautaires (Sqooky…, GameBanana 656341, GPL : téléchargées au clic) avec le détail de chaque cran ; descriptions des crans à traduire ; notifications Rust en anglais ; bouton Jouer à essayer pour de vrai.
+Ajouté ensuite (2026-12-10) :
+- **Mettre à jour** un mod (page du mod, anciens fichiers gardés jusqu'à ce que les nouveaux soient en place).
+- **Ajouter depuis le disque** (`src/local.rs`) : chemin collé ou « Parcourir » (kdialog / zenity / PowerShell). Pas de glisser-déposer : winit ne le fait pas sous Wayland.
+- **Configs FPS communautaires** (OptimizationLock, GameBanana 656341, GPL-3.0, téléchargées au clic) : seules les convars qui diffèrent du jeu, jamais `sv_cheats` ; détail de chaque cran affichable.
+- **Écouter** un son avant de l'installer (lecteur du système : ffplay, mpv, pw-play…).
+- **RAM** : `mallopt` rend la mémoire libérée → ~37 Mo au repos (48 avant).
+
+Reste : notifications écrites en Rust encore en anglais ; Windows jamais essayé (dont dialogue de fichier et lecture audio) ; crans et configs FPS à juger en jeu.
 
 ## Compiler
 
