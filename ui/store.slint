@@ -452,9 +452,12 @@ export component StorePage inherits Rectangle {
             content-height: ceil(root.cards.length / cols) * (card-h + gap) + 28px;
             // Ask for the next batch when the end is about to show.
             property <bool> near-end: self.height - self.content-y >= self.content-height - card-h;
-            property <int> want: near-end && !root.loading && !root.ended ? root.cards.length : 0;
-            changed want => {
-                if (self.want > 0) {
+            // A timer, not `changed`: on a big window the list can already be
+            // too short when the page appears, with nothing to "change".
+            Timer {
+                interval: 250ms;
+                running: grid.near-end && !root.loading && !root.ended && root.cards.length > 0 && !root.detail-open;
+                triggered => {
                     root.load-more();
                 }
             }

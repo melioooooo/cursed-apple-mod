@@ -1,16 +1,12 @@
 import { Theme } from "theme.slint";
 import { Glass, Reveal } from "glass.slint";
 import { SectionLabel } from "widgets.slint";
+import { Card, PicTile, TileCard } from "cards.slint";
 
 export struct ProblemRow {
     code: string,
     subject: string,
     blocking: bool,
-}
-
-export struct HeroTile {
-    name: string,
-    portrait: image,
 }
 
 component Pill inherits Rectangle {
@@ -46,39 +42,34 @@ component Pill inherits Rectangle {
     }
 }
 
-component Shortcut inherits Glass {
+/// A titled, sideways-scrolling row of mod pictures.
+component Shelf inherits Glass {
     in property <string> title;
-    in property <string> detail;
-    callback clicked;
-    height: 88px;
-    horizontal-stretch: 1;
-    min-width: 0px;
-    lit: touch.has-hover;
+    in property <[PicTile]> tiles;
+    callback open(string);
+    height: shelf.preferred-height;
 
-    VerticalLayout {
+    shelf := VerticalLayout {
         padding: 16px;
-        spacing: 6px;
-        alignment: center;
-        Text {
+        spacing: 8px;
+        SectionLabel {
             text: root.title;
-            color: Theme.ink;
-            font-family: Theme.font-family;
-            font-size: 17px;
-            font-weight: 700;
-            overflow: elide;
         }
-        Text {
-            text: root.detail;
-            color: Theme.muted;
-            font-family: Theme.font-family;
-            font-size: 12px;
-            overflow: elide;
-        }
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
+        Flickable {
+            height: Card.picture + 52px;
+            horizontal-stretch: 1;
+            max-width: 100000px;
+            content-width: row.preferred-width;
+            row := HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                for tile in root.tiles: TileCard {
+                    tile: tile;
+                    clicked => {
+                        root.open(tile.id);
+                    }
+                }
+            }
         }
     }
 }
@@ -88,7 +79,9 @@ export component HomePage inherits Rectangle {
     in property <int> state;
     in property <int> mod-count;
     in property <[ProblemRow]> problems;
-    in property <[HeroTile]> heroes;
+    in property <[PicTile]> loadout;
+    in property <[PicTile]> fresh;
+    callback open-mod(string);
     in property <string> preset;
     callback play(bool);
     callback repair;
@@ -162,6 +155,16 @@ export component HomePage inherits Rectangle {
                                 primary: false;
                                 clicked => { root.play(true); }
                             }
+                            if root.state != 3 && !root.blocked: Pill {
+                                label: @tr("Find a skin");
+                                primary: false;
+                                clicked => { root.go(2); }
+                            }
+                            if root.state != 3 && !root.blocked: Pill {
+                                label: root.preset == "" ? @tr("Get more FPS") : "FPS · " + root.preset;
+                                primary: false;
+                                clicked => { root.go(3); }
+                            }
                         }
                     }
                 }
@@ -182,61 +185,15 @@ export component HomePage inherits Rectangle {
                 }
             }
 
-            HorizontalLayout {
-                spacing: 12px;
-                Shortcut {
-                    title: @tr("Find a skin");
-                    detail: @tr("Browse GameBanana");
-                    clicked => { root.go(2); }
-                }
-                Shortcut {
-                    title: @tr("Get more FPS");
-                    detail: root.preset == "" ? @tr("Nothing applied yet") : @tr("Current: {}", root.preset);
-                    clicked => { root.go(3); }
-                }
-                Shortcut {
-                    title: @tr("Share my list");
-                    detail: @tr("One file for your friends");
-                    clicked => { root.go(4); }
-                }
+            if root.loadout.length > 0: Shelf {
+                title: @tr("YOUR LOADOUT");
+                tiles: root.loadout;
+                open(id) => { root.go(1); }
             }
-
-            if root.heroes.length > 0: Glass {
-                height: roster.preferred-height;
-                roster := VerticalLayout {
-                    padding: 16px;
-                    spacing: 8px;
-                    SectionLabel {
-                        text: @tr("YOUR DRESSED HEROES");
-                    }
-                    Flickable {
-                        height: 104px;
-                        horizontal-stretch: 1;
-                        max-width: 100000px;
-                        content-width: tiles.preferred-width;
-                        tiles := HorizontalLayout {
-                            spacing: 14px;
-                            alignment: start;
-                            for hero in root.heroes: VerticalLayout {
-                                width: 70px;
-                                spacing: 4px;
-                                Image {
-                                    width: 60px;
-                                    height: 84px;
-                                    source: hero.portrait;
-                                }
-                                Text {
-                                    text: hero.name;
-                                    color: Theme.muted;
-                                    font-family: Theme.font-family;
-                                    font-size: 11px;
-                                    horizontal-alignment: center;
-                                    overflow: elide;
-                                }
-                            }
-                        }
-                    }
-                }
+            if root.fresh.length > 0: Shelf {
+                title: @tr("NEW ON GAMEBANANA");
+                tiles: root.fresh;
+                open(id) => { root.open-mod(id); }
             }
         }
     }

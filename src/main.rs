@@ -43,6 +43,11 @@ struct App {
     /// One import or DMM takeover at a time.
     busy: bool,
     portraits: RefCell<assets::Portraits>,
+    /// Mod preview pictures by URL, and the mods already asked for one.
+    pictures: RefCell<std::collections::HashMap<String, Image>>,
+    asked: RefCell<BTreeSet<String>>,
+    /// Community configs looked at this session.
+    previews: RefCell<std::collections::HashMap<String, cfg::Community>>,
     /// Result of the last pre-launch check, and which run is current.
     problems: Vec<health::Problem>,
     check_run: u64,
@@ -141,6 +146,9 @@ fn main() -> Result<(), slint::PlatformError> {
         dmm,
         busy: false,
         portraits: Default::default(),
+        pictures: Default::default(),
+        asked: Default::default(),
+        previews: Default::default(),
         problems: Vec::new(),
         check_run: 0,
     };
@@ -172,6 +180,14 @@ fn main() -> Result<(), slint::PlatformError> {
         .and_then(|p| p.parse().ok())
     {
         ui.set_page(page);
+    }
+    // Dev aid: start at a given size, e.g. CURSED_SIZE=1920x1040.
+    if let Some((w, h)) = std::env::var("CURSED_SIZE")
+        .ok()
+        .and_then(|v| v.split_once('x').map(|(w, h)| (w.parse(), h.parse())))
+        && let (Ok(w), Ok(h)) = (w, h)
+    {
+        ui.window().set_size(slint::LogicalSize::new(w, h));
     }
     refresh_all(&ui, &app);
     if ui.get_share_export_path().is_empty() {
@@ -271,7 +287,8 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     store::start(&ui, &mut state.borrow_mut());
-    load_backdrop(&ui);
+    draw_brand(&ui);
+    store::load_fresh(&ui, &state.borrow());
     run_check(&ui, &mut state.borrow_mut(), false);
 
     let result = ui.run();
@@ -317,7 +334,7 @@ fn fetch_community(
     game: &game::GamePaths,
     cache: &Path,
 ) -> Result<cfg::Community, String> {
-    let (_, _, prefix) = cfg::COMMUNITY
+    let (_, _, prefix, _) = cfg::COMMUNITY
         .iter()
         .find(|(known, ..)| *known == id)
         .ok_or("unknown config")?;
@@ -365,16 +382,52 @@ fn add_local(app: &mut App, found: local::Prepared) -> Result<String, String> {
     Ok(found.name)
 }
 
-fn load_backdrop(ui: &AppWindow) {
+thread_local! {
+    /// Window size the backdrop was drawn for, and the pending redraw.
+    static BACKDROP: (std::cell::Cell<(u32, u32)>, slint::Timer) = Default::default();
+}
+
+/// Logo now, and the backdrop whenever the window changes size.
+fn draw_brand(ui: &AppWindow) {
     let weak = ui.as_weak();
+    ui.on_window_resized(move || {
+        let weak = weak.clone();
+        // Wait for the resize to settle before resampling.
+        BACKDROP.with(|(_, timer)| {
+            timer.start(
+                slint::TimerMode::SingleShot,
+                std::time::Duration::from_millis(150),
+                move || draw_backdrop(&weak),
+            );
+        });
+    });
+    ui.invoke_window_resized();
+}
+
+fn draw_backdrop(weak: &slint::Weak<AppWindow>) {
+    let Some(ui) = weak.upgrade() else { return };
+    let scale = ui.window().scale_factor();
+    let (symbol, wordmark) = assets::logo((62.0 * scale) as u32, (24.0 * scale) as u32);
+    ui.set_brand_symbol(symbol);
+    ui.set_brand_wordmark(wordmark);
+    let size = ui.window().size();
+    let size = (size.width, size.height);
+    if BACKDROP.with(|(drawn, _)| drawn.replace(size) == size) {
+        return;
+    }
+    let weak = weak.clone();
     std::thread::spawn(move || {
-        let Some((sharp, blurred)) = assets::backdrop() else {
+        let Some((sharp, blurred)) = assets::backdrop(size.0, size.1) else {
             return;
         };
         on_ui(&weak, move |ui, _| {
+            // A newer size may have been asked for meanwhile.
+            if BACKDROP.with(|(drawn, _)| drawn.get() != size) {
+                return;
+            }
             let backdrop = ui.global::<Backdrop>();
-            backdrop.set_sharp(Image::from_rgba8(sharp));
-            backdrop.set_blurred(Image::from_rgba8(blurred));
+            backdrop.set_sharp(Image::from_rgb8(sharp));
+            backdrop.set_blurred(Image::from_rgb8(blurred));
         });
     });
 }
@@ -436,50 +489,15 @@ fn launch_game(ui: &AppWindow, app: &mut App) {
 }
 
 fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
-    ui.on_use_community({
+    ui.on_open_mod({
         let state = state.clone();
         let weak = ui.as_weak();
         move |id| {
-            let Some(ui) = weak.upgrade() else { return };
-            let mut app = state.borrow_mut();
-            let Some(game) = app.game.clone() else {
-                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
-                return show_notice(&ui, &app);
-            };
-            if ui.get_cfg_busy() {
+            let (Some(ui), Ok(id)) = (weak.upgrade(), id.parse()) else {
                 return;
-            }
-            ui.set_cfg_busy(true);
-            let id = id.to_string();
-            let cache = app.cache.join("configs");
-            let weak = weak.clone();
-            std::thread::spawn(move || {
-                let found = fetch_community(&id, &game, &cache);
-                on_ui(&weak, move |ui, app| {
-                    ui.set_cfg_busy(false);
-                    let written = found.and_then(|community| {
-                        let count = community.entries.len();
-                        let state = cfg::CfgState {
-                            preset: None,
-                            custom: app.settings.cfg.custom.clone(),
-                            community: Some(community),
-                        };
-                        cfg::write(&game, &state).map_err(|e| e.to_string())?;
-                        app.settings.cfg = state;
-                        Ok(count)
-                    });
-                    app.notice = Some(match written {
-                        Ok(count) => (
-                            format!("{count} settings written. Active from the next launch."),
-                            false,
-                        ),
-                        Err(e) => (format!("Could not use this config: {e}"), true),
-                    });
-                    save_settings(app);
-                    refresh_cfg(ui, app);
-                    show_notice(ui, app);
-                });
-            });
+            };
+            ui.set_page(2);
+            store::open(&ui, &mut state.borrow_mut(), id);
         }
     });
 
@@ -656,22 +674,22 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
-    ui.on_select_preset({
+    ui.on_cfg_select({
         let state = state.clone();
         let weak = ui.as_weak();
         move |id| {
-            let mut app = state.borrow_mut();
-            // A tier (or Off) replaces any community config.
-            app.settings.cfg.community = None;
-            app.settings.cfg.preset = if id.is_empty() {
-                None
-            } else {
-                Some(id.to_string())
-            };
             if let Some(ui) = weak.upgrade() {
-                ui.set_cfg_community("".into());
-                ui.set_cfg_preset(id);
+                focus_stop(&ui, &state.borrow(), &id);
             }
+        }
+    });
+
+    ui.on_cfg_apply_focus({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            apply_stop(&ui, &mut state.borrow_mut());
         }
     });
 
@@ -1337,69 +1355,110 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         }
     }
 
-    let mut rows: Vec<ModRow> = Vec::new();
-    let mut skins: BTreeMap<String, Vec<&InstalledMod>> = BTreeMap::new();
-    let mut others: BTreeMap<u8, Vec<&InstalledMod>> = BTreeMap::new();
-    for installed in &app.lib.mods {
-        if installed.kind == Kind::Skin {
-            skins
-                .entry(installed.hero.clone().unwrap_or_default())
-                .or_default()
-                .push(installed);
-        } else {
-            others
-                .entry(kind_rank(installed.kind))
-                .or_default()
-                .push(installed);
-        }
-    }
-
-    for (hero, mut mods) in skins {
-        mods.sort_by(|a, b| (a.order, &a.name).cmp(&(b.order, &b.name)));
-        let portrait = portrait_for(app, &hero);
-        let hero = if hero.is_empty() {
-            "Other".to_string()
-        } else {
-            hero_label(&hero)
-        };
-        rows.push(section_row(format!("SKINS · {hero}").as_str(), portrait));
-        rows.extend(
-            mods.into_iter()
-                .map(|m| mod_row(m, &conflict_lines, &app.store.updates)),
-        );
-    }
-
-    for mut mods in others.into_values() {
-        mods.sort_by(|a, b| (a.order, &a.name).cmp(&(b.order, &b.name)));
-        rows.push(section_row(kind_title(mods[0].kind), Image::default()));
-        rows.extend(
-            mods.into_iter()
-                .map(|m| mod_row(m, &conflict_lines, &app.store.updates)),
-        );
-    }
-
-    ui.set_mods(ModelRc::new(VecModel::from(rows)));
-    ui.set_has_game(app.game.is_some());
-    refresh_roster(ui, app);
-}
-
-/// Home page: how many mods are on, and the heroes wearing one.
-fn refresh_roster(ui: &AppWindow, app: &App) {
-    let enabled: Vec<&InstalledMod> = app.lib.mods.iter().filter(|m| m.enabled).collect();
-    ui.set_home_mod_count(enabled.len() as i32);
-    let heroes: BTreeSet<&str> = enabled
-        .iter()
-        .filter(|m| m.kind == Kind::Skin)
-        .filter_map(|m| m.hero.as_deref())
-        .collect();
-    let tiles: Vec<HeroTile> = heroes
-        .into_iter()
-        .map(|hero| HeroTile {
-            name: hero_label(hero).into(),
-            portrait: portrait_for(app, hero),
+    let mut mods: Vec<&InstalledMod> = app.lib.mods.iter().collect();
+    // By type, then hero, then install order.
+    mods.sort_by(|a, b| {
+        (kind_rank(a.kind), &a.hero, a.order).cmp(&(kind_rank(b.kind), &b.hero, b.order))
+    });
+    let sections: Vec<ModSection> = mods
+        .chunk_by(|a, b| a.kind == b.kind)
+        .map(|group| {
+            let cards: Vec<ModRow> = group
+                .iter()
+                .map(|m| mod_row(app, m, &conflict_lines))
+                .collect();
+            ModSection {
+                kind: kind_id(group[0].kind).into(),
+                cards: ModelRc::new(VecModel::from(cards)),
+            }
         })
         .collect();
-    ui.set_home_heroes(ModelRc::new(VecModel::from(tiles)));
+
+    ui.set_mod_total(app.lib.mods.len() as i32);
+    ui.set_sections(ModelRc::new(VecModel::from(sections)));
+    ui.set_has_game(app.game.is_some());
+    refresh_loadout(ui, app);
+    fetch_pictures(ui, app);
+}
+
+/// Home page: the mods that are switched on.
+fn refresh_loadout(ui: &AppWindow, app: &App) {
+    let enabled: Vec<&InstalledMod> = app.lib.mods.iter().filter(|m| m.enabled).collect();
+    ui.set_home_mod_count(enabled.len() as i32);
+    let tiles: Vec<PicTile> = enabled
+        .iter()
+        .map(|m| {
+            let hero = m.hero.as_deref().map(hero_label).unwrap_or_default();
+            PicTile {
+                id: m.id.as_str().into(),
+                name: m.name.as_str().into(),
+                subtitle: hero.into(),
+                picture: picture_for(app, m),
+                portrait: m
+                    .hero
+                    .as_deref()
+                    .map(|h| portrait_for(app, h))
+                    .unwrap_or_default(),
+            }
+        })
+        .collect();
+    ui.set_home_loadout(ModelRc::new(VecModel::from(tiles)));
+}
+
+fn picture_for(app: &App, m: &InstalledMod) -> Image {
+    m.image
+        .as_ref()
+        .and_then(|url| app.pictures.borrow().get(url).cloned())
+        .unwrap_or_default()
+}
+
+/// Load what the cards miss, off the UI thread: the picture's address for
+/// mods installed before we kept it, then the picture itself.
+fn fetch_pictures(ui: &AppWindow, app: &App) {
+    let mut wanted: Vec<(String, Option<u64>, String)> = Vec::new();
+    for m in &app.lib.mods {
+        let (url, mod_id) = match (&m.image, &m.source) {
+            (Some(url), _) if !url.is_empty() => (url.clone(), None),
+            (None, library::Source::GameBanana { mod_id, .. }) => (String::new(), Some(*mod_id)),
+            _ => continue,
+        };
+        if !app.pictures.borrow().contains_key(&url) && app.asked.borrow_mut().insert(m.id.clone())
+        {
+            wanted.push((m.id.clone(), mod_id, url));
+        }
+    }
+    if wanted.is_empty() {
+        return;
+    }
+    let cache = app.cache.join("thumbs");
+    let scale = ui.window().scale_factor();
+    let size = ((232.0 * scale) as u32, (130.0 * scale) as u32);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        for (id, mod_id, mut url) in wanted {
+            let looked_up = mod_id.and_then(|mod_id| gamebanana::profile(mod_id).ok());
+            if let Some(profile) = &looked_up {
+                url = profile.images.first().cloned().unwrap_or_default();
+            }
+            let picture = (!url.is_empty())
+                .then(|| images::cover(&url, &cache, size.0, size.1).ok())
+                .flatten();
+            let remember = looked_up.is_some();
+            on_ui(&weak, move |ui, app| {
+                if remember {
+                    let _ = app.lib.set_image(&id, url.clone());
+                }
+                if let Some(pixels) = picture {
+                    app.pictures
+                        .borrow_mut()
+                        .insert(url, Image::from_rgba8(pixels));
+                    // The URL was unknown when this mod was asked for.
+                    app.asked.borrow_mut().remove(&id);
+                    refresh_library(ui, app);
+                }
+            });
+        }
+    });
 }
 
 fn portrait_for(app: &App, hero: &str) -> Image {
@@ -1409,23 +1468,10 @@ fn portrait_for(app: &App, hero: &str) -> Image {
         .unwrap_or_default()
 }
 
-fn section_row(title: &str, portrait: Image) -> ModRow {
-    ModRow {
-        id: "".into(),
-        name: title.into(),
-        kind: "".into(),
-        hero: "".into(),
-        enabled: false,
-        conflict: "".into(),
-        update: false,
-        portrait,
-    }
-}
-
 fn mod_row(
+    app: &App,
     installed: &InstalledMod,
     conflicts: &BTreeMap<String, Vec<String>>,
-    updates: &std::collections::HashSet<u64>,
 ) -> ModRow {
     ModRow {
         id: installed.id.clone().into(),
@@ -1443,59 +1489,191 @@ fn mod_row(
             .map(|lines| lines.join(" · "))
             .unwrap_or_default()
             .into(),
-        update: matches!(installed.source, library::Source::GameBanana { mod_id, .. } if updates.contains(&mod_id)),
-        portrait: Image::default(),
+        update: matches!(installed.source, library::Source::GameBanana { mod_id, .. } if app.store.updates.contains(&mod_id)),
+        portrait: installed
+            .hero
+            .as_deref()
+            .map(|hero| portrait_for(app, hero))
+            .unwrap_or_default(),
+        picture: picture_for(app, installed),
     }
+}
+
+/// Id of the stop written in the settings: "", a level, or "c:<config>".
+fn active_stop(state: &cfg::CfgState) -> String {
+    match &state.community {
+        Some(c) => format!("c:{}", c.id),
+        None => state.preset.clone().unwrap_or_default(),
+    }
+}
+
+fn stop_name(id: &str) -> &'static str {
+    match id.strip_prefix("c:") {
+        Some(config) => cfg::COMMUNITY
+            .iter()
+            .find(|(known, ..)| *known == config)
+            .map_or("", |c| c.1),
+        None => cfg::TIERS
+            .iter()
+            .find(|t| t.id == id)
+            .map_or("", |t| t.label),
+    }
+}
+
+/// The settings behind a stop, when we have them without the network.
+fn stop_entries(app: &App, id: &str) -> Option<Vec<(String, String)>> {
+    match id.strip_prefix("c:") {
+        Some(config) => app
+            .previews
+            .borrow()
+            .get(config)
+            .or(app
+                .settings
+                .cfg
+                .community
+                .as_ref()
+                .filter(|c| c.id == config))
+            .map(|c| c.entries.clone()),
+        None => Some(cfg::entries(&cfg::CfgState {
+            preset: (!id.is_empty()).then(|| id.to_string()),
+            custom: vec![],
+            community: None,
+        })),
+    }
+}
+
+/// Show what a stop changes, downloading a community config to read it.
+fn focus_stop(ui: &AppWindow, app: &App, id: &str) {
+    ui.set_cfg_focus(id.into());
+    ui.set_cfg_focus_name(stop_name(id).into());
+    let found = stop_entries(app, id);
+    let entries = found.as_deref().unwrap_or_default();
+    let (counts, seen) = cfg::explain(entries);
+    let parts: Vec<CfgPart> = counts
+        .into_iter()
+        .map(|(id, count)| CfgPart {
+            id: id.into(),
+            count: count as i32,
+        })
+        .collect();
+    ui.set_cfg_parts(ModelRc::new(VecModel::from(parts)));
+    // A taste of the list; the rest is under "show every setting".
+    let mut watch = seen.iter().take(6).cloned().collect::<Vec<_>>().join(", ");
+    if seen.len() > 6 {
+        watch.push_str(&format!(" … (+{})", seen.len() - 6));
+    }
+    ui.set_cfg_watch(watch.into());
+    let lines: Vec<String> = entries.iter().map(|(n, v)| format!("{n}  {v}")).collect();
+    ui.set_cfg_listing(lines.join("\n").into());
+    ui.set_cfg_count(entries.len() as i32);
+    ui.set_cfg_loading(false);
+
+    let Some(config) = id.strip_prefix("c:").filter(|_| found.is_none()) else {
+        return;
+    };
+    let Some(game) = app.game.clone() else { return };
+    ui.set_cfg_loading(true);
+    let (id, config) = (id.to_string(), config.to_string());
+    let cache = app.cache.join("configs");
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let fetched = fetch_community(&config, &game, &cache);
+        on_ui(&weak, move |ui, app| {
+            let ok = match fetched {
+                Ok(community) => {
+                    app.previews.borrow_mut().insert(config, community);
+                    true
+                }
+                Err(e) => {
+                    app.notice = Some((format!("Could not read this config: {e}"), true));
+                    show_notice(ui, app);
+                    false
+                }
+            };
+            if ui.get_cfg_focus() == id.as_str() {
+                ui.set_cfg_loading(false);
+                if ok {
+                    focus_stop(ui, app, &id);
+                }
+            }
+        });
+    });
+}
+
+/// Write the stop on screen into gameinfo.gi, keeping the custom lines.
+fn apply_stop(ui: &AppWindow, app: &mut App) {
+    let id = ui.get_cfg_focus().to_string();
+    let Some(game) = app.game.clone() else {
+        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        return show_notice(ui, app);
+    };
+    let custom = app.settings.cfg.custom.clone();
+    let state = match id.strip_prefix("c:") {
+        Some(config) => {
+            let Some(found) = app.previews.borrow().get(config).cloned() else {
+                return;
+            };
+            cfg::CfgState {
+                preset: None,
+                custom,
+                community: Some(found),
+            }
+        }
+        None => cfg::CfgState {
+            preset: (!id.is_empty()).then(|| id.clone()),
+            custom,
+            community: None,
+        },
+    };
+    app.notice = Some(match cfg::write(&game, &state) {
+        Ok(_) => {
+            app.settings.cfg = state;
+            save_settings(app);
+            ("Written. Active from the next launch.".into(), false)
+        }
+        Err(e) => (format!("Could not write gameinfo.gi: {e}"), true),
+    });
+    refresh_cfg(ui, app);
+    show_notice(ui, app);
 }
 
 fn refresh_cfg(ui: &AppWindow, app: &App) {
     let state = &app.settings.cfg;
-    ui.set_cfg_preset(state.preset.clone().unwrap_or_default().into());
-    let community = state.community.as_ref().map(|c| c.id.as_str());
-    ui.set_cfg_community(community.unwrap_or_default().into());
-    let label = match community {
-        Some(id) => cfg::COMMUNITY
-            .iter()
-            .find(|(known, ..)| *known == id)
-            .map_or("", |c| c.1),
-        None => cfg::TIERS
-            .iter()
-            .find(|t| Some(t.id) == state.preset.as_deref())
-            .map_or("", |t| t.label),
-    };
-    ui.set_home_preset(label.into());
+    let active = active_stop(state);
+    ui.set_cfg_active(active.as_str().into());
+    ui.set_home_preset(stop_name(&active).into());
     ui.set_custom_text(state.custom.join("\n").into());
-    let configs: Vec<CfgConfig> = cfg::COMMUNITY
-        .iter()
-        .map(|(id, name, _)| CfgConfig {
-            id: (*id).into(),
-            name: (*name).into(),
-            count: state
-                .community
-                .as_ref()
-                .filter(|c| c.id == *id)
-                .map_or(0, |c| c.entries.len() as i32),
-        })
+    let steps = cfg::TIERS.len() as f32;
+    let off = CfgStop {
+        id: "".into(),
+        label: "Off".into(),
+        community: false,
+        position: 0.0,
+        low: false,
+    };
+    let stops: Vec<CfgStop> = std::iter::once(off)
+        .chain(cfg::TIERS.iter().enumerate().map(|(i, t)| CfgStop {
+            id: t.id.into(),
+            label: t.label.into(),
+            community: false,
+            position: (i + 1) as f32 / steps,
+            low: false,
+        }))
+        .chain(
+            cfg::COMMUNITY
+                .iter()
+                .enumerate()
+                .map(|(i, (id, name, _, position))| CfgStop {
+                    id: format!("c:{id}").into(),
+                    label: (*name).into(),
+                    community: true,
+                    position: *position,
+                    low: i % 2 == 1,
+                }),
+        )
         .collect();
-    ui.set_cfg_configs(ModelRc::new(VecModel::from(configs)));
-    let tiers: Vec<CfgTier> = cfg::TIERS
-        .iter()
-        .map(|t| {
-            let entries = cfg::entries(&cfg::CfgState {
-                preset: Some(t.id.into()),
-                custom: vec![],
-                community: None,
-            });
-            let lines: Vec<String> = entries.iter().map(|(n, v)| format!("{n}  {v}")).collect();
-            CfgTier {
-                id: t.id.into(),
-                label: t.label.into(),
-                count: entries.len() as i32,
-                settings: lines.join("\n").into(),
-            }
-        })
-        .collect();
-    ui.set_cfg_tiers(ModelRc::new(VecModel::from(tiers)));
+    ui.set_cfg_stops(ModelRc::new(VecModel::from(stops)));
+    focus_stop(ui, app, &active);
     let applied = app
         .game
         .as_ref()
@@ -1568,22 +1746,12 @@ fn kind_from_id(id: &str) -> Option<Kind> {
 
 fn kind_rank(kind: Kind) -> u8 {
     match kind {
+        Kind::Skin => 0,
         Kind::Audio => 1,
         Kind::Ui => 2,
         Kind::Qol => 3,
         Kind::Map => 4,
         _ => 5,
-    }
-}
-
-fn kind_title(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Skin => "SKINS",
-        Kind::Audio => "AUDIO",
-        Kind::Ui => "UI",
-        Kind::Qol => "QUALITY OF LIFE",
-        Kind::Map => "MAPS",
-        _ => "OTHER",
     }
 }
 

@@ -1,0 +1,91 @@
+import { Theme } from "theme.slint";
+
+/// Pictures are prepared by the app at exactly this size: the software
+/// renderer scales without smoothing.
+export global Card {
+    out property <length> width: 232px;
+    out property <length> picture: 130px;
+}
+
+export struct PicTile {
+    id: string,
+    name: string,
+    subtitle: string,
+    picture: image,
+    portrait: image,
+}
+
+/// The picture area of a mod card: its preview, else the hero, else a note.
+export component Picture inherits Rectangle {
+    in property <image> picture;
+    in property <image> portrait;
+    in property <bool> audio;
+    height: Card.picture;
+    background: #0b100e;
+    clip: true;
+
+    if picture.width > 0: Image {
+        width: Card.width;
+        height: Card.picture;
+        source: root.picture;
+    }
+    if picture.width == 0 && portrait.width > 0: Image {
+        width: 60px;
+        height: 84px;
+        source: root.portrait;
+    }
+    if picture.width == 0 && portrait.width == 0: Text {
+        text: root.audio ? "♪" : "◆";
+        color: Theme.accent;
+        font-size: 34px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component TileCard inherits Rectangle {
+    in property <PicTile> tile;
+    callback clicked;
+    width: Card.width;
+    height: Card.picture + 52px;
+    background: touch.has-hover ? Theme.raised : Theme.panel;
+    border-radius: Theme.radius;
+    border-width: Theme.hairline;
+    border-color: touch.has-hover ? Theme.accent : transparent;
+    clip: true;
+    animate background, border-color { duration: 160ms; }
+
+    VerticalLayout {
+        Picture {
+            picture: root.tile.picture;
+            portrait: root.tile.portrait;
+        }
+        VerticalLayout {
+            padding-left: 10px;
+            padding-right: 10px;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.tile.name;
+                color: Theme.ink;
+                font-family: Theme.font-family;
+                font-size: 15px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: root.tile.subtitle;
+                color: Theme.muted;
+                font-family: Theme.font-family;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}

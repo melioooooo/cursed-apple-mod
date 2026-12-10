@@ -41,18 +41,113 @@ pub struct Community {
 /// GPL-3.0): downloaded when the player asks, never shipped with the app.
 pub const COMMUNITY_MOD: u64 = 656341;
 
-/// (id, name, start of the file name in that mod)
-pub const COMMUNITY: &[(&str, &str, &str)] = &[
-    ("sqooky", "Sqooky", "sqooky_s_performance_config"),
-    ("sqooky-max", "Sqooky max FPS", "sqooky_s_maxfps_config"),
-    (
-        "kaizu",
-        "Kaizuchaneru max FPS",
-        "kaizuchaneru_s_max_fps_config",
-    ),
-    ("eskay", "Eskay", "eskay_s_config"),
-    ("piggy", "Piggy", "piggy_s_config"),
+/// (id, name, start of the file name in that mod, place on the looks→frames
+/// line). The places follow the authors' own descriptions.
+pub const COMMUNITY: &[(&str, &str, &str, f32)] = &[
+    ("sqooky", "Sqooky", "sqooky_s_performance_config", 0.36),
+    ("eskay", "Eskay", "eskay_s_config", 0.50),
+    ("piggy", "Piggy", "piggy_s_config", 0.68),
+    ("sqooky-max", "Sqooky max", "sqooky_s_maxfps_config", 0.88),
+    ("kaizu", "Kaizu max", "kaizuchaneru_s_max_fps_config", 1.0),
 ];
+
+/// The families a setting can belong to, in display order, each with the name
+/// fragments that put it there. The first family that matches wins.
+const FAMILIES: &[(&str, &[&str])] = &[
+    (
+        "view",
+        &[
+            "farz",
+            "mapextents",
+            "fov",
+            "camera",
+            "glow",
+            "outline",
+            "unit_status",
+            "pvs",
+            "size_cull",
+            "minimap",
+            "aspectratio",
+        ],
+    ),
+    ("shadows", &["shadow", "csm"]),
+    ("particles", &["particle"]),
+    (
+        "effects",
+        &[
+            "ssao",
+            "depth_of_field",
+            "dof",
+            "bloom",
+            "antialias",
+            "post_",
+            "_post",
+            "blur",
+            "msaa",
+            "fxaa",
+            "motion",
+        ],
+    ),
+    (
+        "lighting",
+        &["light", "fog", "sun", "cubemap", "reflect", "lb_"],
+    ),
+    (
+        "world",
+        &[
+            "grass", "clutter", "rope", "wind", "decal", "ragdoll", "cloth", "phys", "lod", "sc_",
+            "water", "sky", "blood", "impact", "skeleton",
+        ],
+    ),
+    ("textures", &["texture", "mat_"]),
+    ("interface", &["panorama", "hud", "_ui", "ui_"]),
+    (
+        "engine",
+        &[
+            "thread", "fps_max", "engine_", "latency", "gpu", "cpu", "job",
+        ],
+    ),
+    (
+        "network",
+        &[
+            "cl_interp",
+            "rate",
+            "tick",
+            "cl_cmd",
+            "net_",
+            "cq_",
+            "cl_clock",
+            "usercmd",
+            "cl_poll",
+        ],
+    ),
+    ("sound", &["snd", "audio", "sound", "voice"]),
+];
+
+/// How many settings fall in each family, and the names of those that change
+/// what the player can see.
+pub fn explain(entries: &[(String, String)]) -> (Vec<(&'static str, usize)>, Vec<String>) {
+    let family = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        FAMILIES
+            .iter()
+            .find(|(_, parts)| parts.iter().any(|p| name.contains(p)))
+            .map_or("other", |(id, _)| *id)
+    };
+    let mut counts = Vec::new();
+    for id in FAMILIES.iter().map(|(id, _)| *id).chain(["other"]) {
+        let count = entries.iter().filter(|(n, _)| family(n) == id).count();
+        if count > 0 {
+            counts.push((id, count));
+        }
+    }
+    let seen = entries
+        .iter()
+        .filter(|(n, _)| family(n) == "view")
+        .map(|(n, v)| format!("{n} {v}"))
+        .collect();
+    (counts, seen)
+}
 
 /// A convar we are willing to write for someone else's config: a plain name,
 /// a one-line value, and nothing about cheats.
@@ -438,6 +533,20 @@ mod tests {
                 assert_ne!(*name, "sv_cheats");
             }
         }
+    }
+
+    #[test]
+    fn settings_are_explained_by_family() {
+        let list: Vec<(String, String)> = ["r_farz", "lb_enable_shadow_casting", "r_ssao", "zzz"]
+            .iter()
+            .map(|n| (n.to_string(), "0".to_string()))
+            .collect();
+        let (counts, seen) = explain(&list);
+        assert_eq!(
+            counts,
+            [("view", 1), ("shadows", 1), ("effects", 1), ("other", 1)]
+        );
+        assert_eq!(seen, ["r_farz 0"]);
     }
 
     #[test]

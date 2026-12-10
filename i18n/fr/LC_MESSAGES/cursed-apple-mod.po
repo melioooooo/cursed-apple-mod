@@ -378,3 +378,141 @@ msgstr "Utiliser"
 
 msgid "Mods for Deadlock"
 msgstr "Mods pour Deadlock"
+
+msgid "On"
+msgstr "Activé"
+
+msgid "Type of mod"
+msgstr "Type de mod"
+
+msgid "{} of {} switched on"
+msgstr "{} activés sur {}"
+
+msgid "Skins"
+msgstr "Skins"
+
+msgid "Sounds"
+msgstr "Sons"
+
+msgid "Interface"
+msgstr "Interface"
+
+msgid "Comfort"
+msgstr "Confort"
+
+msgid "Maps"
+msgstr "Cartes"
+
+msgid "YOUR LOADOUT"
+msgstr "TON ÉQUIPEMENT"
+
+msgid "NEW ON GAMEBANANA"
+msgstr "NOUVEAU SUR GAMEBANANA"
+
+msgid "The game as Valve ships it: nothing of ours is written."
+msgstr "Le jeu tel que Valve le livre : rien de notre part n'est écrit."
+
+msgid "Sqooky's main config: keeps the game good looking while pushing performance."
+msgstr "La config principale de Sqooky : garde un jeu joli tout en poussant les performances."
+
+msgid "Sqooky's most aggressive one: the most frames, looks a bit rough."
+msgstr "La plus agressive de Sqooky : le plus d'images par seconde, rendu un peu rude."
+
+msgid "Kaizuchaneru's config: maximum performance, the game looks quite bad."
+msgstr "La config de Kaizuchaneru : performances maximales, le jeu devient assez moche."
+
+msgid "What you can see"
+msgstr "Ce que tu vois"
+
+msgid "Shadows"
+msgstr "Ombres"
+
+msgid "Particles"
+msgstr "Particules"
+
+msgid "Screen effects"
+msgstr "Effets d'écran"
+
+msgid "Lighting and fog"
+msgstr "Lumières et brouillard"
+
+msgid "Scenery and physics"
+msgstr "Décor et physique"
+
+msgid "Textures"
+msgstr "Textures"
+
+msgid "Menus and HUD"
+msgstr "Menus et HUD"
+
+msgid "Network"
+msgstr "Réseau"
+
+msgid "Sound"
+msgstr "Son"
+
+msgid "Engine and frame rate"
+msgstr "Moteur et cadence"
+
+msgid "Other settings"
+msgstr "Autres réglages"
+
+msgid "camera, view distance, outlines, health bars"
+msgstr "caméra, distance de vue, contours, barres de vie"
+
+msgid "fewer or no shadows"
+msgstr "moins d'ombres, ou aucune"
+
+msgid "lighter ability and weapon effects"
+msgstr "effets de sorts et d'armes allégés"
+
+msgid "blur, ambient occlusion, bloom, anti-aliasing"
+msgstr "flou, occlusion ambiante, halo, anticrénelage"
+
+msgid "simpler lights, fog and reflections"
+msgstr "lumières, brouillard et reflets simplifiés"
+
+msgid "grass, ropes, ragdolls, decals, detail distance"
+msgstr "herbe, cordes, corps, décalques, distance de détail"
+
+msgid "texture quality and memory"
+msgstr "qualité et mémoire des textures"
+
+msgid "menu animations and frame cap"
+msgstr "animations et cadence des menus"
+
+msgid "how the game talks to the server"
+msgstr "échanges avec le serveur"
+
+msgid "audio processing"
+msgstr "traitement du son"
+
+msgid "threads, latency, frame limits"
+msgstr "processeur, latence, limites d'images"
+
+msgid "see the full list"
+msgstr "voir la liste complète"
+
+msgid "Pick a point on the line to see what it changes, then apply it. Our levels are above, community configs below. Settings are written into gameinfo.gi and survive game updates."
+msgstr "Choisis un point sur la ligne pour voir ce qu'il change, puis applique-le. Nos niveaux sont au-dessus, les configs de la communauté en dessous. Les réglages sont écrits dans gameinfo.gi et résistent aux mises à jour."
+
+msgid "BETTER LOOKS"
+msgstr "PLUS JOLI"
+
+msgid "MORE FRAMES"
+msgstr "PLUS FLUIDE"
+
+msgid "In use"
+msgstr "Utilisé"
+
+msgid "Reading this config from GameBanana…"
+msgstr "Je lis cette config sur GameBanana…"
+
+msgid "Worth knowing, these change what you can see: {}"
+msgstr "À savoir, ces réglages changent ce que tu vois : {}"
+
+msgid "Community configs come from Sqooky's OptimizationLock on GameBanana (GPL-3.0). They are downloaded when you look at one."
+msgstr "Les configs de la communauté viennent d'OptimizationLock de Sqooky sur GameBanana (GPL-3.0). Elles sont téléchargées quand tu en consultes une."
+
+msgid "Save my lines"
+msgstr "Enregistrer mes lignes"

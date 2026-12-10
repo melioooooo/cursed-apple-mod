@@ -16,16 +16,47 @@ pub fn thumb(url: &str, cache: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, S
     decode_bounded(&bytes, MAX_WIDTH)
 }
 
+/// A preview cropped and smoothly resized to exactly `width`×`height`.
+pub fn cover(
+    url: &str,
+    cache: &Path,
+    width: u32,
+    height: u32,
+) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    let image = image::load_from_memory(&cached_bytes(url, cache)?).map_err(|e| e.to_string())?;
+    let fitted = image
+        .resize_to_fill(width, height, image::imageops::FilterType::CatmullRom)
+        .to_rgba8();
+    Ok(SharedPixelBuffer::clone_from_slice(
+        fitted.as_raw(),
+        width,
+        height,
+    ))
+}
+
 /// The enlarged view of one preview image.
 pub fn full(url: &str, cache: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
     let bytes = cached_bytes(url, cache)?;
     decode_bounded(&bytes, 1280)
 }
 
-/// Download `url` into the cache (once) and return the file.
+/// Download `url` into the cache (once) and return it as a file that keeps
+/// the URL's extension: players guess the format from it.
 pub fn cached_file(url: &str, cache: &Path) -> Result<std::path::PathBuf, String> {
-    cached_bytes(url, cache)?;
-    Ok(cache.join(cache_name(url)))
+    let file = cache.join(cache_name(url)).with_extension(extension(url));
+    if !file.is_file() {
+        let bytes = cached_bytes(url, cache)?;
+        fs::write(&file, bytes).map_err(|e| e.to_string())?;
+        let _ = fs::remove_file(cache.join(cache_name(url)));
+    }
+    Ok(file)
+}
+
+fn extension(url: &str) -> &str {
+    url.rsplit('.')
+        .next()
+        .filter(|e| matches!(*e, "mp3" | "ogg" | "wav" | "flac" | "m4a"))
+        .unwrap_or("mp3")
 }
 
 fn cache_name(url: &str) -> String {
@@ -108,6 +139,12 @@ mod tests {
             stream.write_all(&body).unwrap();
         });
         format!("http://{addr}/thumb.png")
+    }
+
+    #[test]
+    fn previews_keep_an_audio_extension() {
+        assert_eq!(extension("https://x/a.ogg"), "ogg");
+        assert_eq!(extension("https://x/a.mp3?v=2"), "mp3");
     }
 
     #[test]

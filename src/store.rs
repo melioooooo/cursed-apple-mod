@@ -45,12 +45,14 @@ pub struct StoreState {
     downloads: Vec<DownloadRow>,
     /// GameBanana mod ids with a newer file than the installed one.
     pub updates: HashSet<u64>,
-    /// Sound preview being played.
+    /// Sound preview being played, and the watch for its end.
     player: Option<std::process::Child>,
+    watch: slint::Timer,
 }
 
 impl StoreState {
     pub fn stop_audio(&mut self) {
+        self.watch.stop();
         if let Some(mut child) = self.player.take() {
             let _ = child.kill();
             let _ = child.wait();
@@ -409,7 +411,27 @@ fn listen(ui: &AppWindow, app: &mut App) {
                 ui.set_detail_playing(false);
                 app.notice = Some(("Could not play this preview.".into(), true));
                 crate::show_notice(ui, app);
+                return;
             }
+            // Put the button back when the clip is over.
+            let weak = ui.as_weak();
+            app.store.watch.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(400),
+                move || {
+                    on_ui(&weak, |ui, app| {
+                        let playing = app
+                            .store
+                            .player
+                            .as_mut()
+                            .is_some_and(|c| matches!(c.try_wait(), Ok(None)));
+                        if !playing {
+                            app.store.stop_audio();
+                            ui.set_detail_playing(false);
+                        }
+                    });
+                },
+            );
         });
     });
 }
@@ -685,6 +707,8 @@ fn add_to_library(
             p.vpks,
         )
         .map_err(|e| e.to_string())?;
+    let picture = profile.images.first().cloned().unwrap_or_default();
+    let _ = app.lib.set_image(&id, picture);
     if let Err(e) = app.lib.set_enabled(&id, true, &game) {
         app.notice = Some((format!("Installed, but could not enable: {e}"), true));
     } else {
@@ -695,6 +719,43 @@ fn add_to_library(
 
 fn show_downloads(ui: &AppWindow, app: &App) {
     ui.set_downloads(ModelRc::new(VecModel::from(app.store.downloads.clone())));
+}
+
+/// The newest uploads for the home page, once per launch. GameBanana's
+/// content-rated mods stay out of it.
+pub fn load_fresh(ui: &AppWindow, app: &App) {
+    let cache = app.cache.join("thumbs");
+    let scale = ui.window().scale_factor();
+    let size = ((232.0 * scale) as u32, (130.0 * scale) as u32);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let Ok(list) = gamebanana::list(1, Sort::Latest, None, false) else {
+            return;
+        };
+        let found: Vec<_> = list
+            .into_iter()
+            .filter(|s| !s.rated && s.thumb.is_some())
+            .take(8)
+            .map(|s| {
+                let url = s.thumb.clone().unwrap_or_default();
+                let picture = images::cover(&url, &cache, size.0, size.1).ok();
+                (s, picture)
+            })
+            .collect();
+        on_ui(&weak, move |ui, _| {
+            let tiles: Vec<crate::PicTile> = found
+                .into_iter()
+                .map(|(s, picture)| crate::PicTile {
+                    id: s.id.to_string().into(),
+                    name: s.name.as_str().into(),
+                    subtitle: s.category.as_str().into(),
+                    picture: picture.map(slint::Image::from_rgba8).unwrap_or_default(),
+                    portrait: Default::default(),
+                })
+                .collect();
+            ui.set_home_fresh(ModelRc::new(VecModel::from(tiles)));
+        });
+    });
 }
 
 /// Once per launch: flag GameBanana mods whose newest file is newer than ours.
@@ -841,6 +902,35 @@ mod tests {
         assert_eq!(prepared.kind, Kind::Audio);
         assert!(!prepared.vpks.is_empty());
         assert!(!gamebanana::search("haze", 1, true).unwrap().is_empty());
+    }
+
+    #[test]
+    #[ignore = "needs network and ffprobe"]
+    fn a_real_preview_is_a_playable_file() {
+        let list = gamebanana::list(1, Sort::Popular, None, true).unwrap();
+        let url = list
+            .iter()
+            .filter_map(|s| gamebanana::profile(s.id).ok())
+            .find_map(|p| p.audio)
+            .expect("no preview");
+        let tmp = tempfile::tempdir().unwrap();
+        let file = images::cached_file(&url, tmp.path()).unwrap();
+        let probe = std::process::Command::new("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                "stream=codec_type",
+                "-of",
+                "csv=p=0",
+            ])
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&probe.stdout).contains("audio"),
+            "{file:?}"
+        );
     }
 
     #[test]

@@ -1,11 +1,12 @@
 import { Theme } from "theme.slint";
 import { Backdrop, Glass, Reveal } from "glass.slint";
-import { HomePage, ProblemRow, HeroTile } from "home.slint";
+import { HomePage, ProblemRow } from "home.slint";
+import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
 import { Diamond, DoubleRule, NoticeBar } from "widgets.slint";
-import { LibraryPage, ModRow } from "library.slint";
+import { LibraryPage, ModSection } from "library.slint";
 import { StorePage, StoreCard, Category, FileRow, DownloadRow } from "store.slint";
-import { CfgPage, CfgTier, CfgConfig } from "cfg.slint";
+import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
 import { SharePage } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
@@ -57,13 +58,18 @@ export component AppWindow inherits Window {
     preferred-height: 680px;
     background: Theme.background;
 
-    changed width => { Backdrop.width = self.width; }
-    changed height => { Backdrop.height = self.height; }
+    changed width => { Backdrop.width = self.width; root.window-resized(); }
+    changed height => { Backdrop.height = self.height; root.window-resized(); }
+    callback window-resized();
+    in-out property <image> brand-symbol;
+    in-out property <image> brand-wordmark;
 
     in-out property <int> home-state: 0;
     in-out property <int> home-mod-count: 0;
     in-out property <[ProblemRow]> home-problems;
-    in-out property <[HeroTile]> home-heroes;
+    in-out property <[PicTile]> home-loadout;
+    in-out property <[PicTile]> home-fresh;
+    callback open-mod(string);
     in-out property <string> home-preset;
     callback home-refresh();
     callback play(bool);
@@ -77,16 +83,22 @@ export component AppWindow inherits Window {
     }
 
     in-out property <int> page: 0;
-    in-out property <[ModRow]> mods;
+    in-out property <[ModSection]> sections;
+    in-out property <int> mod-total;
     in-out property <bool> has-game: true;
-    in-out property <string> cfg-preset: "";
     in-out property <string> custom-text: "";
-    in-out property <[CfgTier]> cfg-tiers;
-    in-out property <[CfgConfig]> cfg-configs;
-    in-out property <string> cfg-community;
-    in-out property <bool> cfg-busy;
-    callback use-community(string);
     in-out property <bool> cfg-applied: false;
+    in-out property <[CfgStop]> cfg-stops;
+    in-out property <[CfgPart]> cfg-parts;
+    in-out property <string> cfg-focus;
+    in-out property <string> cfg-active;
+    in-out property <string> cfg-focus-name;
+    in-out property <string> cfg-watch;
+    in-out property <string> cfg-listing;
+    in-out property <int> cfg-count;
+    in-out property <bool> cfg-loading;
+    callback cfg-select(string);
+    callback cfg-apply-focus();
     in-out property <string> game-path: "";
     in-out property <string> language: "system";
     in-out property <string> data-path: "";
@@ -141,7 +153,6 @@ export component AppWindow inherits Window {
     callback remove(string);
     callback set-kind(string, string);
     callback apply-cfg();
-    callback select-preset(string);
     callback apply-game-path(string);
     callback detect-game();
     callback set-language(string);
@@ -189,18 +200,22 @@ export component AppWindow inherits Window {
                     padding-right: Theme.space-m;
                     padding-bottom: Theme.space-l;
                     spacing: 8px;
-                    Image {
-                        height: 62px;
-                        source: @image-url("brand/symbol.png");
-                        image-fit: contain;
-                        horizontal-alignment: left;
+                    // Drawn at their exact size by the app: no scaling here.
+                    HorizontalLayout {
+                        alignment: start;
+                        Image {
+                            width: self.source.width * 1px;
+                            height: 62px;
+                            source: root.brand-symbol;
+                        }
                     }
-                    Image {
-                        height: 24px;
-                        source: @image-url("brand/wordmark.png");
-                        colorize: Theme.ink;
-                        image-fit: contain;
-                        horizontal-alignment: left;
+                    HorizontalLayout {
+                        alignment: start;
+                        Image {
+                            width: self.source.width * 1px;
+                            height: 24px;
+                            source: root.brand-wordmark;
+                        }
                     }
                     Text {
                         text: @tr("Mods for Deadlock").to-lowercase();
@@ -232,7 +247,9 @@ export component AppWindow inherits Window {
                 state: root.home-state;
                 mod-count: root.home-mod-count;
                 problems: root.home-problems;
-                heroes: root.home-heroes;
+                loadout: root.home-loadout;
+                fresh: root.home-fresh;
+                open-mod(id) => { root.open-mod(id); }
                 preset: root.home-preset;
                 play(force) => { root.play(force); }
                 repair => { root.repair(); }
@@ -280,7 +297,9 @@ export component AppWindow inherits Window {
             } }
 
             if root.page == 1: Reveal { LibraryPage {
-                mods: root.mods;
+                sections: root.sections;
+                total: root.mod-total;
+                active: root.home-mod-count;
                 has-game: root.has-game;
                 import-path <=> root.import-path;
                 busy: root.import-busy;
@@ -299,22 +318,20 @@ export component AppWindow inherits Window {
             } }
 
             if root.page == 3: Reveal { CfgPage {
-                preset: root.cfg-preset;
+                stops: root.cfg-stops;
+                picked: root.cfg-focus;
+                active: root.cfg-active;
+                picked-name: root.cfg-focus-name;
+                parts: root.cfg-parts;
+                watch: root.cfg-watch;
+                listing: root.cfg-listing;
+                count: root.cfg-count;
+                loading: root.cfg-loading;
                 custom-text <=> root.custom-text;
-                tiers: root.cfg-tiers;
                 applied: root.cfg-applied;
-                configs: root.cfg-configs;
-                community: root.cfg-community;
-                busy: root.cfg-busy;
-                use-community(id) => {
-                    root.use-community(id);
-                }
-                select-preset(id) => {
-                    root.select-preset(id);
-                }
-                apply-cfg => {
-                    root.apply-cfg();
-                }
+                select(id) => { root.cfg-select(id); }
+                apply-focus => { root.cfg-apply-focus(); }
+                apply-cfg => { root.apply-cfg(); }
             } }
 
             if root.page == 4: Reveal { SharePage {
@@ -367,6 +384,8 @@ export component AppWindow inherits Window {
         dmm-count: root.onboarding-dmm;
         busy: root.onboarding-busy;
         status: root.onboarding-status;
+        symbol: root.brand-symbol;
+        wordmark: root.brand-wordmark;
         detect => {
             root.onboard-detect();
         }

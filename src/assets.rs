@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use image::imageops::FilterType;
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
 
 use crate::game::GamePaths;
@@ -23,10 +24,14 @@ const FONTS: &[&str] = &[
 const CARDS: &str = "panorama/images/heroes";
 /// `VTEX_FORMAT_BGRA8888`.
 const BGRA: u8 = 28;
-/// The brand's hanging city, our own artwork, embedded in the app.
+/// The brand's hanging city and logo: our own artwork, embedded in the app.
 const CITY: &[u8] = include_bytes!("../ui/brand/city.jpg");
-/// Small copy that gets blurred.
-const SOFT: (u32, u32) = (384, 216);
+const SYMBOL: &[u8] = include_bytes!("../ui/brand/symbol.png");
+const WORDMARK: &[u8] = include_bytes!("../ui/brand/wordmark.png");
+const BRASS: [u8; 3] = [201, 164, 92];
+const INK: [u8; 3] = [236, 227, 204];
+/// How much of the artwork's light is kept behind the interface.
+const DIM: u16 = 55;
 /// Twice the size shown in the library, for HiDPI screens.
 const THUMB: (u32, u32) = (60, 84);
 
@@ -149,11 +154,50 @@ fn pixels(image: &image::RgbaImage) -> Pixels {
     Pixels::clone_from_slice(image.as_raw(), image.width(), image.height())
 }
 
-/// The window backdrop: (sharp, blurred). Meant for a background thread.
-pub fn backdrop() -> Option<(Pixels, Pixels)> {
-    let city = image::load_from_memory(CITY).ok()?.to_rgba8();
-    let small = image::imageops::thumbnail(&city, SOFT.0, SOFT.1);
-    Some((pixels(&city), pixels(&image::imageops::blur(&small, 6.0))))
+pub type Rgb = SharedPixelBuffer<slint::Rgb8Pixel>;
+
+fn rgb(image: &image::RgbImage) -> Rgb {
+    Rgb::clone_from_slice(image.as_raw(), image.width(), image.height())
+}
+
+/// The backdrop for a `width`×`height` window: (sharp, blurred). The software
+/// renderer scales with no smoothing, so we resample here, to the exact size.
+/// Anchored at the top: the city hangs from the ceiling.
+pub fn backdrop(width: u32, height: u32) -> Option<(Rgb, Rgb)> {
+    let (width, height) = (width.clamp(64, 3840), height.clamp(64, 2160));
+    let city = image::load_from_memory(CITY).ok()?.to_rgb8();
+    let scale = (width as f32 / city.width() as f32).max(height as f32 / city.height() as f32);
+    let crop_w = ((width as f32 / scale) as u32).min(city.width());
+    let crop_h = ((height as f32 / scale) as u32).min(city.height());
+    let left = (city.width() - crop_w) / 2;
+    let crop = image::imageops::crop_imm(&city, left, 0, crop_w, crop_h).to_image();
+    let mut sharp = image::imageops::resize(&crop, width, height, FilterType::CatmullRom);
+    for channel in sharp.iter_mut() {
+        *channel = (u16::from(*channel) * DIM / 100) as u8;
+    }
+    // Half size is plenty for a blur, and cheap to draw.
+    let small = image::imageops::thumbnail(&sharp, width / 8, height / 8);
+    let soft = image::imageops::blur(&small, 3.0);
+    let soft = image::imageops::resize(&soft, width / 2, height / 2, FilterType::Triangle);
+    Some((rgb(&sharp), rgb(&soft)))
+}
+
+/// The symbol and wordmark drawn at their exact on-screen height, one flat
+/// colour each so edges stay clean.
+pub fn logo(symbol_height: u32, wordmark_height: u32) -> (Image, Image) {
+    let draw = |bytes: &[u8], height: u32, color: [u8; 3]| {
+        let source = image::load_from_memory(bytes).ok()?.to_rgba8();
+        let width = (source.width() * height).div_ceil(source.height().max(1));
+        let mut out = image::imageops::resize(&source, width, height, FilterType::Lanczos3);
+        for pixel in out.pixels_mut() {
+            pixel.0[..3].copy_from_slice(&color);
+        }
+        Some(Image::from_rgba8(pixels(&out)))
+    };
+    (
+        draw(SYMBOL, symbol_height, BRASS).unwrap_or_default(),
+        draw(WORDMARK, wordmark_height, INK).unwrap_or_default(),
+    )
 }
 
 /// A hero card shrunk to a thumbnail.
@@ -269,9 +313,12 @@ mod tests {
     }
 
     #[test]
-    fn brand_backdrop_decodes() {
-        let (sharp, soft) = backdrop().unwrap();
-        assert_eq!((sharp.width(), soft.width()), (1280, SOFT.0));
+    fn brand_art_is_drawn_at_the_asked_size() {
+        let (sharp, soft) = backdrop(1920, 1040).unwrap();
+        assert_eq!((sharp.width(), sharp.height()), (1920, 1040));
+        assert_eq!((soft.width(), soft.height()), (960, 520));
+        let (symbol, wordmark) = logo(62, 24);
+        assert_eq!((symbol.size().height, wordmark.size().height), (62, 24));
     }
 
     #[test]

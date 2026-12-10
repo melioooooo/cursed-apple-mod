@@ -2,67 +2,80 @@ import { Theme } from "theme.slint";
 import { TextEdit } from "std-widgets.slint";
 import { ActionButton, Chip, Diamond, PageTitle, SectionLabel } from "widgets.slint";
 
-export struct CfgTier {
+/// A stop on the looks ⟷ frames track: our levels above the line, the
+/// community configs below it.
+export struct CfgStop {
     id: string,
     label: string,
-    count: int,
-    // "name  value", one per line
-    settings: string,
+    community: bool,
+    // 0 looks … 1 frames
+    position: float,
+    // community configs: which of two label rows
+    low: bool,
 }
 
-export struct CfgConfig {
+/// One family of settings changed by the selected stop.
+export struct CfgPart {
     id: string,
-    name: string,
-    // settings written, 0 when not in use
     count: int,
 }
 
-/// Looks ⟷ Frames track: Off, then one stop per tier.
-component TierTrack inherits Rectangle {
-    in property <[CfgTier]> tiers;
-    in property <string> current;
+component Track inherits Rectangle {
+    in property <[CfgStop]> stops;
+    in property <string> picked;
+    in property <string> active;
     callback select(string);
+    height: 128px;
+    property <length> side: 46px;
 
-    property <int> stops: tiers.length + 1;
-    height: 60px;
-
-    // Brass rule under the stops, filled up to the selected one.
-    property <length> step: (self.width - 40px) / max(1, stops - 1);
     Rectangle {
-        x: 20px;
-        y: 20px;
-        width: root.width - 40px;
-        height: 1px;
+        x: root.side;
+        y: 38px;
+        width: root.width - 2 * root.side;
+        height: 2px;
         background: Theme.rule;
     }
 
-    for i in root.stops: stop := Rectangle {
-        property <string> id: i == 0 ? "" : root.tiers[i - 1].id;
-        property <bool> on: root.current == id;
-        x: 20px + i * root.step - 20px;
-        y: 0;
-        width: 40px;
-        height: root.height;
+    for stop in root.stops: Rectangle {
+        property <bool> chosen: root.picked == stop.id;
+        x: root.side + stop.position * (root.width - 2 * root.side) - self.width / 2;
+        y: stop.community ? 30px : 0px;
+        width: 92px;
+        height: stop.community ? (stop.low ? 96px : 62px) : 48px;
 
-        Rectangle {
-            y: 12px;
-            width: 16px;
-            height: 16px;
-            Diamond {
-                size: stop.on ? 16px : 11px;
-                on: stop.on;
-            }
-        }
-        Text {
-            y: 38px;
-            width: 90px;
-            x: (parent.width - self.width) / 2;
+        if !stop.community: Text {
+            y: 4px;
+            width: parent.width;
             horizontal-alignment: center;
-            text: (i == 0 ? @tr("Off") : root.tiers[i - 1].label).to-lowercase();
-            color: stop.on ? Theme.accent : (touch.has-hover ? Theme.ink : Theme.muted);
+            text: stop.label.to-lowercase();
+            color: parent.chosen ? Theme.accent : (touch.has-hover ? Theme.ink : Theme.muted);
             font-size: 13px;
             font-family: Theme.font-label;
-            letter-spacing: 0.8px;
+        }
+        Diamond {
+            x: (parent.width - self.width) / 2;
+            y: (stop.community ? 9px : 39px) - self.height / 2;
+            size: parent.chosen ? 18px : 11px;
+            on: parent.chosen || root.active == stop.id;
+        }
+        // Community configs hang under the line.
+        if stop.community: Rectangle {
+            x: (parent.width - 1px) / 2;
+            y: 18px;
+            width: 1px;
+            height: stop.low ? 46px : 12px;
+            background: Theme.rule;
+        }
+        if stop.community: Text {
+            y: parent.height - self.height;
+            width: parent.width;
+            horizontal-alignment: center;
+            text: stop.label;
+            color: parent.chosen ? Theme.accent : (touch.has-hover ? Theme.ink : Theme.muted);
+            font-size: 12px;
+            font-weight: 700;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
         }
         touch := TouchArea {
             mouse-cursor: pointer;
@@ -74,91 +87,198 @@ component TierTrack inherits Rectangle {
 }
 
 export component CfgPage inherits Rectangle {
-    in property <[CfgTier]> tiers;
-    in property <string> preset: "";
+    in property <[CfgStop]> stops;
+    in property <string> picked;
+    // stop currently written in gameinfo.gi
+    in property <string> active;
+    in property <string> picked-name;
+    in property <[CfgPart]> parts;
+    in property <string> watch;
+    in property <string> listing;
+    in property <int> count;
+    in property <bool> loading;
     in-out property <string> custom-text: "";
     in property <bool> applied: false;
-    in property <[CfgConfig]> configs;
-    in property <string> community;
-    in property <bool> busy;
     property <bool> listed: false;
-    callback use-community(string);
-    callback select-preset(string);
+    callback select(string);
+    callback apply-focus;
     callback apply-cfg;
 
     background: transparent;
 
-    pure function tier-detail(id: string) -> string {
+    pure function stop-detail(id: string) -> string {
+        if (id == "") { return @tr("The game as Valve ships it: nothing of ours is written."); }
         if (id == "pretty") { return @tr("The game looks as shipped. Lower input lag, menus capped at 120 fps."); }
         if (id == "balanced") { return @tr("Drops effects you rarely notice: depth of field, translucent shadows, flicker, wind, menu shadows."); }
         if (id == "lean") { return @tr("No ambient occlusion or foliage shadows, low grass, lighter particles and decals."); }
         if (id == "sweaty") { return @tr("No light shadows, grass, clutter, fog or distant skyline. Menus capped at 60 fps."); }
-        return @tr("Everything off that can be: no anti-aliasing, blurry textures, minimal particles.");
+        if (id == "potato") { return @tr("Everything off that can be: no anti-aliasing, blurry textures, minimal particles."); }
+        if (id == "c:sqooky") { return @tr("Sqooky's main config: keeps the game good looking while pushing performance."); }
+        if (id == "c:eskay") { return @tr("Eskay's own version of Sqooky's config."); }
+        if (id == "c:piggy") { return @tr("Piggy's config."); }
+        if (id == "c:sqooky-max") { return @tr("Sqooky's most aggressive one: the most frames, looks a bit rough."); }
+        return @tr("Kaizuchaneru's config: maximum performance, the game looks quite bad.");
     }
 
-    pure function config-detail(id: string) -> string {
-        if (id == "sqooky") { return @tr("Keeps the game good looking while pushing performance."); }
-        if (id == "sqooky-max") { return @tr("The most frames, looks a bit rough."); }
-        if (id == "kaizu") { return @tr("Maximum performance, the game looks quite bad."); }
-        if (id == "eskay") { return @tr("Eskay's own version of Sqooky's config."); }
-        return @tr("Piggy's config.");
+    pure function part-name(id: string) -> string {
+        if (id == "view") { return @tr("What you can see"); }
+        if (id == "shadows") { return @tr("Shadows"); }
+        if (id == "particles") { return @tr("Particles"); }
+        if (id == "effects") { return @tr("Screen effects"); }
+        if (id == "lighting") { return @tr("Lighting and fog"); }
+        if (id == "world") { return @tr("Scenery and physics"); }
+        if (id == "textures") { return @tr("Textures"); }
+        if (id == "interface") { return @tr("Menus and HUD"); }
+        if (id == "network") { return @tr("Network"); }
+        if (id == "sound") { return @tr("Sound"); }
+        if (id == "engine") { return @tr("Engine and frame rate"); }
+        return @tr("Other settings");
+    }
+
+    pure function part-detail(id: string) -> string {
+        if (id == "view") { return @tr("camera, view distance, outlines, health bars"); }
+        if (id == "shadows") { return @tr("fewer or no shadows"); }
+        if (id == "particles") { return @tr("lighter ability and weapon effects"); }
+        if (id == "effects") { return @tr("blur, ambient occlusion, bloom, anti-aliasing"); }
+        if (id == "lighting") { return @tr("simpler lights, fog and reflections"); }
+        if (id == "world") { return @tr("grass, ropes, ragdolls, decals, detail distance"); }
+        if (id == "textures") { return @tr("texture quality and memory"); }
+        if (id == "interface") { return @tr("menu animations and frame cap"); }
+        if (id == "network") { return @tr("how the game talks to the server"); }
+        if (id == "sound") { return @tr("audio processing"); }
+        if (id == "engine") { return @tr("threads, latency, frame limits"); }
+        return @tr("see the full list");
     }
 
     Flickable {
         content-height: body.preferred-height;
         body := VerticalLayout {
-        padding: Theme.space-l;
-        spacing: Theme.space-m;
-        alignment: start;
+            padding: Theme.space-l;
+            spacing: Theme.space-m;
+            alignment: start;
 
-        PageTitle {
-            text: @tr("FPS");
-        }
-
-        Text {
-            text: @tr("FPS settings are written into gameinfo.gi, which Deadlock reads at launch. No launch option needed. They are written again after every game update.");
-            color: Theme.muted;
-            font-size: 12px;
-            font-family: Theme.font-family;
-            wrap: word-wrap;
-        }
-
-        SectionLabel {
-            text: @tr("LOOKS ⟷ FRAMES");
-        }
-
-        TierTrack {
-            tiers: root.tiers;
-            current: root.preset;
-            select(id) => {
-                root.select-preset(id);
+            PageTitle {
+                text: @tr("FPS");
             }
-        }
 
-        for t in root.tiers: VerticalLayout {
-            if t.id == root.preset: Rectangle {
-                height: detail-box.preferred-height;
+            Text {
+                text: @tr("Pick a point on the line to see what it changes, then apply it. Our levels are above, community configs below. Settings are written into gameinfo.gi and survive game updates.");
+                color: Theme.muted;
+                font-size: 13px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                SectionLabel {
+                    text: @tr("BETTER LOOKS");
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Text {
+                    text: @tr("MORE FRAMES").to-lowercase();
+                    color: Theme.accent;
+                    font-size: 14px;
+                    font-family: Theme.font-label;
+                    vertical-alignment: center;
+                }
+            }
+
+            Track {
+                stops: root.stops;
+                picked: root.picked;
+                active: root.active;
+                select(id) => {
+                    root.listed = false;
+                    root.select(id);
+                }
+            }
+
+            Rectangle {
+                height: panel.preferred-height;
                 background: Theme.panel;
+                border-radius: Theme.radius;
                 border-width: Theme.hairline;
-                border-color: Theme.rule;
-                detail-box := VerticalLayout {
-                    padding: Theme.space-m;
-                    spacing: 4px;
-                    Text {
-                        text: t.label + " · " + @tr("{} settings", t.count);
-                        color: Theme.ink;
-                        font-size: Theme.font-body;
-                        font-weight: 600;
+                border-color: root.picked == root.active ? Theme.accent : Theme.rule;
+
+                panel := VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    HorizontalLayout {
+                        spacing: Theme.space-m;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: (root.picked == "" ? @tr("Off") : root.picked-name)
+                                    + (root.count > 0 ? " · " + @tr("{} settings", root.count) : "");
+                                color: Theme.ink;
+                                font-size: 20px;
+                                font-weight: 700;
+                                font-family: Theme.font-family;
+                            }
+                            Text {
+                                text: root.stop-detail(root.picked);
+                                color: Theme.muted;
+                                font-size: 13px;
+                                font-family: Theme.font-family;
+                                wrap: word-wrap;
+                            }
+                        }
+                        ActionButton {
+                            y: 4px;
+                            label: root.picked == root.active ? @tr("In use") : @tr("Apply");
+                            primary: root.picked != root.active;
+                            active: root.picked != root.active && !root.loading;
+                            clicked => {
+                                root.apply-focus();
+                            }
+                        }
+                    }
+
+                    if root.loading: Text {
+                        text: @tr("Reading this config from GameBanana…");
+                        color: Theme.accent;
+                        font-size: 13px;
                         font-family: Theme.font-family;
                     }
-                    Text {
-                        text: root.tier-detail(t.id);
-                        color: Theme.muted;
+
+                    for part in root.parts: HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            width: 170px;
+                            text: root.part-name(part.id);
+                            color: part.id == "view" ? Theme.accent : Theme.ink;
+                            font-size: 13px;
+                            font-weight: 700;
+                            font-family: Theme.font-family;
+                        }
+                        Text {
+                            width: 34px;
+                            text: part.count;
+                            color: Theme.accent;
+                            font-size: 13px;
+                            horizontal-alignment: right;
+                            font-family: Theme.font-family;
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.part-detail(part.id);
+                            color: Theme.muted;
+                            font-size: 12px;
+                            font-family: Theme.font-family;
+                            overflow: elide;
+                        }
+                    }
+
+                    if root.watch != "": Text {
+                        text: @tr("Worth knowing, these change what you can see: {}", root.watch);
+                        color: Theme.accent;
                         font-size: 12px;
                         font-family: Theme.font-family;
                         wrap: word-wrap;
                     }
-                    HorizontalLayout {
+
+                    if root.listing != "": HorizontalLayout {
                         alignment: start;
                         Chip {
                             label: root.listed ? @tr("Hide the list") : @tr("Show every setting");
@@ -168,103 +288,55 @@ export component CfgPage inherits Rectangle {
                         }
                     }
                     if root.listed: Text {
-                        text: t.settings;
+                        text: root.listing;
                         color: Theme.muted;
                         font-size: 11px;
                         font-family: "monospace";
                     }
                 }
             }
-        }
 
-        Text {
-            text: root.applied ? @tr("Active in gameinfo.gi.") : @tr("Nothing written to gameinfo.gi yet.");
-            color: root.applied ? Theme.accent : Theme.muted;
-            font-size: 12px;
-            font-family: Theme.font-family;
-        }
+            Text {
+                text: root.applied ? @tr("Active in gameinfo.gi.") : @tr("Nothing written to gameinfo.gi yet.");
+                color: root.applied ? Theme.accent : Theme.muted;
+                font-size: 12px;
+                font-family: Theme.font-family;
+            }
 
-        SectionLabel {
-            text: @tr("COMMUNITY CONFIGS");
-        }
+            Text {
+                text: @tr("Community configs come from Sqooky's OptimizationLock on GameBanana (GPL-3.0). They are downloaded when you look at one.");
+                color: Theme.muted;
+                font-size: 11px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
 
-        Text {
-            text: @tr("From Sqooky's OptimizationLock on GameBanana (GPL-3.0), downloaded when you click. They replace the level above and apply the authors' choices, which can include camera and visibility settings.");
-            color: Theme.muted;
-            font-size: 12px;
-            font-family: Theme.font-family;
-            wrap: word-wrap;
-        }
-
-        for c in root.configs: Rectangle {
-            height: 52px;
-            background: Theme.panel;
-            border-radius: Theme.radius;
-            border-width: Theme.hairline;
-            border-color: root.community == c.id ? Theme.accent : transparent;
+            SectionLabel {
+                text: @tr("CUSTOM LINES");
+            }
+            Text {
+                text: @tr("One convar per line, as name value (for example fps_max 240). Written after the tier, so they win.");
+                color: Theme.muted;
+                font-size: 12px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+            TextEdit {
+                height: 110px;
+                text <=> root.custom-text;
+                font-size: Theme.font-body;
+                font-family: "monospace";
+                wrap: word-wrap;
+            }
             HorizontalLayout {
-                padding: Theme.space-m;
-                spacing: Theme.space-m;
-                VerticalLayout {
-                    horizontal-stretch: 1;
-                    alignment: center;
-                    Text {
-                        text: root.community == c.id ? c.name + " · " + @tr("{} settings", c.count) : c.name;
-                        color: Theme.ink;
-                        font-size: Theme.font-body;
-                        font-family: Theme.font-family;
-                        font-weight: 600;
-                    }
-                    Text {
-                        text: root.config-detail(c.id);
-                        color: Theme.muted;
-                        font-size: 11px;
-                        font-family: Theme.font-family;
-                        overflow: elide;
-                    }
-                }
+                alignment: end;
                 ActionButton {
-                    y: (parent.height - self.height) / 2;
-                    label: root.community == c.id ? @tr("Update") : @tr("Use");
-                    active: !root.busy;
+                    label: @tr("Save my lines");
                     clicked => {
-                        root.use-community(c.id);
+                        root.apply-cfg();
                     }
                 }
             }
         }
-
-        SectionLabel {
-            text: @tr("CUSTOM LINES");
-        }
-
-        Text {
-            text: @tr("One convar per line, as name value (for example fps_max 240). Written after the tier, so they win.");
-            color: Theme.muted;
-            font-size: 12px;
-            font-family: Theme.font-family;
-            wrap: word-wrap;
-        }
-
-        TextEdit {
-            height: 110px;
-            text <=> root.custom-text;
-            font-size: Theme.font-body;
-            font-family: "monospace";
-            wrap: word-wrap;
-        }
-
-        HorizontalLayout {
-            spacing: Theme.space-s;
-            Rectangle { horizontal-stretch: 1; }
-            ActionButton {
-                label: @tr("Apply");
-                primary: true;
-                clicked => {
-                    root.apply-cfg();
-                }
-            }
-        }
-    }
     }
 }

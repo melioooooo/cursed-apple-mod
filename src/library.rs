@@ -44,6 +44,9 @@ pub struct InstalledMod {
     pub vpks: Vec<InstalledVpk>,
     pub enabled: bool,
     pub order: u32,
+    /// GameBanana preview picture; empty when the mod has none.
+    #[serde(default)]
+    pub image: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -182,6 +185,7 @@ impl Library {
             vpks,
             enabled: false,
             order,
+            image: None,
         });
         self.save()?;
         Ok(id)
@@ -205,6 +209,13 @@ impl Library {
                             .is_some_and(|n| Some(n) == size(stored))
                 })
             })
+    }
+
+    pub fn set_image(&mut self, id: &str, url: String) -> io::Result<()> {
+        if let Some(m) = self.mods.iter_mut().find(|m| m.id == id) {
+            m.image = Some(url);
+        }
+        self.save()
     }
 
     /// Switch a mod off without touching the game folder (the next `sync` does).

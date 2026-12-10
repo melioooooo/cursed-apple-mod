@@ -119,6 +119,18 @@ Sources : `~/Documents/cursed-apple-brand` sur le PC maison (guide, `APPLIQUER.m
 
 Pas appliqué (proposé par la marque, à décider) : polices Purple Purse / Faustina, coins droits, couleurs Spectre / Braise. Icône `.exe` Windows (`.ico`) à faire.
 
+## Retours du 2026-12-10 (après-midi), traités
+
+- Défilement bloqué en plein écran dans la Boutique : le chargement de la suite ne partait pas si la page apparaissait déjà trop courte (`changed` ne se déclenche pas) → `Timer`.
+- Logo et fond pixelisés : le rendu logiciel redimensionne sans lissage → fond et logo recalculés à la taille exacte (`assets::backdrop(w, h)`, `assets::logo`), fond assombri. Plein écran : 48 → 62 images/s.
+- **Mes mods** : grandes cartes illustrées (image GameBanana gardée dans `InstalledMod.image`), filtres par type.
+- **FPS** : nos niveaux et les cinq configs sur une même ligne ; panneau qui explique ce qui change par famille et signale ce qui touche à la visibilité (`cfg::explain`).
+- **Accueil** : « ton équipement » et « nouveau sur GameBanana » (mods avec avertissement de contenu exclus).
+- **Écouter** était muet (extrait enregistré en `.img`) → extension gardée.
+- RAM : ~41-43 Mo en fenêtre, **~56-61 Mo en plein écran 1080p** (au-dessus de l'objectif).
+
+Plus tard (demandé) : résumé des dernières parties du compte Steam. Piste à vérifier : identifiant lu dans les fichiers locaux de Steam + API publique `deadlock-api`, sans connexion.
+
 ## Compiler
 
 ```

@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Chip, TextField, PageTitle, SectionLabel, Switch } from "widgets.slint";
+import { ActionButton, Chip, PageTitle, SectionLabel, Switch, TextField } from "widgets.slint";
+import { Card, Picture } from "cards.slint";
 
 export struct ModRow {
     id: string,
@@ -10,10 +11,22 @@ export struct ModRow {
     conflict: string,
     update: bool,
     portrait: image,
+    picture: image,
 }
 
-component ModRowView inherits Rectangle {
+export struct ModSection {
+    kind: string,
+    cards: [ModRow],
+}
+
+component ModCard inherits Rectangle {
     in property <ModRow> entry;
+    in property <bool> menu-open;
+    callback toggle;
+    callback update;
+    callback remove;
+    callback set-kind(string);
+    callback open-menu;
 
     pure function kind-label(kind: string) -> string {
         if (kind == "skin") { return @tr("Skin"); }
@@ -23,150 +36,111 @@ component ModRowView inherits Rectangle {
         if (kind == "map") { return @tr("Map"); }
         return @tr("Other");
     }
-    in property <bool> menu-open;
-    callback toggle;
-    callback update;
-    callback remove;
-    callback set-kind(string);
-    callback open-menu;
 
-    vertical-stretch: 0;
-    height: content.preferred-height;
-    background: entry.id == "" ? transparent : Theme.panel;
+    width: Card.width;
+    height: Card.picture + 104px;
+    background: Theme.panel;
     border-radius: Theme.radius;
+    border-width: Theme.hairline;
+    border-color: entry.enabled ? Theme.accent : transparent;
+    clip: true;
+    animate border-color { duration: 200ms; }
 
-    content := VerticalLayout {
-        padding: entry.id == "" ? 0px : Theme.space-s;
-        spacing: 4px;
-
-        if entry.id == "": HorizontalLayout {
-            spacing: Theme.space-s;
-
-            if entry.portrait.width > 0: Rectangle {
-                width: 30px;
-                height: 42px;
-                background: Theme.background;
-                border-width: Theme.hairline;
-                border-color: Theme.rule;
-                clip: true;
-
-                Image {
-                    width: parent.width;
-                    height: parent.height;
-                    source: entry.portrait;
-                    image-fit: cover;
-                }
+    VerticalLayout {
+        Rectangle {
+            height: Card.picture;
+            Picture {
+                picture: root.entry.picture;
+                portrait: root.entry.portrait;
+                audio: root.entry.kind == "audio";
             }
-
-            SectionLabel {
-                text: entry.name;
-                horizontal-stretch: 1;
+            // Switched off mods fade into the background.
+            Rectangle {
+                background: root.entry.enabled ? transparent : #0b100ec0;
+                animate background { duration: 200ms; }
             }
-        }
-
-        if entry.id != "": HorizontalLayout {
-            spacing: Theme.space-m;
-
-            VerticalLayout {
-                spacing: 1px;
-                vertical-stretch: 0;
-                Text {
-                    text: entry.name;
-                    color: entry.enabled ? Theme.ink : Theme.muted;
-                    font-size: Theme.font-body;
-                    font-family: Theme.font-family;
-                    overflow: elide;
-                }
-                Text {
-                    text: entry.hero != "" ? entry.hero + " · " + kind-label(entry.kind) : kind-label(entry.kind);
-                    color: Theme.muted;
-                    font-size: 11px;
-                    font-family: Theme.font-family;
-                }
-            }
-
-            Rectangle { horizontal-stretch: 1; }
-
-            if entry.update: ActionButton {
+            if root.entry.update: ActionButton {
+                x: 8px;
+                y: 8px;
                 label: @tr("Update");
                 primary: true;
                 clicked => {
                     root.update();
                 }
             }
-
-            Switch {
-                checked: entry.enabled;
-                toggled => {
-                    root.toggle();
-                }
-            }
-
-            ActionButton {
-                label: "⋯";
-                width: 26px;
-                clicked => {
-                    root.open-menu();
-                }
-            }
         }
-
-        if entry.id != "" && entry.conflict != "": Text {
-            text: entry.conflict;
-            color: Theme.danger;
-            font-size: 11px;
-            font-family: Theme.font-family;
-            wrap: word-wrap;
-        }
-
-        if entry.id != "" && menu-open: HorizontalLayout {
+        VerticalLayout {
+            padding: 10px;
             spacing: 4px;
+            Text {
+                text: root.entry.name;
+                color: root.entry.enabled ? Theme.ink : Theme.muted;
+                font-family: Theme.font-family;
+                font-size: 16px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: root.entry.conflict != "" ? root.entry.conflict
+                    : root.entry.hero != "" ? root.entry.hero + " · " + root.kind-label(root.entry.kind)
+                    : root.kind-label(root.entry.kind);
+                color: root.entry.conflict != "" ? Theme.danger : Theme.muted;
+                font-family: Theme.font-family;
+                font-size: 12px;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                Switch {
+                    y: (parent.height - self.height) / 2;
+                    checked: root.entry.enabled;
+                    toggled => {
+                        root.toggle();
+                    }
+                }
+                Text {
+                    text: root.entry.enabled ? @tr("On") : @tr("Off");
+                    color: root.entry.enabled ? Theme.accent : Theme.muted;
+                    font-family: Theme.font-family;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                ActionButton {
+                    label: "⋯";
+                    width: 34px;
+                    clicked => {
+                        root.open-menu();
+                    }
+                }
+            }
+        }
+    }
 
-            Chip {
-                label: @tr("Skin");
-                current: entry.kind == "skin";
-                clicked => {
-                    root.set-kind("skin");
+    if root.menu-open: Rectangle {
+        background: #0f1512fa;
+        TouchArea { }
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            alignment: space-between;
+            Text {
+                text: @tr("Type of mod");
+                color: Theme.muted;
+                font-family: Theme.font-family;
+                font-size: 12px;
+            }
+            for row in [["skin", "audio", "ui"], ["qol", "map", "other"]]: HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                for k in row: Chip {
+                    label: root.kind-label(k);
+                    current: root.entry.kind == k;
+                    clicked => {
+                        root.set-kind(k);
+                    }
                 }
             }
-            Chip {
-                label: @tr("Audio");
-                current: entry.kind == "audio";
-                clicked => {
-                    root.set-kind("audio");
-                }
-            }
-            Chip {
-                label: @tr("UI");
-                current: entry.kind == "ui";
-                clicked => {
-                    root.set-kind("ui");
-                }
-            }
-            Chip {
-                label: @tr("QoL");
-                current: entry.kind == "qol";
-                clicked => {
-                    root.set-kind("qol");
-                }
-            }
-            Chip {
-                label: @tr("Map");
-                current: entry.kind == "map";
-                clicked => {
-                    root.set-kind("map");
-                }
-            }
-            Chip {
-                label: @tr("Other");
-                current: entry.kind == "other";
-                clicked => {
-                    root.set-kind("other");
-                }
-            }
-
-            Rectangle { horizontal-stretch: 1; }
-
             ActionButton {
                 label: @tr("Uninstall");
                 danger: true;
@@ -174,12 +148,21 @@ component ModRowView inherits Rectangle {
                     root.remove();
                 }
             }
+            ActionButton {
+                label: @tr("Close");
+                clicked => {
+                    root.open-menu();
+                }
+            }
         }
     }
 }
 
 export component LibraryPage inherits Rectangle {
-    in property <[ModRow]> mods;
+    in property <[ModSection]> sections;
+    in property <int> total;
+    in property <int> active;
+    in-out property <string> filter: "";
     in property <bool> has-game: true;
     in property <bool> busy;
     in-out property <string> import-path;
@@ -193,12 +176,48 @@ export component LibraryPage inherits Rectangle {
 
     background: transparent;
 
+    pure function section-name(kind: string) -> string {
+        if (kind == "skin") { return @tr("Skins"); }
+        if (kind == "audio") { return @tr("Sounds"); }
+        if (kind == "ui") { return @tr("Interface"); }
+        if (kind == "qol") { return @tr("Comfort"); }
+        if (kind == "map") { return @tr("Maps"); }
+        return @tr("Other");
+    }
+
     VerticalLayout {
         padding: Theme.space-l;
         spacing: Theme.space-m;
 
         PageTitle {
             text: @tr("My mods");
+        }
+
+        if root.total > 0: HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text {
+                text: @tr("{} of {} switched on", root.active, root.total);
+                color: Theme.ink;
+                font-family: Theme.font-family;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+            Rectangle { width: 12px; }
+            Chip {
+                label: @tr("All");
+                current: root.filter == "";
+                clicked => {
+                    root.filter = "";
+                }
+            }
+            for section in root.sections: Chip {
+                label: section-name(section.kind) + " · " + section.cards.length;
+                current: root.filter == section.kind;
+                clicked => {
+                    root.filter = section.kind;
+                }
+            }
         }
 
         HorizontalLayout {
@@ -236,7 +255,7 @@ export component LibraryPage inherits Rectangle {
             wrap: word-wrap;
         }
 
-        if root.mods.length == 0: Text {
+        if root.total == 0: Text {
             text: @tr("No mods installed yet. Browse the Store to add some.");
             color: Theme.muted;
             font-size: Theme.font-body;
@@ -244,30 +263,42 @@ export component LibraryPage inherits Rectangle {
             wrap: word-wrap;
         }
 
-        Flickable {
-            VerticalLayout {
-                spacing: 3px;
-                width: parent.width;
-
-                for row in root.mods: ModRowView {
-                    entry: row;
-                    menu-open: row.id != "" && root.open-menu == row.id;
-                    toggle => {
-                        root.toggle(row.id);
+        list := Flickable {
+            property <int> cols: max(1, floor((self.width + 12px) / (Card.width + 12px)));
+            content-height: body.preferred-height;
+            body := VerticalLayout {
+                alignment: start;
+                spacing: 10px;
+                width: list.width;
+                for section in root.sections: VerticalLayout {
+                    if root.filter == "" || root.filter == section.kind: SectionLabel {
+                        text: section-name(section.kind);
                     }
-                    update => {
-                        root.update(row.id);
-                    }
-                    remove => {
-                        root.open-menu = "";
-                        root.remove(row.id);
-                    }
-                    set-kind(k) => {
-                        root.open-menu = "";
-                        root.set-kind(row.id, k);
-                    }
-                    open-menu => {
-                        root.open-menu = root.open-menu == row.id ? "" : row.id;
+                    if root.filter == "" || root.filter == section.kind: Rectangle {
+                        height: ceil(section.cards.length / list.cols) * (Card.picture + 116px);
+                        for card[i] in section.cards: ModCard {
+                            x: mod(i, list.cols) * (Card.width + 12px);
+                            y: floor(i / list.cols) * (Card.picture + 116px);
+                            entry: card;
+                            menu-open: root.open-menu == card.id;
+                            toggle => {
+                                root.toggle(card.id);
+                            }
+                            update => {
+                                root.update(card.id);
+                            }
+                            remove => {
+                                root.open-menu = "";
+                                root.remove(card.id);
+                            }
+                            set-kind(k) => {
+                                root.open-menu = "";
+                                root.set-kind(card.id, k);
+                            }
+                            open-menu => {
+                                root.open-menu = root.open-menu == card.id ? "" : card.id;
+                            }
+                        }
                     }
                 }
             }
