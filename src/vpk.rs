@@ -79,13 +79,34 @@ pub fn read_file(dir: &Path, data_start: u64, entry: &VpkEntry) -> io::Result<Ve
     Ok(out)
 }
 
-/// True when every entry's data is present and matches its checksum.
+/// True when every entry's data is present and matches its checksum. Reads in
+/// small chunks: mods hold files of hundreds of MB.
 pub fn verify(path: &Path) -> io::Result<bool> {
     let (entries, data_start) = read_dir(path)?;
+    let mut inline = File::open(path)?;
+    let mut buffer = vec![0u8; 64 * 1024];
     for entry in &entries {
-        let data = read_file(path, data_start, entry)?;
+        let mut hasher = crc32fast::Hasher::new();
+        hasher.update(&entry.preload);
+        if entry.len > 0 {
+            let mut external;
+            let (file, base) = if entry.archive == IN_DIR {
+                (&mut inline, data_start)
+            } else {
+                external = File::open(archive_path(path, entry.archive)?)?;
+                (&mut external, 0)
+            };
+            file.seek(SeekFrom::Start(base + u64::from(entry.offset)))?;
+            let mut left = entry.len as usize;
+            while left > 0 {
+                let chunk = &mut buffer[..left.min(64 * 1024)];
+                file.read_exact(chunk)?;
+                hasher.update(chunk);
+                left -= chunk.len();
+            }
+        }
         // Some mod tools leave the checksum at 0: nothing to compare then.
-        if entry.crc != 0 && crc32fast::hash(&data) != entry.crc {
+        if entry.crc != 0 && hasher.finalize() != entry.crc {
             return Ok(false);
         }
     }
