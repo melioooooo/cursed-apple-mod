@@ -24,6 +24,12 @@ pub struct VpkEntry {
 /// Parse the directory tree. `data_start` is the absolute file offset where
 /// in-directory data begins.
 pub fn read_dir(path: &Path) -> io::Result<(Vec<VpkEntry>, u64)> {
+    read_dir_where(path, |_| true)
+}
+
+/// Like `read_dir`, keeping only the entries of folders accepted by `keep`:
+/// the game's own pak holds 158k files.
+pub fn read_dir_where(path: &Path, keep: fn(&str) -> bool) -> io::Result<(Vec<VpkEntry>, u64)> {
     let mut file = File::open(path)?;
     let file_len = file.metadata()?.len();
 
@@ -51,7 +57,7 @@ pub fn read_dir(path: &Path) -> io::Result<(Vec<VpkEntry>, u64)> {
 
     let mut tree = vec![0u8; tree_size as usize];
     file.read_exact(&mut tree)?;
-    Ok((parse_tree(&tree)?, data_start))
+    Ok((parse_tree(&tree, keep)?, data_start))
 }
 
 /// Read one entry, joining its inline preload with the archive data,
@@ -88,7 +94,7 @@ fn archive_path(dir: &Path, index: u16) -> io::Result<PathBuf> {
     Ok(dir.with_file_name(format!("{base}_{index:03}.vpk")))
 }
 
-fn parse_tree(tree: &[u8]) -> io::Result<Vec<VpkEntry>> {
+fn parse_tree(tree: &[u8], keep: fn(&str) -> bool) -> io::Result<Vec<VpkEntry>> {
     let mut reader = Reader { data: tree, pos: 0 };
     let mut entries = Vec::new();
     loop {
@@ -114,7 +120,11 @@ fn parse_tree(tree: &[u8]) -> io::Result<Vec<VpkEntry>> {
                 if reader.u16()? != TERMINATOR {
                     return Err(invalid("bad VPK entry terminator"));
                 }
-                let preload = reader.bytes(preload_len as usize)?.to_vec();
+                let preload = reader.bytes(preload_len as usize)?;
+                if !keep(&dir) {
+                    continue;
+                }
+                let preload = preload.to_vec();
                 let path = if dir == " " {
                     format!("{name}.{ext}")
                 } else {

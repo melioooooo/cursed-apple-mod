@@ -39,8 +39,7 @@ struct App {
     dmm: Option<Vec<dmm::DmmMod>>,
     /// One import or DMM takeover at a time.
     busy: bool,
-    /// Hero portraits decoded once per session; `None` means no embedded image.
-    portraits: RefCell<std::collections::HashMap<String, Option<Image>>>,
+    portraits: RefCell<assets::Portraits>,
 }
 
 thread_local! {
@@ -861,7 +860,7 @@ fn switch_game(app: &mut App, found: game::GamePaths) {
     }
     app.settings.game_dir = Some(found.root.clone());
     app.game = Some(found);
-    app.portraits.borrow_mut().clear();
+    *app.portraits.borrow_mut() = Default::default();
     app.dmm = app
         .game
         .as_ref()
@@ -1000,21 +999,10 @@ fn refresh_library(ui: &AppWindow, app: &App) {
 }
 
 fn portrait_for(app: &App, hero: &str) -> Image {
-    let key = assets::hero_key(hero);
-    if key.is_empty() {
-        return Image::default();
-    }
-    let mut cache = app.portraits.borrow_mut();
-    if let Some(found) = cache.get(&key) {
-        return found.clone().unwrap_or_default();
-    }
-    let found = app
-        .game
+    app.game
         .as_ref()
-        .and_then(|game| assets::portrait(game, &key));
-    let image = found.clone().unwrap_or_default();
-    cache.insert(key, found);
-    image
+        .map(|game| app.portraits.borrow_mut().get(game, hero))
+        .unwrap_or_default()
 }
 
 fn section_row(title: &str, portrait: Image) -> ModRow {

@@ -37,7 +37,7 @@ Documents complets :
 | 13 | Écran Boutique + installation | ✅ fait — test réseau `#[ignore]` d'une vraie install (`store::tests::installs_a_real_mod`) ; à confirmer en jeu |
 | 14 | Écran Partage + premier lancement | ✅ fait — export → wipe → import vérifié, reprise DMM dans l'onboarding (2026-12-09) |
 | 15 | Traduction française | ✅ fait — 68 chaînes `.slint` traduites, bascule à chaud (2026-12-09) |
-| 16 | Police et portraits Deadlock | ✅ polices + portraits faits (`src/assets.rs`) — rendu réel à confirmer à la maison |
+| 16 | Police et portraits Deadlock | ✅ polices + portraits faits (`src/assets.rs`), vérifiés sur le vrai jeu (2026-12-10) |
 | 17 | Mesures RAM, README, release v0.1.0 | 🟡 mesures + README EN/FR faits (2026-12-09) ; tag `v0.1.0` **pas encore créé** (en attente de ton feu vert) ; assets CI à confirmer sur Fedora/CachyOS et Windows |
 
 ## Mesures actuelles (binaire release, 4–5 s après lancement, Fedora X11)
@@ -106,6 +106,13 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 
 Étapes 1 à 16 faites, étape 17 faite sauf le tag de release. Le tag `v0.1.0` n'est **pas** créé : il déclenche la publication des binaires, donc on attend ton accord. Les assets CI restent à tester sur Fedora/CachyOS et Windows.
 
-**Bug ouvert** : le 2026-12-09, en lançant le binaire release avec `LANG=fr_FR.UTF-8` et `CURSED_PAGE=1`, la fenêtre reste blanche (process vivant, log vide). En français sous rendu logiciel, l'écran s'affichait correctement plus tôt dans la journée. À reproduire et à diagnostiquer avant la release.
+**Fenêtre blanche (vue le 2026-12-09 sur le PC de travail)** : pas reproduite le 2026-12-10 sur le PC maison (20 lancements en français : Bibliothèque, Boutique, premier lancement, Wayland et X11, 16 skins). Cause inconnue, rien corrigé. Hypothèse non vérifiée : session verrouillée.
+
+**Corrigés au PC maison (2026-12-10)** :
+- Portraits : les cartes sont des textures BGRA non compressées `panorama/images/heroes/<code>_card_psd.vtex_c`, avec des noms de code (`bull` = Abrams) ; table dans `src/assets.rs` (`card_name`), les 44 héros testés sur le vrai jeu (`assets::tests::real`).
+- RAM : 37 Mo avec 16 héros (77 avant) : seules les entrées des cartes sont gardées, miniatures 60×84.
+- Titres de section alignés à gauche, fenêtre de premier lancement centrée.
+
+**À vérifier** : le héros d'un skin vient soit des chemins du VPK (nom de code, ex. `atlas`), soit de GameBanana (`abrams`). Les deux pourraient former deux sections et laisser deux skins du même héros actifs.
 
 Vérifications restantes à la maison, dans le vrai jeu : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel, passage de l'interface en français sur une session déverrouillée, et test des binaires de release. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.

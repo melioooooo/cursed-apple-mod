@@ -17,8 +17,10 @@ export component OnboardingOverlay inherits Rectangle {
     VerticalLayout {
         alignment: center;
 
+        HorizontalLayout {
+            alignment: center;
         Rectangle {
-            width: min(parent.width - 2 * Theme.space-l, 620px);
+            width: min(root.width - 2 * Theme.space-l, 620px);
             background: Theme.panel;
             border-width: Theme.hairline;
             border-color: Theme.accent;
@@ -148,6 +150,7 @@ export component OnboardingOverlay inherits Rectangle {
                     }
                 }
             }
+        }
         }
     }
 }
