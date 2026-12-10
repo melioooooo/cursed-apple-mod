@@ -21,7 +21,8 @@ export component OnboardingOverlay inherits Rectangle {
             alignment: center;
         Rectangle {
             width: min(root.width - 2 * Theme.space-l, 620px);
-            background: Theme.panel;
+            background: Theme.solid;
+            border-radius: 16px;
             border-width: Theme.hairline;
             border-color: Theme.accent;
 

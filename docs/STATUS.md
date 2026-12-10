@@ -92,12 +92,15 @@ Le rendu GPU a été remesuré et inclut les pilotes : il dépasse largement la 
 - **Portraits** : `assets::portrait` ouvre `pak01_dir.vpk`, cherche les chemins `panorama/images/heroes/` qui portent le nom du héros (préférence `_card`, `portrait`, dossier du héros), puis ne décode que si le `.vtex_c` contient une signature PNG ou JPEG. L'image est affichée à côté du titre de section « SKINS · HÉROS », mise en cache pour la session. Si l'art n'est pas embarqué, le titre reste seul. Tests sur VPK synthétique ; les vrais noms de cartes Deadlock restent à confirmer sur le PC maison.
 - **README et release** : README en anglais puis résumé français (fonctionnalités, installation, chemins de données, annulation, licences). Note UnRAR ajoutée car le binaire la lie statiquement. Le tag `v0.1.0` déclenche le workflow qui attache les binaires Linux et Windows à la release ; les assets restent à lancer sur Fedora/CachyOS et Windows.
 
-## Prochaine étape demandée (2026-12-10), à faire avant la release
+## Refonte accueil et verre (2026-12-10)
 
-- Interface et parcours repensés : modernes, intuitifs, l'appli parle à l'utilisateur (explique, guide) au lieu d'aligner listes et interrupteurs.
-- Bouton **Jouer** qui lance le jeu moddé.
-- Contrôle d'intégrité des mods et détection des problèmes **avant** le lancement, avec proposition de réparation, comme DMM.
-- Méthode : maquettes à valider avant de coder.
+Fait (design : `superpowers/specs/2026-12-10-home-glass-play-design.md`). RAM ~48 Mo (accueil et boutique, marge faible) :
+- Page **Accueil** : état en une phrase, bouton Jouer (via Steam), problèmes avec Réparer / Jouer quand même, raccourcis, héros habillés.
+- **Contrôles** (`src/health.rs`) : VPK abîmé, addons désynchronisé, montage absent, pack DMM actif, réglages FPS effacés ; avertissements DMM ouvert, conflits, mods plus vieux que le jeu. Réparer ne supprime rien.
+- **Verre simulé** (`ui/glass.slint`, fond `familiar_bg` du jeu flouté une fois), animations, fenêtre redimensionnable.
+- Captures sans écran : build debug avec `CURSED_SNAPSHOT=<png>` (`CURSED_BIG=1` pour 1500×900). Pages : 0 Accueil … 5 Réglages.
+
+Reste : configs FPS communautaires (Sqooky…, GameBanana 656341, GPL : téléchargées au clic) avec le détail de chaque cran ; descriptions des crans à traduire ; notifications Rust en anglais ; bouton Jouer à essayer pour de vrai.
 
 ## Compiler
 

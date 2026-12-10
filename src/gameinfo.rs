@@ -54,18 +54,25 @@ pub fn ensure_addons(text: &str) -> Option<String> {
     Some(out)
 }
 
+/// What `gameinfo.gi` should read: addons mounted and, once we have taken
+/// over from DMM, its overlay off (its repaired copies of old mods' models
+/// are mounted first and would hide whatever is in `addons/`).
+pub fn patched(game: &GamePaths, text: &str) -> String {
+    let out = ensure_addons(text).unwrap_or_else(|| text.to_string());
+    let addons = game.addons();
+    if addons.join(".dmm.json.cursed-adopted").is_file() && !addons.join(".dmm.json").exists() {
+        disable_dmm_overlay(&out)
+    } else {
+        out
+    }
+}
+
 /// Ensure the mount, writing the file when needed. Returns true when changed.
 /// The original is backed up once, before the first write.
 pub fn apply(game: &GamePaths) -> io::Result<bool> {
     let path = game.gameinfo();
     let text = fs::read_to_string(&path)?;
-    let mut patched = ensure_addons(&text).unwrap_or_else(|| text.clone());
-    // Once we have taken over from DMM, its repaired copies of the old mods'
-    // models would keep hiding whatever is in `addons/` (it is mounted first).
-    let addons = game.addons();
-    if addons.join(".dmm.json.cursed-adopted").is_file() && !addons.join(".dmm.json").exists() {
-        patched = disable_dmm_overlay(&patched);
-    }
+    let patched = patched(game, &text);
     if patched == text {
         return Ok(false);
     }

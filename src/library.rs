@@ -54,6 +54,7 @@ struct Index {
     slots: BTreeMap<u8, PathBuf>,
 }
 
+#[derive(Clone)]
 pub struct Library {
     pub mods: Vec<InstalledMod>,
     slots: BTreeMap<u8, PathBuf>,
@@ -184,6 +185,33 @@ impl Library {
         });
         self.save()?;
         Ok(id)
+    }
+
+    /// True when every enabled mod sits in a slot of `addons/`, same size,
+    /// and nothing we placed is left over.
+    pub fn synced(&self, game: &GamePaths) -> bool {
+        let wanted: Vec<&PathBuf> = self
+            .mods
+            .iter()
+            .filter(|m| m.enabled)
+            .flat_map(|m| m.vpks.iter().map(|v| &v.stored))
+            .collect();
+        wanted.len() == self.slots.len()
+            && wanted.iter().all(|stored| {
+                self.slots.iter().any(|(slot, from)| {
+                    let size = |p: &Path| fs::metadata(p).map(|m| m.len()).ok();
+                    from == *stored
+                        && size(&game.addons().join(pak_name(*slot)))
+                            .is_some_and(|n| Some(n) == size(stored))
+                })
+            })
+    }
+
+    /// Switch a mod off without touching the game folder (the next `sync` does).
+    pub fn disable(&mut self, id: &str) {
+        if let Some(m) = self.mods.iter_mut().find(|m| m.id == id) {
+            m.enabled = false;
+        }
     }
 
     /// Enable or disable a mod. Enabling a skin disables other skins of the

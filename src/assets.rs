@@ -23,6 +23,11 @@ const FONTS: &[&str] = &[
 const CARDS: &str = "panorama/images/heroes";
 /// `VTEX_FORMAT_BGRA8888`.
 const BGRA: u8 = 28;
+const ART: &str = "panorama/images/heroes/backgrounds";
+const ART_FILE: &str = "familiar_bg_psd.vtex_c";
+/// Window backdrop and the small copy that gets blurred.
+const SHARP: (u32, u32) = (960, 540);
+const SOFT: (u32, u32) = (384, 216);
 /// Twice the size shown in the library, for HiDPI screens.
 const THUMB: (u32, u32) = (60, 84);
 
@@ -139,8 +144,52 @@ pub fn hero_key(hero: &str) -> String {
         .join("_")
 }
 
-/// Largest mip of an uncompressed BGRA `.vtex_c`, shrunk to a thumbnail.
+pub type Pixels = SharedPixelBuffer<Rgba8Pixel>;
+
+fn pixels(image: &image::RgbaImage) -> Pixels {
+    Pixels::clone_from_slice(image.as_raw(), image.width(), image.height())
+}
+
+/// The window backdrop from the game's artwork: (sharp, blurred). Meant for a
+/// background thread.
+pub fn backdrop(game: &GamePaths) -> Option<(Pixels, Pixels)> {
+    let pak = game.pak01();
+    let (entries, data_start) = vpk::read_dir_where(&pak, |dir| dir == ART).ok()?;
+    let wanted = format!("{ART}/{ART_FILE}");
+    let entry = entries.iter().find(|e| e.path == wanted)?;
+    let art = decode_bgra(&vpk::read_file(&pak, data_start, entry).ok()?, 1024)?;
+    Some(compose(&art))
+}
+
+/// Darken the art over the theme colour, shifted so its bright part sits
+/// right of the sidebar, and blur a small copy.
+fn compose(art: &image::RgbaImage) -> (Pixels, Pixels) {
+    let height = SHARP.1 * 3 / 2;
+    let width = art.width() * height / art.height().max(1);
+    let scaled = image::imageops::resize(art, width, height, image::imageops::FilterType::Triangle);
+    let mut sharp = image::RgbaImage::from_pixel(SHARP.0, SHARP.1, image::Rgba([14, 18, 16, 255]));
+    let x = i64::from(SHARP.0) * 11 / 20 - i64::from(width) * 18 / 25;
+    let y = -i64::from(height) / 14;
+    image::imageops::overlay(&mut sharp, &scaled, x, y);
+    for pixel in sharp.pixels_mut() {
+        for channel in &mut pixel.0[..3] {
+            *channel = (u16::from(*channel) * 6 / 5).min(255) as u8;
+        }
+    }
+    let small = image::imageops::thumbnail(&sharp, SOFT.0, SOFT.1);
+    let soft = image::imageops::blur(&small, 6.0);
+    (pixels(&sharp), pixels(&soft))
+}
+
+/// A hero card shrunk to a thumbnail.
 fn decode_card(bytes: &[u8]) -> Option<Image> {
+    let full = decode_bgra(bytes, 1024)?;
+    let small = image::imageops::thumbnail(&full, THUMB.0, THUMB.1);
+    Some(Image::from_rgba8(pixels(&small)))
+}
+
+/// The largest mip no wider than `max_width` of an uncompressed BGRA `.vtex_c`.
+fn decode_bgra(bytes: &[u8], max_width: usize) -> Option<image::RgbaImage> {
     let u16_at = |at: usize| Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
     let u32_at = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
     // Resource header: size of the metadata, then a table of named blocks.
@@ -156,28 +205,34 @@ fn decode_card(bytes: &[u8]) -> Option<Image> {
     let data = data?;
     let (width, height) = (u16_at(data + 20)? as usize, u16_at(data + 22)? as usize);
     let (format, mips) = (*bytes.get(data + 26)?, *bytes.get(data + 27)?);
-    if format != BGRA || !(1..=1024).contains(&width) || !(1..=1024).contains(&height) {
+    if format != BGRA || !(1..=8192).contains(&width) || !(1..=8192).contains(&height) {
         return None;
     }
     // Mips are stored smallest first. An exact size match also rules out
     // compressed mips, which we do not read.
-    let expected: usize = (0..mips.min(16))
-        .map(|i| (width >> i).max(1) * (height >> i).max(1) * 4)
-        .sum();
+    let mips = usize::from(mips.clamp(1, 16));
+    let size = |i: usize| ((width >> i).max(1), (height >> i).max(1));
+    let bytes_of = |i: usize| size(i).0 * size(i).1 * 4;
+    let expected: usize = (0..mips).map(bytes_of).sum();
     if bytes.len().checked_sub(header)? != expected {
         return None;
     }
-    let mut pixels = bytes
-        .get(bytes.len().checked_sub(width * height * 4)?..)?
-        .to_vec();
-    for pixel in pixels.as_chunks_mut::<4>().0 {
-        pixel.swap(0, 2);
+    // Big artwork often ships a single mip: keep every n-th pixel then.
+    let mip = (0..mips)
+        .find(|&i| size(i).0 <= max_width)
+        .unwrap_or(mips - 1);
+    let (width, height) = size(mip);
+    let end = bytes.len() - (0..mip).map(bytes_of).sum::<usize>();
+    let source = bytes.get(end - bytes_of(mip)..end)?;
+    let step = width.div_ceil(max_width);
+    let (out_width, out_height) = (width.div_ceil(step), height.div_ceil(step));
+    let mut data = Vec::with_capacity(out_width * out_height * 4);
+    for row in source.chunks_exact(width * 4).step_by(step) {
+        for [b, g, r, a] in row.as_chunks::<4>().0.iter().step_by(step) {
+            data.extend([*r, *g, *b, *a]);
+        }
     }
-    let full = image::RgbaImage::from_raw(width as u32, height as u32, pixels)?;
-    let small = image::imageops::thumbnail(&full, THUMB.0, THUMB.1);
-    Some(Image::from_rgba8(
-        SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(small.as_raw(), THUMB.0, THUMB.1),
-    ))
+    image::RgbaImage::from_raw(out_width as u32, out_height as u32, data)
 }
 
 #[cfg(test)]
@@ -236,6 +291,32 @@ mod tests {
         cut.pop();
         assert!(decode_card(&cut).is_none());
         assert!(decode_card(b"junk").is_none());
+    }
+
+    #[test]
+    #[ignore = "needs a Deadlock install"]
+    fn real_backdrop() {
+        let game = crate::game::discover().expect("Deadlock install not found");
+        let start = std::time::Instant::now();
+        let (sharp, _) = backdrop(&game).expect("no backdrop");
+        println!(
+            "{}x{} in {:?}",
+            sharp.width(),
+            sharp.height(),
+            start.elapsed()
+        );
+    }
+
+    #[test]
+    fn picks_a_smaller_mip_and_composes_the_backdrop() {
+        let art = decode_bgra(&vtex(28, 38, BGRA), 20).unwrap();
+        assert_eq!((art.width(), art.height()), (14, 19));
+        // No mip small enough: the smallest one is thinned out.
+        let thinned = decode_bgra(&vtex(28, 38, BGRA), 7).unwrap();
+        assert_eq!((thinned.width(), thinned.height()), (7, 10));
+        assert_eq!(thinned.get_pixel(0, 0).0[3], 0);
+        let (sharp, soft) = compose(&image::RgbaImage::new(64, 36));
+        assert_eq!((sharp.width(), soft.width()), (SHARP.0, SOFT.0));
     }
 
     #[test]

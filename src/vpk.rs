@@ -79,6 +79,19 @@ pub fn read_file(dir: &Path, data_start: u64, entry: &VpkEntry) -> io::Result<Ve
     Ok(out)
 }
 
+/// True when every entry's data is present and matches its checksum.
+pub fn verify(path: &Path) -> io::Result<bool> {
+    let (entries, data_start) = read_dir(path)?;
+    for entry in &entries {
+        let data = read_file(path, data_start, entry)?;
+        // Some mod tools leave the checksum at 0: nothing to compare then.
+        if entry.crc != 0 && crc32fast::hash(&data) != entry.crc {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
 /// All file paths in the VPK, in tree order.
 pub fn list_paths(path: &Path) -> io::Result<Vec<String>> {
     read_dir(path).map(|(entries, _)| entries.into_iter().map(|e| e.path).collect())
@@ -214,7 +227,7 @@ pub(crate) fn synthetic(files: &[(&str, &[u8])]) -> Vec<u8> {
             for (name, bytes) in names {
                 tree.extend_from_slice(name.as_bytes());
                 tree.push(0);
-                tree.extend_from_slice(&0u32.to_le_bytes()); // crc
+                tree.extend_from_slice(&crc32fast::hash(bytes).to_le_bytes());
                 tree.extend_from_slice(&0u16.to_le_bytes()); // preload
                 tree.extend_from_slice(&0x7FFFu16.to_le_bytes()); // in-dir
                 tree.extend_from_slice(&(data.len() as u32).to_le_bytes());

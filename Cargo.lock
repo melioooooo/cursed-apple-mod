@@ -895,6 +895,7 @@ dependencies = [
 name = "cursed-apple-mod"
 version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "dirs",
  "image",
  "md-5",

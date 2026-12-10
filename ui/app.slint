@@ -1,4 +1,6 @@
 import { Theme } from "theme.slint";
+import { Backdrop, Glass, Reveal } from "glass.slint";
+import { HomePage, ProblemRow, HeroTile } from "home.slint";
 import { Palette } from "std-widgets.slint";
 import { Diamond, DoubleRule, NoticeBar } from "widgets.slint";
 import { LibraryPage, ModRow } from "library.slint";
@@ -44,6 +46,8 @@ component NavItem inherits Rectangle {
 }
 
 
+export { Backdrop }
+
 export component AppWindow inherits Window {
     title: "Cursed Apple's Mods";
     min-width: 860px;
@@ -52,7 +56,21 @@ export component AppWindow inherits Window {
     preferred-height: 680px;
     background: Theme.background;
 
+    changed width => { Backdrop.width = self.width; }
+    changed height => { Backdrop.height = self.height; }
+
+    in-out property <int> home-state: 0;
+    in-out property <int> home-mod-count: 0;
+    in-out property <[ProblemRow]> home-problems;
+    in-out property <[HeroTile]> home-heroes;
+    in-out property <string> home-preset;
+    callback home-refresh();
+    callback play(bool);
+    callback repair();
+
     init => {
+        Backdrop.width = self.width;
+        Backdrop.height = self.height;
         // The text editor comes from std-widgets: keep it dark to match the app.
         Palette.color-scheme = ColorScheme.dark;
     }
@@ -130,10 +148,20 @@ export component AppWindow inherits Window {
     callback onboard-takeover();
     callback onboard-finish();
 
+    Image {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        source: Backdrop.sharp;
+        image-fit: cover;
+    }
+
     HorizontalLayout {
-        Rectangle {
+        padding: 12px;
+        spacing: 12px;
+        Glass {
             width: 200px;
-            background: Theme.panel;
 
             VerticalLayout {
                 padding-top: Theme.space-l;
@@ -162,30 +190,37 @@ export component AppWindow inherits Window {
                     Rectangle { height: 6px; }
                     DoubleRule { }
                 }
-                for name[i] in [@tr("Store"), @tr("Library"), @tr("Cfg"), @tr("Share"), @tr("Settings")]: NavItem {
+                for name[i] in [@tr("Home"), @tr("My mods"), @tr("Store"), @tr("FPS"), @tr("Share"), @tr("Settings")]: NavItem {
                     label: name;
                     active: root.page == i;
                     clicked => {
                         root.page = i;
+                        if (i == 0) {
+                            root.home-refresh();
+                        }
                     }
                 }
                 Rectangle { vertical-stretch: 1; }
             }
 
-            Rectangle {
-                x: parent.width - 4px;
-                width: Theme.hairline;
-                background: Theme.rule;
-            }
-            Rectangle {
-                x: parent.width - 1px;
-                width: Theme.hairline;
-                background: Theme.rule;
-            }
         }
 
         VerticalLayout {
-            if root.page == 0: StorePage {
+            spacing: 8px;
+            if root.page == 0: HomePage {
+                state: root.home-state;
+                mod-count: root.home-mod-count;
+                problems: root.home-problems;
+                heroes: root.home-heroes;
+                preset: root.home-preset;
+                play(force) => { root.play(force); }
+                repair => { root.repair(); }
+                go(i) => { root.page = i; }
+            }
+            if root.page != 0: Glass {
+                tint: #0e1210c4;
+                VerticalLayout {
+            if root.page == 2: Reveal { StorePage {
                 cards: root.store-cards;
                 categories: root.store-categories;
                 heroes: root.store-heroes;
@@ -214,9 +249,9 @@ export component AppWindow inherits Window {
                 close-detail => { root.store-close-detail(); }
                 toggle-file(i) => { root.store-toggle-file(i); }
                 install => { root.store-install(); }
-            }
+            } }
 
-            if root.page == 1: LibraryPage {
+            if root.page == 1: Reveal { LibraryPage {
                 mods: root.mods;
                 has-game: root.has-game;
                 toggle(id) => {
@@ -228,9 +263,9 @@ export component AppWindow inherits Window {
                 set-kind(id, kind) => {
                     root.set-kind(id, kind);
                 }
-            }
+            } }
 
-            if root.page == 2: CfgPage {
+            if root.page == 3: Reveal { CfgPage {
                 preset: root.cfg-preset;
                 custom-text <=> root.custom-text;
                 tiers: root.cfg-tiers;
@@ -241,9 +276,9 @@ export component AppWindow inherits Window {
                 apply-cfg => {
                     root.apply-cfg();
                 }
-            }
+            } }
 
-            if root.page == 3: SharePage {
+            if root.page == 4: Reveal { SharePage {
                 export-path <=> root.share-export-path;
                 import-path <=> root.share-import-path;
                 export-summary: root.share-export-summary;
@@ -255,9 +290,9 @@ export component AppWindow inherits Window {
                 import => {
                     root.share-import();
                 }
-            }
+            } }
 
-            if root.page == 4: SettingsPage {
+            if root.page == 5: Reveal { SettingsPage {
                 game-path <=> root.game-path;
                 language: root.language;
                 data-path: root.data-path;
@@ -270,6 +305,9 @@ export component AppWindow inherits Window {
                 }
                 set-language(lang) => {
                     root.set-language(lang);
+                }
+            } }
+
                 }
             }
 

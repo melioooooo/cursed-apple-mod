@@ -210,3 +210,93 @@ msgstr "Tous"
 
 msgid "Page {}"
 msgstr "Page {}"
+
+msgid "Home"
+msgstr "Accueil"
+
+msgid "My mods"
+msgstr "Mes mods"
+
+msgid "FPS"
+msgstr "FPS"
+
+msgid "The file of “{}” is damaged or missing. Repair switches the mod off."
+msgstr "Le fichier de « {} » est abîmé ou manquant. Réparer désactive ce mod."
+
+msgid "The addons folder no longer matches your mods."
+msgstr "Le dossier addons ne correspond plus à tes mods."
+
+msgid "The game no longer loads mods, probably after an update."
+msgstr "Le jeu ne charge plus les mods, sans doute après une mise à jour."
+
+msgid "A leftover of Deadlock Mod Manager hides some of your skins."
+msgstr "Un reste de Deadlock Mod Manager cache certains de tes skins."
+
+msgid "A game update erased your FPS settings."
+msgstr "Une mise à jour du jeu a effacé tes réglages FPS."
+
+msgid "Deadlock Mod Manager still manages this folder: keep it closed."
+msgstr "Deadlock Mod Manager gère encore ce dossier : garde-le fermé."
+
+msgid "Two mods change the same files, the first one wins: {}"
+msgstr "Deux mods touchent les mêmes fichiers, le premier gagne : {}"
+
+msgid "Older than the last game update, check them in game: {}"
+msgstr "Plus anciens que la dernière mise à jour du jeu, vérifie-les en jeu : {}"
+
+msgid "Checking your mods…"
+msgstr "Je vérifie tes mods…"
+
+msgid "I can't find Deadlock."
+msgstr "Je ne trouve pas Deadlock."
+
+msgid "Almost ready to play."
+msgstr "Presque prêt à jouer."
+
+msgid "Your Deadlock is ready."
+msgstr "Ton Deadlock est prêt."
+
+msgid "Point me to the game folder in Settings."
+msgstr "Indique-moi le dossier du jeu dans les Réglages."
+
+msgid "Something needs fixing first. Repair never deletes your files."
+msgstr "Il y a quelque chose à régler d'abord. Réparer ne supprime jamais tes fichiers."
+
+msgid "{} active mod(s)."
+msgstr "{} mod(s) actif(s)."
+
+msgid "Open Settings"
+msgstr "Ouvrir les réglages"
+
+msgid "Play with my mods"
+msgstr "Jouer avec mes mods"
+
+msgid "Repair"
+msgstr "Réparer"
+
+msgid "Play anyway"
+msgstr "Jouer quand même"
+
+msgid "Find a skin"
+msgstr "Trouver un skin"
+
+msgid "Browse GameBanana"
+msgstr "Parcourir GameBanana"
+
+msgid "Get more FPS"
+msgstr "Gagner des FPS"
+
+msgid "Nothing applied yet"
+msgstr "Rien d'appliqué pour l'instant"
+
+msgid "Current: {}"
+msgstr "Réglage actuel : {}"
+
+msgid "Share my list"
+msgstr "Partager ma liste"
+
+msgid "One file for your friends"
+msgstr "Un fichier pour tes amis"
+
+msgid "YOUR DRESSED HEROES"
+msgstr "TES HÉROS HABILLÉS"

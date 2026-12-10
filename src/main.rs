@@ -9,6 +9,7 @@ mod dmm;
 mod game;
 mod gamebanana;
 mod gameinfo;
+mod health;
 mod images;
 mod library;
 mod share;
@@ -17,7 +18,7 @@ mod store;
 mod vpk;
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -40,6 +41,9 @@ struct App {
     /// One import or DMM takeover at a time.
     busy: bool,
     portraits: RefCell<assets::Portraits>,
+    /// Result of the last pre-launch check, and which run is current.
+    problems: Vec<health::Problem>,
+    check_run: u64,
 }
 
 thread_local! {
@@ -126,6 +130,8 @@ fn main() -> Result<(), slint::PlatformError> {
         dmm,
         busy: false,
         portraits: Default::default(),
+        problems: Vec::new(),
+        check_run: 0,
     };
     let language = app
         .settings
@@ -133,15 +139,16 @@ fn main() -> Result<(), slint::PlatformError> {
         .clone()
         .unwrap_or_else(system_language);
 
-    // Fonts come from the real install even when CURSED_GAME_DIR points at a fake one.
-    if let Some(fonts_from) = app
+    // Fonts and artwork come from the real install even when CURSED_GAME_DIR
+    // points at a fake one.
+    let art_from = app
         .game
         .as_ref()
         .filter(|g| !assets::font_files(g).is_empty())
         .cloned()
-        .or_else(game::discover)
-    {
-        assets::register_fonts(&fonts_from);
+        .or_else(game::discover);
+    if let Some(game) = &art_from {
+        assets::register_fonts(game);
     }
 
     let ui = AppWindow::new()?;
@@ -175,12 +182,40 @@ fn main() -> Result<(), slint::PlatformError> {
             ui.set_share_import_path(path.into());
             import_share(&ui, &mut state.borrow_mut());
         }
+        // Saves an image of our own window only, then quits.
+        if let Ok(path) = std::env::var("CURSED_SNAPSHOT") {
+            let weak = ui.as_weak();
+            if std::env::var_os("CURSED_BIG").is_some() {
+                ui.window().set_size(slint::LogicalSize::new(1500.0, 900.0));
+            }
+            slint::Timer::single_shot(std::time::Duration::from_secs(5), move || {
+                let Some(ui) = weak.upgrade() else { return };
+                match ui.window().take_snapshot() {
+                    Ok(shot) => {
+                        let saved = image::save_buffer(
+                            &path,
+                            shot.as_bytes(),
+                            shot.width(),
+                            shot.height(),
+                            image::ExtendedColorType::Rgba8,
+                        );
+                        if let Err(e) = saved {
+                            eprintln!("snapshot: {e}");
+                        }
+                    }
+                    Err(e) => eprintln!("snapshot: {e}"),
+                }
+                let _ = slint::quit_event_loop();
+            });
+        }
         if std::env::var_os("CURSED_TAKEOVER").is_some() {
             takeover_dmm(&ui.as_weak(), &state);
         }
     }
 
     store::start(&ui, &mut state.borrow_mut());
+    load_backdrop(&ui, art_from);
+    run_check(&ui, &mut state.borrow_mut(), false);
 
     ui.run()
 }
@@ -217,7 +252,121 @@ fn resolve_game(settings: &config::Settings) -> (Option<game::GamePaths>, Option
     }
 }
 
+fn load_backdrop(ui: &AppWindow, game: Option<game::GamePaths>) {
+    let Some(game) = game else { return };
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let Some((sharp, blurred)) = assets::backdrop(&game) else {
+            return;
+        };
+        on_ui(&weak, move |ui, _| {
+            let backdrop = ui.global::<Backdrop>();
+            backdrop.set_sharp(Image::from_rgba8(sharp));
+            backdrop.set_blurred(Image::from_rgba8(blurred));
+        });
+    });
+}
+
+/// Check the mods off the UI thread, then show the result on the home page.
+/// With `then_play`, start the game when nothing blocks it.
+fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
+    app.check_run += 1;
+    let run = app.check_run;
+    let Some(game) = app.game.clone() else {
+        ui.set_home_state(3);
+        ui.set_home_problems(ModelRc::default());
+        return;
+    };
+    ui.set_home_state(0);
+    let lib = app.lib.clone();
+    let state = app.settings.cfg.clone();
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let found = health::check(&game, &lib, &state);
+        on_ui(&weak, move |ui, app| {
+            if app.check_run != run {
+                return;
+            }
+            let rows: Vec<ProblemRow> = found
+                .iter()
+                .map(|p| ProblemRow {
+                    code: p.code.id().into(),
+                    subject: p.subject.as_str().into(),
+                    blocking: p.code.blocking(),
+                })
+                .collect();
+            let blocked = found.iter().any(|p| p.code.blocking());
+            ui.set_home_problems(ModelRc::new(VecModel::from(rows)));
+            ui.set_home_state(if blocked { 2 } else { 1 });
+            app.problems = found;
+            if then_play && !blocked {
+                launch_game(ui, app);
+            }
+        });
+    });
+}
+
+/// Ask Steam to start Deadlock.
+fn launch_game(ui: &AppWindow, app: &mut App) {
+    const URL: &str = "steam://rungameid/1422450";
+    let started = if cfg!(windows) {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", URL])
+            .spawn()
+    } else {
+        std::process::Command::new("xdg-open").arg(URL).spawn()
+    };
+    app.notice = Some(match started {
+        Ok(_) => ("Steam is starting Deadlock.".into(), false),
+        Err(e) => (format!("Could not start Steam: {e}"), true),
+    });
+    show_notice(ui, app);
+}
+
 fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_home_refresh({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                run_check(&ui, &mut state.borrow_mut(), false);
+            }
+        }
+    });
+
+    ui.on_play({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |force| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            if force {
+                launch_game(&ui, &mut app);
+            } else {
+                run_check(&ui, &mut app, true);
+            }
+        }
+    });
+
+    ui.on_repair({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            let app = &mut *app;
+            let Some(game) = app.game.clone() else { return };
+            app.notice = Some(
+                match health::repair(&game, &mut app.lib, &app.settings.cfg, &app.problems) {
+                    Ok(()) => ("Repaired.".into(), false),
+                    Err(e) => (format!("Could not repair: {e}"), true),
+                },
+            );
+            refresh_all(&ui, app);
+            run_check(&ui, app, false);
+        }
+    });
+
     ui.on_toggle({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -490,6 +639,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             save_settings(&mut app);
             ui.set_first_run(false);
             refresh_all(&ui, &app);
+            run_check(&ui, &mut app, false);
             refresh_onboarding(&ui, &app);
         }
     });
@@ -996,6 +1146,26 @@ fn refresh_library(ui: &AppWindow, app: &App) {
 
     ui.set_mods(ModelRc::new(VecModel::from(rows)));
     ui.set_has_game(app.game.is_some());
+    refresh_roster(ui, app);
+}
+
+/// Home page: how many mods are on, and the heroes wearing one.
+fn refresh_roster(ui: &AppWindow, app: &App) {
+    let enabled: Vec<&InstalledMod> = app.lib.mods.iter().filter(|m| m.enabled).collect();
+    ui.set_home_mod_count(enabled.len() as i32);
+    let heroes: BTreeSet<&str> = enabled
+        .iter()
+        .filter(|m| m.kind == Kind::Skin)
+        .filter_map(|m| m.hero.as_deref())
+        .collect();
+    let tiles: Vec<HeroTile> = heroes
+        .into_iter()
+        .map(|hero| HeroTile {
+            name: hero_label(hero).into(),
+            portrait: portrait_for(app, hero),
+        })
+        .collect();
+    ui.set_home_heroes(ModelRc::new(VecModel::from(tiles)));
 }
 
 fn portrait_for(app: &App, hero: &str) -> Image {
@@ -1046,6 +1216,11 @@ fn mod_row(
 
 fn refresh_cfg(ui: &AppWindow, app: &App) {
     ui.set_cfg_preset(app.settings.cfg.preset.clone().unwrap_or_default().into());
+    let label = cfg::TIERS
+        .iter()
+        .find(|t| Some(t.id) == app.settings.cfg.preset.as_deref())
+        .map_or("", |t| t.label);
+    ui.set_home_preset(label.into());
     ui.set_custom_text(app.settings.cfg.custom.join("\n").into());
     let tiers: Vec<CfgTier> = cfg::TIERS
         .iter()

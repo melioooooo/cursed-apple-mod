@@ -1,0 +1,55 @@
+import { Theme } from "theme.slint";
+
+/// The game artwork behind everything, sharp and blurred once. Empty images
+/// (no game, no art) leave plain tinted panels on the dark background.
+export global Backdrop {
+    in property <image> sharp;
+    in property <image> blurred;
+    in-out property <length> width;
+    in-out property <length> height;
+}
+
+/// Frosted glass: the part of the blurred artwork that lies behind this
+/// panel, a light tint and a thin edge.
+export component Glass inherits Rectangle {
+    in property <color> tint: #0e12108c;
+    in property <bool> lit: false;
+    border-radius: 16px;
+    clip: true;
+
+    Image {
+        x: -root.absolute-position.x;
+        y: -root.absolute-position.y;
+        width: Backdrop.width;
+        height: Backdrop.height;
+        source: Backdrop.blurred;
+        image-fit: cover;
+    }
+    Rectangle {
+        background: root.tint;
+    }
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: Theme.hairline;
+        border-color: root.lit ? #e8cf9acc : #ffffff30;
+        background: root.lit ? #ffffff10 : transparent;
+        animate border-color, background { duration: 180ms; }
+    }
+
+    @children
+}
+
+/// Slides its content up into place when it appears.
+export component Reveal inherits Rectangle {
+    property <float> shown: 0;
+    animate shown { duration: 360ms; easing: ease-out; }
+    init => {
+        shown = 1;
+    }
+    Rectangle {
+        y: (1 - root.shown) * 18px;
+        width: parent.width;
+        height: parent.height;
+        @children
+    }
+}

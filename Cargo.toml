@@ -6,6 +6,7 @@ license = "MIT"
 
 [dependencies]
 dirs = "7.0.0"
+crc32fast = "1.5"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 md-5 = "0.11.0"
 serde = { version = "1.0.230", features = ["derive"] }

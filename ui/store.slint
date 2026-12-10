@@ -32,6 +32,9 @@ export struct DownloadRow {
 component Card inherits Rectangle {
     in property <StoreCard> card;
     callback clicked;
+    border-radius: Theme.radius;
+    clip: true;
+    animate background, border-color { duration: 160ms; }
 
     background: touch.has-hover ? Theme.raised : Theme.panel;
     border-width: Theme.hairline;
@@ -108,7 +111,8 @@ component Detail inherits Rectangle {
     callback toggle-file(int);
     callback install;
 
-    background: Theme.background;
+    background: Theme.solid;
+    border-radius: 16px;
 
     VerticalLayout {
         padding: Theme.space-l;

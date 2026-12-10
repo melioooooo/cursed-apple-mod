@@ -1,0 +1,243 @@
+import { Theme } from "theme.slint";
+import { Glass, Reveal } from "glass.slint";
+import { SectionLabel } from "widgets.slint";
+
+export struct ProblemRow {
+    code: string,
+    subject: string,
+    blocking: bool,
+}
+
+export struct HeroTile {
+    name: string,
+    portrait: image,
+}
+
+component Pill inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: true;
+    in property <bool> active: true;
+    callback clicked;
+    height: 46px;
+    width: text.preferred-width + 48px;
+    border-radius: self.height / 2;
+    background: primary ? (touch.has-hover && active ? #e6c47c : Theme.accent)
+        : (touch.has-hover ? Theme.raised : transparent);
+    border-width: primary ? 0px : Theme.hairline;
+    border-color: Theme.accent;
+    opacity: active ? 1 : 0.55;
+    animate background { duration: 160ms; }
+    text := Text {
+        text: root.label.to-lowercase();
+        color: root.primary ? #14120c : Theme.ink;
+        font-family: Theme.font-label;
+        font-size: 16px;
+        letter-spacing: 1px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if (root.active) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component Shortcut inherits Glass {
+    in property <string> title;
+    in property <string> detail;
+    callback clicked;
+    height: 88px;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    lit: touch.has-hover;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 6px;
+        alignment: center;
+        Text {
+            text: root.title;
+            color: Theme.ink;
+            font-family: Theme.font-family;
+            font-size: 17px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        Text {
+            text: root.detail;
+            color: Theme.muted;
+            font-family: Theme.font-family;
+            font-size: 12px;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+export component HomePage inherits Rectangle {
+    // 0 checking, 1 ready, 2 problems, 3 no game
+    in property <int> state;
+    in property <int> mod-count;
+    in property <[ProblemRow]> problems;
+    in property <[HeroTile]> heroes;
+    in property <string> preset;
+    callback play(bool);
+    callback repair;
+    callback go(int);
+
+    property <bool> blocked: state == 2;
+
+    pure function describe(p: ProblemRow) -> string {
+        if (p.code == "damaged") { return @tr("The file of “{}” is damaged or missing. Repair switches the mod off.", p.subject); }
+        if (p.code == "out-of-sync") { return @tr("The addons folder no longer matches your mods."); }
+        if (p.code == "not-mounted") { return @tr("The game no longer loads mods, probably after an update."); }
+        if (p.code == "dmm-overlay") { return @tr("A leftover of Deadlock Mod Manager hides some of your skins."); }
+        if (p.code == "fps-missing") { return @tr("A game update erased your FPS settings."); }
+        if (p.code == "dmm-active") { return @tr("Deadlock Mod Manager still manages this folder: keep it closed."); }
+        if (p.code == "conflict") { return @tr("Two mods change the same files, the first one wins: {}", p.subject); }
+        return @tr("Older than the last game update, check them in game: {}", p.subject);
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: 6px;
+            spacing: 12px;
+            alignment: start;
+
+            Reveal {
+                height: head.preferred-height;
+                Glass {
+                    head := VerticalLayout {
+                        padding: 26px;
+                        spacing: 10px;
+                        Text {
+                            text: root.state == 0 ? @tr("Checking your mods…")
+                                : root.state == 3 ? @tr("I can't find Deadlock.")
+                                : root.blocked ? @tr("Almost ready to play.")
+                                : @tr("Your Deadlock is ready.");
+                            color: Theme.ink;
+                            font-family: Theme.font-family;
+                            font-size: 32px;
+                            font-weight: 700;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: root.state == 3 ? @tr("Point me to the game folder in Settings.")
+                                : root.blocked ? @tr("Something needs fixing first. Repair never deletes your files.")
+                                : @tr("{} active mod(s).", root.mod-count);
+                            color: Theme.muted;
+                            font-family: Theme.font-family;
+                            font-size: 14px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 10px;
+                            padding-top: 6px;
+                            if root.state == 3: Pill {
+                                label: @tr("Open Settings");
+                                clicked => { root.go(5); }
+                            }
+                            if root.state != 3 && !root.blocked: Pill {
+                                label: "▶  " + @tr("Play with my mods");
+                                active: root.state == 1;
+                                clicked => { root.play(false); }
+                            }
+                            if root.blocked: Pill {
+                                label: @tr("Repair");
+                                clicked => { root.repair(); }
+                            }
+                            if root.blocked: Pill {
+                                label: @tr("Play anyway");
+                                primary: false;
+                                clicked => { root.play(true); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            for p in root.problems: Glass {
+                height: line.preferred-height;
+                tint: p.blocking ? #3a1a12b0 : #0e12108c;
+                line := VerticalLayout {
+                    padding: 14px;
+                    Text {
+                        text: root.describe(p);
+                        color: p.blocking ? Theme.ink : Theme.muted;
+                        font-family: Theme.font-family;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 12px;
+                Shortcut {
+                    title: @tr("Find a skin");
+                    detail: @tr("Browse GameBanana");
+                    clicked => { root.go(2); }
+                }
+                Shortcut {
+                    title: @tr("Get more FPS");
+                    detail: root.preset == "" ? @tr("Nothing applied yet") : @tr("Current: {}", root.preset);
+                    clicked => { root.go(3); }
+                }
+                Shortcut {
+                    title: @tr("Share my list");
+                    detail: @tr("One file for your friends");
+                    clicked => { root.go(4); }
+                }
+            }
+
+            if root.heroes.length > 0: Glass {
+                height: roster.preferred-height;
+                roster := VerticalLayout {
+                    padding: 16px;
+                    spacing: 8px;
+                    SectionLabel {
+                        text: @tr("YOUR DRESSED HEROES");
+                    }
+                    Flickable {
+                        height: 104px;
+                        horizontal-stretch: 1;
+                        max-width: 100000px;
+                        content-width: tiles.preferred-width;
+                        tiles := HorizontalLayout {
+                            spacing: 14px;
+                            alignment: start;
+                            for hero in root.heroes: VerticalLayout {
+                                width: 70px;
+                                spacing: 4px;
+                                Image {
+                                    width: 60px;
+                                    height: 84px;
+                                    source: hero.portrait;
+                                }
+                                Text {
+                                    text: hero.name;
+                                    color: Theme.muted;
+                                    font-family: Theme.font-family;
+                                    font-size: 11px;
+                                    horizontal-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
