@@ -59,12 +59,44 @@ pub fn ensure_addons(text: &str) -> Option<String> {
 pub fn apply(game: &GamePaths) -> io::Result<bool> {
     let path = game.gameinfo();
     let text = fs::read_to_string(&path)?;
-    let Some(patched) = ensure_addons(&text) else {
+    let mut patched = ensure_addons(&text).unwrap_or_else(|| text.clone());
+    // Once we have taken over from DMM, its repaired copies of the old mods'
+    // models would keep hiding whatever is in `addons/` (it is mounted first).
+    let addons = game.addons();
+    if addons.join(".dmm.json.cursed-adopted").is_file() && !addons.join(".dmm.json").exists() {
+        patched = disable_dmm_overlay(&patched);
+    }
+    if patched == text {
         return Ok(false);
-    };
+    }
     backup_once(&path)?;
     fs::write(&path, patched)?;
     Ok(true)
+}
+
+/// Comment out DMM's overlay mount. Its files stay on disk.
+fn disable_dmm_overlay(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| {
+            let code = line.split("//").next().unwrap_or("");
+            let mut tokens = code.split_whitespace().map(|t| t.trim_matches('"'));
+            let is_overlay = tokens
+                .next()
+                .is_some_and(|t| t.eq_ignore_ascii_case("Game"))
+                && tokens
+                    .next()
+                    .is_some_and(|t| t.to_ascii_lowercase().starts_with("citadel/dmm_"));
+            if is_overlay {
+                let indent = &line[..line.len() - line.trim_start().len()];
+                format!(
+                    "{indent}// cursed-apple-mod disabled: {}",
+                    line.trim_start()
+                )
+            } else {
+                line.to_string()
+            }
+        })
+        .collect()
 }
 
 /// Copy `gameinfo.gi` to `gameinfo.gi.cursed-backup` unless already done.
@@ -227,5 +259,45 @@ mod tests {
                 .join("\n")
         );
         assert!(ensure_addons(&out).is_none());
+    }
+
+    #[test]
+    fn dmm_overlay_is_off_only_after_takeover() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().to_path_buf(),
+        };
+        fs::create_dir_all(game.addons()).unwrap();
+        let line = "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/dmm_localization_default\n\t\t\tGame\t\tcitadel/addons";
+        let text = vanilla().replace("SearchPaths\n\t\t{", line);
+        fs::write(game.gameinfo(), &text).unwrap();
+
+        // DMM still manages the folder: leave its mount alone.
+        fs::write(game.addons().join(".dmm.json"), "{}").unwrap();
+        assert!(!apply(&game).unwrap());
+
+        fs::rename(
+            game.addons().join(".dmm.json"),
+            game.addons().join(".dmm.json.cursed-adopted"),
+        )
+        .unwrap();
+        assert!(apply(&game).unwrap());
+        let out = fs::read_to_string(game.gameinfo()).unwrap();
+        assert!(
+            out.contains("// cursed-apple-mod disabled: Game\t\tcitadel/dmm_localization_default")
+        );
+        assert!(out.contains("\n\t\t\tGame\t\tcitadel/addons"));
+        assert!(!apply(&game).unwrap());
+    }
+
+    #[test]
+    #[ignore = "needs a Deadlock install"]
+    fn real_dmm_overlay() {
+        let game = crate::game::discover().expect("Deadlock install not found");
+        let text = fs::read_to_string(game.gameinfo()).unwrap();
+        let out = disable_dmm_overlay(&text);
+        let changed: Vec<&str> = out.lines().filter(|l| !text.contains(l)).collect();
+        println!("{changed:#?}");
+        assert!(changed.len() <= 1);
     }
 }

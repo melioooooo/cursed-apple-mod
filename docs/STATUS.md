@@ -92,6 +92,13 @@ Le rendu GPU a été remesuré et inclut les pilotes : il dépasse largement la 
 - **Portraits** : `assets::portrait` ouvre `pak01_dir.vpk`, cherche les chemins `panorama/images/heroes/` qui portent le nom du héros (préférence `_card`, `portrait`, dossier du héros), puis ne décode que si le `.vtex_c` contient une signature PNG ou JPEG. L'image est affichée à côté du titre de section « SKINS · HÉROS », mise en cache pour la session. Si l'art n'est pas embarqué, le titre reste seul. Tests sur VPK synthétique ; les vrais noms de cartes Deadlock restent à confirmer sur le PC maison.
 - **README et release** : README en anglais puis résumé français (fonctionnalités, installation, chemins de données, annulation, licences). Note UnRAR ajoutée car le binaire la lie statiquement. Le tag `v0.1.0` déclenche le workflow qui attache les binaires Linux et Windows à la release ; les assets restent à lancer sur Fedora/CachyOS et Windows.
 
+## Prochaine étape demandée (2026-12-10), à faire avant la release
+
+- Interface et parcours repensés : modernes, intuitifs, l'appli parle à l'utilisateur (explique, guide) au lieu d'aligner listes et interrupteurs.
+- Bouton **Jouer** qui lance le jeu moddé.
+- Contrôle d'intégrité des mods et détection des problèmes **avant** le lancement, avec proposition de réparation, comme DMM.
+- Méthode : maquettes à valider avant de coder.
+
 ## Compiler
 
 ```
@@ -114,5 +121,9 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 - Titres de section alignés à gauche, fenêtre de premier lancement centrée.
 
 **Un nom par héros (2026-12-10)** : `classify::canonical_hero` ramène noms de code, dossiers de modèles (`hornet_v3`, `geist`, `heroes_wip/`) et noms GameBanana à un seul nom, à l'ajout et au chargement d'une bibliothèque existante. Deux skins d'un même héros déjà actifs le restent jusqu'au prochain clic. Dossiers non reconnus (`gen_man`, `butcher`, `wraith_magician`…) : on retombe sur la catégorie GameBanana.
+
+**Pack de compatibilité de DMM (2026-12-10)** : DMM monte `citadel/dmm_localization_default` **avant** `addons`, avec des copies réparées (réparation « taggedSounds ») des modèles principaux de certains mods. Après la reprise, ces copies masquaient les nouveaux skins (vu en jeu avec Vyper). L'appli commente maintenant cette ligne quand la reprise est faite (fichiers laissés sur place). Reste à voir : les skins qui avaient besoin de cette réparation (Rem, Mina) peuvent perdre des sons ; une réparation équivalente serait à faire.
+
+**Bug ouvert** : « Minecraft Skeleton Talon » repris de DMM n'a pas de héros (la majorité de ses fichiers sont des particules).
 
 Vérifications restantes à la maison, dans le vrai jeu : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel, passage de l'interface en français sur une session déverrouillée, et test des binaires de release. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
