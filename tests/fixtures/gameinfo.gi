@@ -9,9 +9,10 @@
 
 		SearchPaths
 		{
+			Game_UILanguage		citadel_*LANGUAGE*
+			Game_LowViolence	citadel_lv
 			Game				citadel
-			Game				citadel/core
-			Write				citadel
+			Game				core
 		}
 	}
 }

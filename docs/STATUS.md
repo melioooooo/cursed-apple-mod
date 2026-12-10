@@ -159,3 +159,5 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 **Bug ouvert** : « Minecraft Skeleton Talon » repris de DMM n'a pas de héros (la majorité de ses fichiers sont des particules).
 
 Vérifications restantes à la maison, dans le vrai jeu : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel, passage de l'interface en français sur une session déverrouillée, et test des binaires de release. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.
+
+**v0.1.1 (2026-12-10) : plantage au lancement sur un `gameinfo.gi` d'origine.** Le bloc `SearchPaths` de Valve n'a ni `Mod` ni `Write` : la v0.1.0 n'ajoutait que `Game citadel/addons`, le moteur prenait ce dossier pour son dossier principal. La v0.1.1 écrit le même bloc que DMM et répare le fichier à l'ouverture. Pas encore confirmé en jeu (ni chez le pote touché après la mise à jour de Noël).

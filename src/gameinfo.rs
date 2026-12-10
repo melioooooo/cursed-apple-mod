@@ -13,14 +13,14 @@ const BACKUP_SUFFIX: &str = ".cursed-backup";
 #[cfg(test)]
 const VANILLA: &str = include_str!("../tests/fixtures/gameinfo.gi");
 
-/// Return the patched text, or `None` when `citadel/addons` is already in
-/// `SearchPaths` (ours, DMM's, or hand-added) or the file has no
-/// `SearchPaths` block we understand.
+/// Return the patched text, or `None` when `SearchPaths` already mounts
+/// `citadel/addons` (ours, DMM's, or hand-added) with the `Mod` and `Write`
+/// entries it needs, or when there is no block we understand.
 pub fn ensure_addons(text: &str) -> Option<String> {
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
-    let lines: Vec<&str> = text
+    let mut lines: Vec<String> = text
         .split('\n')
-        .map(|l| l.strip_suffix('\r').unwrap_or(l))
+        .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
         .collect();
 
     let search_paths = lines
@@ -29,29 +29,50 @@ pub fn ensure_addons(text: &str) -> Option<String> {
     let open = (search_paths + 1..lines.len()).find(|&i| lines[i].trim() == "{")?;
     let close = matching_brace(&lines, open)?;
 
-    if lines[open + 1..close].iter().any(|l| is_addons_mount(l)) {
-        return None;
-    }
+    let next = lines[open + 1..close]
+        .iter()
+        .find(|l| !l.trim().is_empty() && !l.trim().starts_with("//"))
+        .map_or("", String::as_str);
+    let indent = next[..next.len() - next.trim_start().len()].to_string();
+    let line = |role: &str, path: &str| format!("{indent}{role}\t\t{path} {MARK}");
 
-    let next = (open + 1..close)
-        .map(|i| lines[i])
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("");
-    let indent = &next[..next.len() - next.trim_start().len()];
-    let mount = format!("{indent}Game\t\tcitadel/addons {MARK}");
-
-    let mut out = String::with_capacity(text.len() + mount.len() + nl.len());
-    for (i, line) in lines.iter().enumerate() {
-        if i == open + 1 {
-            out.push_str(&mount);
-            out.push_str(nl);
+    let mut changed = false;
+    let mount = match (open + 1..close).find(|&i| is_entry(&lines[i], "Game", "citadel/addons")) {
+        Some(i) => i,
+        None => {
+            // Where DMM puts it: after the language paths, before the game's.
+            let at = (open + 1..close)
+                .find(|&i| is_entry(&lines[i], "Game", "citadel"))
+                .unwrap_or(open + 1);
+            lines.insert(at, line("Game", "citadel/addons"));
+            changed = true;
+            at
         }
-        out.push_str(line);
-        if i + 1 < lines.len() {
-            out.push_str(nl);
+    };
+    // Without these, the engine takes the first `Game` entry, our addons
+    // folder, as the mod and write directory, and dies on launch.
+    for (dir, before) in [("citadel", None), ("core", Some("core"))] {
+        for role in ["Mod", "Write"] {
+            let close = matching_brace(&lines, open)?;
+            if lines[open + 1..close]
+                .iter()
+                .any(|l| is_entry(l, role, dir))
+            {
+                continue;
+            }
+            let at = match before {
+                None => (mount + 1..close)
+                    .find(|&i| is_entry(&lines[i], "Game", "citadel"))
+                    .unwrap_or(mount + 1),
+                Some(path) => (open + 1..close)
+                    .find(|&i| is_entry(&lines[i], "Game", path))
+                    .unwrap_or(close),
+            };
+            lines.insert(at, line(role, dir));
+            changed = true;
         }
     }
-    Some(out)
+    changed.then(|| lines.join(nl))
 }
 
 /// What `gameinfo.gi` should read: addons mounted and, once we have taken
@@ -117,17 +138,16 @@ pub fn backup_once(path: &std::path::Path) -> io::Result<()> {
     Ok(())
 }
 
-fn is_addons_mount(line: &str) -> bool {
+fn is_entry(line: &str, role: &str, path: &str) -> bool {
     let code = line.split("//").next().unwrap_or("");
     let mut tokens = code.split_whitespace().map(|t| t.trim_matches('"'));
     matches!(
         (tokens.next(), tokens.next()),
-        (Some(role), Some(path))
-            if role.eq_ignore_ascii_case("Game") && path.eq_ignore_ascii_case("citadel/addons")
+        (Some(r), Some(p)) if r.eq_ignore_ascii_case(role) && p.eq_ignore_ascii_case(path)
     )
 }
 
-fn matching_brace(lines: &[&str], open: usize) -> Option<usize> {
+fn matching_brace(lines: &[String], open: usize) -> Option<usize> {
     let mut depth = 0i32;
     for (i, line) in lines.iter().enumerate().skip(open) {
         for ch in line.chars() {
@@ -155,6 +175,43 @@ mod tests {
         VANILLA.replace("\r\n", "\n")
     }
 
+    /// Valve's block has no `Mod`/`Write`: both default to the first `Game`
+    /// entry, so mounting `addons` alone makes the game die on launch.
+    const MODDED: [&str; 7] = [
+        "Game citadel/addons",
+        "Mod citadel",
+        "Write citadel",
+        "Game citadel",
+        "Mod core",
+        "Write core",
+        "Game core",
+    ];
+
+    fn entries(text: &str) -> Vec<String> {
+        text.lines()
+            .map(|l| l.split("//").next().unwrap_or(""))
+            .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|l| ["Game ", "Mod ", "Write "].iter().any(|k| l.starts_with(k)))
+            .collect()
+    }
+
+    #[test]
+    fn keeps_citadel_as_mod_and_write_path() {
+        let out = ensure_addons(&vanilla()).unwrap();
+        assert_eq!(entries(&out), MODDED);
+    }
+
+    #[test]
+    fn repairs_the_lone_mount_of_0_1_0() {
+        let broken = vanilla().replace(
+            "SearchPaths\n\t\t{",
+            "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/addons // cursed-apple-mod",
+        );
+        let out = ensure_addons(&broken).unwrap();
+        assert_eq!(entries(&out), MODDED);
+        assert_eq!(ensure_addons(&out), None);
+    }
+
     #[test]
     fn reapplies_on_vanilla_file() {
         let out = ensure_addons(&vanilla()).unwrap();
@@ -166,7 +223,7 @@ mod tests {
     fn dmm_block_counts_as_mounted() {
         let text = vanilla().replace(
             "SearchPaths\n\t\t{",
-            "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/addons // dmm-search-path",
+            "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/addons // dmm-search-path\n\t\t\tMod citadel\n\t\t\tWrite citadel\n\t\t\tMod core\n\t\t\tWrite core",
         );
         assert!(ensure_addons(&text).is_none());
     }
@@ -175,7 +232,7 @@ mod tests {
     fn hand_added_block_counts_as_mounted() {
         let text = vanilla().replace(
             "SearchPaths\n\t\t{",
-            "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/addons",
+            "SearchPaths\n\t\t{\n\t\t\tGame citadel/addons\n\t\t\tMod citadel\n\t\t\tWrite citadel\n\t\t\tMod core\n\t\t\tWrite core",
         );
         assert!(ensure_addons(&text).is_none());
     }
@@ -214,7 +271,7 @@ mod tests {
     fn mount_is_idempotent() {
         let once = ensure_addons(&vanilla()).unwrap();
         assert_eq!(ensure_addons(&once), None);
-        assert_eq!(once.matches(MARK).count(), 1);
+        assert_eq!(once.matches(MARK).count(), 5);
     }
 
     #[test]
@@ -254,7 +311,7 @@ mod tests {
         // Strip any existing mount (DMM's or ours) to simulate a game update.
         let vanilla: String = text
             .split_inclusive('\n')
-            .filter(|l| !is_addons_mount(l.trim_end()))
+            .filter(|l| !is_entry(l, "Game", "citadel/addons"))
             .collect();
         let out = ensure_addons(&vanilla).expect("real gameinfo.gi not understood");
         println!(
@@ -275,7 +332,7 @@ mod tests {
             root: tmp.path().to_path_buf(),
         };
         fs::create_dir_all(game.addons()).unwrap();
-        let line = "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/dmm_localization_default\n\t\t\tGame\t\tcitadel/addons";
+        let line = "SearchPaths\n\t\t{\n\t\t\tGame\t\tcitadel/dmm_localization_default\n\t\t\tGame\t\tcitadel/addons\n\t\t\tMod citadel\n\t\t\tWrite citadel\n\t\t\tMod core\n\t\t\tWrite core";
         let text = vanilla().replace("SearchPaths\n\t\t{", line);
         fs::write(game.gameinfo(), &text).unwrap();
 
