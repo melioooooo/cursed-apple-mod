@@ -1,67 +1,49 @@
 # Cursed Apple's Mods
 
-Native mod manager for **Deadlock**. 100% Rust + Slint, one binary per platform, no WebView. MIT licensed. Never ships Valve files.
+A light mod manager for **Deadlock**, on Windows and Linux. Native (Rust + Slint), no embedded browser, about 40 MB of RAM in a window. **Early version.**
 
-- **Store** — browse and search GameBanana, install a mod with one click (VPK, ZIP, 7z and RAR archives).
-- **Library** — every installed mod in one list, grouped by hero for skins, with enable switches, ordering, conflicts and updates.
-- **Cfg** — FPS presets written straight into `gameinfo.gi` (no launch options), plus custom convars.
-- **Share** — a portable `.cursed` file with your mods and FPS settings; a friend imports it and the app re-downloads the same mods.
-- **Settings** — Deadlock folder, language (English / French), data and cache paths.
+**[Download the latest release](https://github.com/melioooooo/cursed-apple-mod/releases/latest)** · [En français](#en-français)
+
+- **Home** — says whether you are ready to play, checks your mods, repairs what broke, starts the game.
+- **My mods** — large cards, one switch per mod, one skin per hero, updates, add a `.vpk` or archive from your disk.
+- **Store** — browse GameBanana skins, interfaces and sounds (with preview), install in one click.
+- **FPS** — five levels of our own plus community configs, each explained before you apply it.
+- **Share** — one small `.cursed` file; a friend imports it and gets the same mods and settings.
+
+English and French.
 
 ## Install
 
-Download the asset for your platform from the [releases](../../releases) page and run it.
+| System | File |
+|--------|------|
+| Windows | `cursed-apple-mod-windows-x86_64.exe` |
+| Linux | `cursed-apple-mod-linux-x86_64` |
 
-| Platform | Asset |
-|----------|-------|
-| Linux x86_64 | `cursed-apple-mod-linux-x86_64` |
-| Windows x86_64 | `cursed-apple-mod-windows-x86_64.exe` |
+**Quit Deadlock Mod Manager before the first launch.** The app can take over its mods; after that, do not use both on the same game.
 
-Nothing to install: the binary is self-contained. On first launch it looks for Deadlock through Steam, asks for the folder if that fails, and offers to take over mods already installed by Deadlock Mod Manager (quit DMM first).
+- **Windows:** the app is not signed, so SmartScreen warns you. Click *More info*, then *Run anyway*. This version has been built and tested automatically on Windows but not yet used there by a person: report what looks wrong.
+- **Linux:** make it executable, then run it:
+
+      chmod +x cursed-apple-mod-linux-x86_64
+      ./cursed-apple-mod-linux-x86_64
+
+  Listening to sound previews needs `ffplay`, `mpv` or `pw-play`.
+
+## What it touches
+
+- `game/citadel/addons/pakNN_dir.vpk` — your enabled mods. Files the app did not place are left alone.
+- `game/citadel/gameinfo.gi` — mod loading and your FPS settings, with a copy kept as `gameinfo.gi.cursed-backup`. After taking over from Deadlock Mod Manager, its compatibility pack is switched off there.
+- Its own data: `~/.local/share/cursed-apple-mod/` and `~/.cache/cursed-apple-mod/` on Linux, `%APPDATA%\cursed-apple-mod\` and `%LOCALAPPDATA%\cursed-apple-mod\` on Windows.
+
+It only talks to GameBanana. No account, no telemetry.
+
+**Undo everything:** uninstall your mods in the app, then in Steam use *Verify integrity of game files* to get a clean `gameinfo.gi`, and delete the app's two folders.
 
 ## Build
 
     cargo run --release
 
-Linux needs fontconfig and xkbcommon dev packages (Fedora: `fontconfig-devel libxkbcommon-devel wayland-devel`; Debian/Ubuntu: `libfontconfig1-dev libxkbcommon-dev`).
-
-The default renderer is software (low RAM). GPU option: `SLINT_BACKEND=winit-femtovg ./cursed-apple-mod` (any `SLINT_BACKEND` value overrides the default).
-
-## Where files go
-
-| What | Linux | Windows |
-|------|-------|---------|
-| Settings, library, mod store | `~/.local/share/cursed-apple-mod/` | `%APPDATA%\cursed-apple-mod\` |
-| Cache (API replies, thumbnails) | `~/.cache/cursed-apple-mod/` | `%LOCALAPPDATA%\cursed-apple-mod\` |
-
-In the Deadlock folder, the app only touches two places:
-
-- `game/citadel/addons/pakNN_dir.vpk` — mods are copied into the lowest free slots (`pak01`…`pak99`). Only slots the app placed are removed again.
-- `game/citadel/gameinfo.gi` — the `ConVars` block is rewritten at every launch. The first write keeps a copy at `gameinfo.gi.cursed-backup`.
-
-Two mods that touch the same file conflict; the mod in the lower `pakNN` slot wins. For skins, one skin per hero is active (the lower slot wins). Disable a mod in the Library to hand the file back to the other one.
-
-Local mods (your own VPKs) stay on your disk and are never included in a share file.
-
-## Undo everything
-
-1. In the Library, uninstall your mods (or disable them) — the app removes only the `pakNN` files it placed.
-2. To restore the game file, replace `game/citadel/gameinfo.gi` with `game/citadel/gameinfo.gi.cursed-backup`.
-3. To forget the app entirely, delete its data folder (see the table above) and its cache folder.
-
-The app never edits a VPK, never ships a Valve file, and never writes outside the folders above.
-
-## RAM (release build)
-
-| Platform | Renderer | State | RSS | PSS |
-|----------|----------|-------|-----|-----|
-| Linux | software (default) | idle, Library | 33 MB | 26 MB |
-| Linux | software (default) | Store open, 5 min | 33 MB | 26 MB |
-| Linux | software (default) | after a 0.5 MB import | 34 MB | 27 MB |
-| Linux | femtovg (`SLINT_BACKEND=winit-femtovg`) | idle, Library | 109 MB | 86 MB |
-| Windows | software (default) | idle | not measured | — |
-
-Target: under ~50 MB. Measured via `/proc/<pid>/smaps_rollup` on Fedora (X11, desktop session), 4–5 s after launch; the import line peaks at 35 MB. Store thumbnails are decoded on demand and held in a small cache, so browsing does not grow memory without bound. The GPU renderer is much heavier here (drivers included), which is why software is the default. The DMM comparison was not measured (DMM is not installed on the test machine).
+Linux needs the fontconfig and xkbcommon development packages.
 
 ## Licences
 
@@ -69,24 +51,17 @@ The app is MIT (see `LICENSE`). It statically links the UnRAR source to read RAR
 
 > UnRAR source code may be used in any software to handle RAR archives without limitations free of charge, but cannot be used to develop RAR (WinRAR) compatible archiver and to re-create RAR compression algorithm, which is proprietary. Distribution of modified UnRAR source code in separate form or as a part of other software is permitted, provided that full text of this paragraph, starting from "UnRAR source code" words, is included in license, or in documentation if license is not available, and in source code comments of resulting package.
 
-Deadlock, its fonts and its hero art belong to Valve. The app reads them from the player's own install at runtime and never bundles them.
-
----
+Deadlock, its fonts and its hero art belong to Valve. The app reads them from the player's own install and never ships them. Community FPS configs come from [OptimizationLock](https://github.com/Sqooky/OptimizationLock) (GPL-3.0), downloaded from GameBanana when you ask. Not affiliated with Valve or GameBanana.
 
 ## En français
 
-Gestionnaire de mods natif pour **Deadlock**. 100 % Rust + Slint, un binaire par plateforme, pas de WebView. Licence MIT. Ne fournit aucun fichier Valve.
+Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ 40 Mo de RAM en fenêtre. **Première version.**
 
-- **Boutique** : parcourir et chercher sur GameBanana, installer en un clic (VPK, ZIP, 7z, RAR).
-- **Bibliothèque** : tous les mods installés, groupés par héros pour les skins, avec activation, ordre, conflits et mises à jour.
-- **Cfg** : crans FPS écrits dans `gameinfo.gi` (aucune option de lancement), plus des convars perso.
-- **Partage** : un fichier `.cursed` portable avec tes mods et tes réglages FPS ; ton ami l'importe et l'appli retélécharge les mêmes mods.
-- **Réglages** : dossier Deadlock, langue (français / anglais), chemins des données et du cache.
+**[Télécharger la dernière version](https://github.com/melioooooo/cursed-apple-mod/releases/latest)**
 
-Au premier lancement, l'appli trouve Deadlock via Steam, demande le dossier si besoin, et propose de reprendre les mods déjà installés par Deadlock Mod Manager (quitte DMM d'abord).
+**Quitte Deadlock Mod Manager avant le premier lancement.** L'appli peut reprendre ses mods ; ensuite, n'utilise pas les deux sur le même jeu.
 
-Fichiers de l'appli : `~/.local/share/cursed-apple-mod/` (réglages, bibliothèque, mods) et `~/.cache/cursed-apple-mod/` (cache) sous Linux ; `%APPDATA%\cursed-apple-mod\` et `%LOCALAPPDATA%\cursed-apple-mod\` sous Windows. Dans le jeu, seuls `game/citadel/addons/pakNN_dir.vpk` et le bloc `ConVars` de `game/citadel/gameinfo.gi` sont touchés ; une copie `gameinfo.gi.cursed-backup` est gardée au premier passage. En cas de conflit, le mod du slot `pakNN` le plus bas gagne.
+- **Windows** (`.exe`) : l'appli n'est pas signée, SmartScreen prévient. Clique sur *Informations complémentaires*, puis *Exécuter quand même*. Cette version n'a pas encore été utilisée par quelqu'un sous Windows : signale ce qui cloche.
+- **Linux** : `chmod +x cursed-apple-mod-linux-x86_64` puis `./cursed-apple-mod-linux-x86_64`. L'écoute des sons demande `ffplay`, `mpv` ou `pw-play`.
 
-Pour tout annuler : désinstaller les mods depuis la Bibliothèque, restaurer `gameinfo.gi.cursed-backup`, puis supprimer les dossiers de données et de cache. L'appli ne modifie jamais un VPK et ne fournit aucun fichier Valve ; les polices et les portraits sont lus dans l'installation du joueur.
-
-Licence MIT (`LICENSE`), avec le code source UnRAR lié statiquement pour les archives RAR (voir la clause ci-dessus).
+**Tout annuler :** désinstalle les mods dans l'appli, lance *Vérifier l'intégrité des fichiers du jeu* dans Steam, puis supprime les deux dossiers de l'appli (voir plus haut).

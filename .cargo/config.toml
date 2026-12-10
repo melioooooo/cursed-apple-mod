@@ -1,3 +1,7 @@
 [env]
 # Homebrew pkg-config ignores system .pc files on Fedora; harmless elsewhere
 PKG_CONFIG_PATH = "/usr/lib64/pkgconfig:/usr/share/pkgconfig"
+
+# Ship the C runtime inside the .exe: nothing for players to install.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

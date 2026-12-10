@@ -57,11 +57,24 @@ pub fn prepare(source: &Path, work: &Path) -> Result<Prepared, String> {
     })
 }
 
+/// A helper program that does not flash a console window on Windows.
+pub fn helper(program: &str) -> Command {
+    #[allow(unused_mut)]
+    let mut command = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 /// The system's own file dialog, run as a separate program so it costs the
 /// app no memory. `None` when cancelled or when there is no dialog tool.
 pub fn pick_file() -> Option<String> {
     let run = |program: &str, args: &[&str]| {
-        let out = Command::new(program).args(args).output().ok()?;
+        let out = helper(program).args(args).output().ok()?;
         let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
         Some((out.status.success() && !path.is_empty()).then_some(path))
     };

@@ -1,3 +1,6 @@
+// No console window next to the app on Windows.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 slint::include_modules!();
 
 mod archive;
@@ -475,9 +478,7 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
 fn launch_game(ui: &AppWindow, app: &mut App) {
     const URL: &str = "steam://rungameid/1422450";
     let started = if cfg!(windows) {
-        std::process::Command::new("cmd")
-            .args(["/C", "start", "", URL])
-            .spawn()
+        local::helper("cmd").args(["/C", "start", "", URL]).spawn()
     } else {
         std::process::Command::new("xdg-open").arg(URL).spawn()
     };
