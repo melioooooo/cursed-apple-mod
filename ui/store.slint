@@ -290,6 +290,9 @@ export component StorePage inherits Rectangle {
             // Scrolls sideways instead of forcing the window wider.
             Flickable {
                 height: 24px;
+                // Otherwise the chips' total width caps the whole window.
+                horizontal-stretch: 1;
+                max-width: 100000px;
                 content-width: chips.preferred-width;
                 chips := HorizontalLayout {
                     spacing: 4px;
