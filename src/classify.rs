@@ -68,6 +68,68 @@ fn kind_of_path(path: &str) -> Kind {
     }
 }
 
+/// The one name a hero is stored under (as GameBanana writes it, lowercased),
+/// from a display name or any of the game's codenames and model folders.
+/// `None` when unknown.
+pub fn canonical_hero(name: &str) -> Option<&'static str> {
+    let mut key = crate::assets::hero_key(name);
+    // Reworked models live in `hornet_v3`-style folders.
+    if let Some((base, version)) = key.rsplit_once("_v")
+        && !version.is_empty()
+        && version.bytes().all(|b| b.is_ascii_digit())
+    {
+        key.truncate(base.len());
+    }
+    Some(match key.as_str() {
+        "abrams" | "atlas" | "atlas_detective" | "bull" => "abrams",
+        "apollo" | "fencer" => "apollo",
+        "baba" => "baba",
+        "bebop" => "bebop",
+        "billy" | "punkgoat" => "billy",
+        "calico" | "nano" => "calico",
+        "celeste" | "unicorn" => "celeste",
+        "deadman_danny" | "deadpack" => "deadman danny",
+        "doorman" | "the_doorman" => "doorman",
+        "drifter" => "drifter",
+        "dynamo" | "prof_dynamo" | "sumo" => "dynamo",
+        "graves" | "necro" => "graves",
+        "grey_talon" | "orion" | "archer" => "grey talon",
+        "haze" => "haze",
+        "holliday" | "astro" => "holliday",
+        "infernus" | "inferno" => "infernus",
+        "ivy" | "tengu" => "ivy",
+        "kelvin" => "kelvin",
+        "lady_geist" | "geist" | "ghost" | "spectre" => "lady geist",
+        "lash" => "lash",
+        "mcginnis" | "forge" | "engineer" => "mcginnis",
+        "mina" | "vampirebat" => "mina",
+        "mirage" => "mirage",
+        "mo_krill" | "krill" | "digger" => "mo & krill",
+        "nurse_harrow" | "nurse" => "nurse harrow",
+        "paige" | "bookworm" => "paige",
+        "paradox" | "chrono" => "paradox",
+        "pocket" | "synth" => "pocket",
+        "rat_king" | "ratking" => "rat king",
+        "raven" | "operative" => "raven",
+        "rem" | "familiar" => "rem",
+        "seven" | "gigawatt" | "gigawatt_prisoner" => "seven",
+        "shiv" | "shiv_ult" => "shiv",
+        "silver" | "werewolf" => "silver",
+        "sinclair" | "magician" => "sinclair",
+        "solomon" | "chessmaster" => "solomon",
+        "venator" | "priest" => "venator",
+        "victor" | "frank" => "victor",
+        "vindicta" | "hornet" => "vindicta",
+        "violet" | "artist" => "violet",
+        "viscous" => "viscous",
+        "vyper" | "viper" | "kali" => "vyper",
+        "warden" => "warden",
+        "wraith" => "wraith",
+        "yamato" => "yamato",
+        _ => return None,
+    })
+}
+
 /// Hero folder under `models/heroes/` or `models/heroes_staging/`, for skins.
 pub fn hero_from_paths(paths: &[String]) -> Option<String> {
     if kind_from_paths(paths) != Kind::Skin {
@@ -79,10 +141,10 @@ pub fn hero_from_paths(paths: &[String]) -> Option<String> {
         let segments: Vec<&str> = path.split('/').collect();
         for window in segments.windows(3) {
             if window[0] == "models"
-                && matches!(window[1], "heroes" | "heroes_staging")
-                && !window[2].is_empty()
+                && matches!(window[1], "heroes" | "heroes_staging" | "heroes_wip")
+                && let Some(hero) = canonical_hero(window[2])
             {
-                *counts.entry(window[2].to_ascii_lowercase()).or_default() += 1;
+                *counts.entry(hero.to_string()).or_default() += 1;
             }
         }
     }
@@ -205,5 +267,17 @@ mod tests {
         assert_eq!(serde_json::to_string(&Kind::Ui).unwrap(), "\"ui\"");
         assert_eq!(serde_json::to_string(&Kind::Qol).unwrap(), "\"qol\"");
         assert_eq!(serde_json::from_str::<Kind>("\"map\"").unwrap(), Kind::Map);
+    }
+
+    #[test]
+    fn one_name_per_hero() {
+        for name in ["atlas_detective_v2", "Abrams", "bull"] {
+            assert_eq!(canonical_hero(name), Some("abrams"), "{name}");
+        }
+        assert_eq!(canonical_hero("Mo & Krill"), Some("mo & krill"));
+        assert_eq!(canonical_hero("hornet_v3"), Some("vindicta"));
+        assert_eq!(canonical_hero("_prefabs"), None);
+        let paths = vec!["models/heroes_wip/geist/geist.vmdl_c".to_string()];
+        assert_eq!(hero_from_paths(&paths).as_deref(), Some("lady geist"));
     }
 }

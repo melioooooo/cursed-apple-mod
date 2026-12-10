@@ -113,6 +113,6 @@ Si `pkg-config` vient de Homebrew, `.cargo/config.toml` ajoute déjà les chemin
 - RAM : 37 Mo avec 16 héros (77 avant) : seules les entrées des cartes sont gardées, miniatures 60×84.
 - Titres de section alignés à gauche, fenêtre de premier lancement centrée.
 
-**À vérifier** : le héros d'un skin vient soit des chemins du VPK (nom de code, ex. `atlas`), soit de GameBanana (`abrams`). Les deux pourraient former deux sections et laisser deux skins du même héros actifs.
+**Un nom par héros (2026-12-10)** : `classify::canonical_hero` ramène noms de code, dossiers de modèles (`hornet_v3`, `geist`, `heroes_wip/`) et noms GameBanana à un seul nom, à l'ajout et au chargement d'une bibliothèque existante. Deux skins d'un même héros déjà actifs le restent jusqu'au prochain clic. Dossiers non reconnus (`gen_man`, `butcher`, `wraith_magician`…) : on retombe sur la catégorie GameBanana.
 
 Vérifications restantes à la maison, dans le vrai jeu : polices/portraits réels, crans FPS en jeu, comparaison du `gameinfo.gi` réel, passage de l'interface en français sur une session déverrouillée, et test des binaires de release. Méthode : un agent développeur par étape + un relecteur, push sur `v1` après chaque étape validée.

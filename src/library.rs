@@ -94,7 +94,12 @@ impl Library {
                 let index: Index = serde_json::from_slice(&bytes).map_err(|e| {
                     io::Error::new(io::ErrorKind::InvalidData, format!("library.json: {e}"))
                 })?;
-                (index.mods, index.slots)
+                let mut mods = index.mods;
+                // Older libraries stored codenames: one name per hero.
+                for m in &mut mods {
+                    m.hero = m.hero.as_deref().map(hero_name);
+                }
+                (mods, index.slots)
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => (Vec::new(), BTreeMap::new()),
             Err(e) => return Err(e),
@@ -171,7 +176,7 @@ impl Library {
             id: id.clone(),
             name: name.to_string(),
             kind,
-            hero: hero.map(|h| h.to_ascii_lowercase()),
+            hero: hero.map(hero_name),
             source,
             vpks,
             enabled: false,
@@ -326,6 +331,12 @@ impl Library {
     }
 }
 
+fn hero_name(hero: &str) -> String {
+    crate::classify::canonical_hero(hero)
+        .map(str::to_string)
+        .unwrap_or_else(|| hero.to_ascii_lowercase())
+}
+
 fn pak_name(slot: u8) -> String {
     format!("pak{slot:02}_dir.vpk")
 }
@@ -443,6 +454,33 @@ mod tests {
         ctx.lib.set_enabled(&id, false, &ctx.game).unwrap();
         assert_eq!(fs::read(ctx.placed(1)).unwrap(), b"foreign");
         assert!(!ctx.placed(2).exists());
+    }
+
+    #[test]
+    fn codename_and_display_name_are_one_hero() {
+        let mut ctx = setup();
+        let mut ids = Vec::new();
+        for hero in ["atlas_detective_v2", "Abrams"] {
+            let vpk = ctx.vpk(&format!("{hero}.vpk"), &[("materials/x.vmat_c", b"x")]);
+            let id = ctx
+                .lib
+                .add(hero, Kind::Skin, Some(hero), Source::Local, vec![vpk]);
+            let id = id.unwrap();
+            ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+            ids.push(id);
+        }
+        let enabled: Vec<bool> = ctx.lib.mods.iter().map(|m| m.enabled).collect();
+        assert_eq!(enabled, [false, true]);
+        // A library written before this rule is renamed when loaded.
+        ctx.lib.mods[0].hero = Some("atlas".into());
+        ctx.lib.save().unwrap();
+        let reloaded = Library::load(&ctx.tmp.path().join("data")).unwrap();
+        assert!(
+            reloaded
+                .mods
+                .iter()
+                .all(|m| m.hero.as_deref() == Some("abrams"))
+        );
     }
 
     #[test]
