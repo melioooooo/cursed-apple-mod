@@ -300,3 +300,12 @@ msgstr "Un fichier pour tes amis"
 
 msgid "YOUR DRESSED HEROES"
 msgstr "TES HÉROS HABILLÉS"
+
+msgid "Close"
+msgstr "Fermer"
+
+msgid "Nothing found."
+msgstr "Rien trouvé."
+
+msgid "That's all."
+msgstr "C'est tout."

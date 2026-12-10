@@ -10,6 +10,18 @@ use serde_json::Value;
 
 const API: &str = "https://gamebanana.com/apiv11/";
 const GAME: u64 = 20948;
+/// Sounds are a separate GameBanana model whose ids overlap with mods: we
+/// shift them. Fits the UI's i32 ids.
+/// shortcut: breaks if GameBanana ids ever pass one billion.
+pub const SOUND_BASE: u64 = 1_000_000_000;
+
+fn model(id: u64) -> (&'static str, u64) {
+    if id >= SOUND_BASE {
+        ("Sound", id - SOUND_BASE)
+    } else {
+        ("Mod", id)
+    }
+}
 
 pub type GbResult<T> = Result<T, String>;
 
@@ -83,9 +95,16 @@ fn get_text(url: &str) -> GbResult<String> {
         .map_err(|e| e.to_string())
 }
 
-pub fn list(page: u32, sort: Sort, category: Option<u64>) -> GbResult<Vec<ModSummary>> {
+/// `sounds` lists the audio section, which has its own categories.
+pub fn list(
+    page: u32,
+    sort: Sort,
+    category: Option<u64>,
+    sounds: bool,
+) -> GbResult<Vec<ModSummary>> {
+    let kind = if sounds { "Sound" } else { "Mod" };
     let mut url = format!(
-        "{API}Mod/Index?_nPerpage=20&_aFilters%5BGeneric_Game%5D={GAME}&_nPage={page}&_sSort={}",
+        "{API}{kind}/Index?_nPerpage=20&_aFilters%5BGeneric_Game%5D={GAME}&_nPage={page}&_sSort={}",
         sort.alias()
     );
     if let Some(id) = category {
@@ -94,16 +113,20 @@ pub fn list(page: u32, sort: Sort, category: Option<u64>) -> GbResult<Vec<ModSum
     parse_list(&get_text(&url)?)
 }
 
-pub fn search(query: &str, page: u32) -> GbResult<Vec<ModSummary>> {
+pub fn search(query: &str, page: u32, sounds: bool) -> GbResult<Vec<ModSummary>> {
+    let kind = if sounds { "Sound" } else { "Mod" };
     let url = format!(
-        "{API}Util/Search/Results?_sModelName=Mod&_idGameRow={GAME}&_sSearchString={}&_nPage={page}",
+        "{API}Util/Search/Results?_sModelName={kind}&_idGameRow={GAME}&_sSearchString={}&_nPage={page}",
         encode(query)
     );
     parse_list(&get_text(&url)?)
 }
 
 pub fn profile(id: u64) -> GbResult<ModProfile> {
-    parse_profile(&get_text(&format!("{API}Mod/{id}/ProfilePage"))?)
+    let (kind, row) = model(id);
+    let mut profile = parse_profile(&get_text(&format!("{API}{kind}/{row}/ProfilePage"))?)?;
+    profile.summary.id = id;
+    Ok(profile)
 }
 
 pub fn categories() -> GbResult<Vec<(u64, String)>> {
@@ -218,7 +241,10 @@ pub fn parse_categories(text: &str) -> GbResult<Vec<(u64, String)>> {
 }
 
 fn summary_from(record: &Value) -> Option<ModSummary> {
-    let id = record.get("_idRow")?.as_u64()?;
+    let mut id = record.get("_idRow")?.as_u64()?;
+    if record.get("_sModelName").and_then(Value::as_str) == Some("Sound") {
+        id += SOUND_BASE;
+    }
     let name = record.get("_sName")?.as_str()?.to_string();
     let category = ["_aRootCategory", "_aSuperCategory", "_aCategory"]
         .iter()
@@ -425,5 +451,13 @@ mod tests {
         assert!(download(&file, &dest, &mut progress).is_err());
         assert!(!dest.exists());
         assert!(!dest.with_extension("part").exists());
+    }
+
+    #[test]
+    fn sound_ids_never_collide_with_mods() {
+        let list = parse_list(r#"{"_aRecords":[{"_idRow":84658,"_sModelName":"Sound","_sName":"a"},{"_idRow":84658,"_sModelName":"Mod","_sName":"b"}]}"#).unwrap();
+        assert_eq!(list[0].id, SOUND_BASE + 84658);
+        assert_eq!(model(list[0].id), ("Sound", 84658));
+        assert_eq!(model(list[1].id), ("Mod", 84658));
     }
 }

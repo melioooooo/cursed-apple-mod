@@ -9,6 +9,7 @@ export struct StoreCard {
     category: string,
     stat: string,
     installed: bool,
+    audio: bool,
 }
 
 export struct Category {
@@ -52,6 +53,13 @@ component Card inherits Rectangle {
                 height: parent.height;
                 source: root.card.thumb;
                 image-fit: cover;
+            }
+            if root.card.audio: Text {
+                text: "♪";
+                color: Theme.accent;
+                font-size: 40px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
         VerticalLayout {
@@ -108,8 +116,11 @@ component Detail inherits Rectangle {
     in property <bool> installed;
     in property <bool> loading;
     callback back;
+    in property <image> big;
+    in-out property <int> zoomed: -1;
     callback toggle-file(int);
     callback install;
+    callback zoom(int);
 
     background: Theme.solid;
     border-radius: 16px;
@@ -146,19 +157,34 @@ component Detail inherits Rectangle {
                     text: root.category;
                 }
 
-                if root.images.length > 0: HorizontalLayout {
-                    spacing: Theme.space-s;
-                    alignment: start;
-                    for img in root.images: Rectangle {
+                if root.images.length > 0: gallery := Rectangle {
+                    property <int> cols: max(1, floor(self.width / 248px));
+                    height: ceil(root.images.length / cols) * 143px;
+                    for img[i] in root.images: Rectangle {
+                        x: mod(i, gallery.cols) * 248px;
+                        y: floor(i / gallery.cols) * 143px;
                         width: 240px;
                         height: 135px;
                         background: Theme.panel;
+                        border-radius: Theme.radius;
                         clip: true;
                         Image {
                             width: parent.width;
                             height: parent.height;
                             source: img;
                             image-fit: cover;
+                        }
+                        Rectangle {
+                            border-radius: Theme.radius;
+                            border-width: Theme.hairline;
+                            border-color: zoom-touch.has-hover ? Theme.accent : transparent;
+                        }
+                        zoom-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => {
+                                root.zoomed = i;
+                                root.zoom(i);
+                            }
                         }
                     }
                 }
@@ -225,6 +251,62 @@ component Detail inherits Rectangle {
             }
         }
     }
+
+    // Enlarged view: click or Back to close, arrows to move.
+    if root.zoomed >= 0: Rectangle {
+        background: #05070690;
+        TouchArea {
+            clicked => {
+                root.zoomed = -1;
+            }
+        }
+        Rectangle {
+            background: #0b0e0cf8;
+            border-radius: 16px;
+        }
+        Image {
+            x: 20px;
+            y: 20px;
+            width: parent.width - 40px;
+            height: parent.height - 84px;
+            source: root.big.width > 0 ? root.big : root.images[root.zoomed];
+            image-fit: contain;
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                root.zoomed = -1;
+            }
+        }
+        HorizontalLayout {
+            y: parent.height - 48px;
+            height: 32px;
+            alignment: center;
+            spacing: Theme.space-m;
+            ActionButton {
+                label: "‹";
+                active: root.zoomed > 0;
+                clicked => {
+                    root.zoomed -= 1;
+                    root.zoom(root.zoomed);
+                }
+            }
+            ActionButton {
+                label: @tr("Close");
+                clicked => {
+                    root.zoomed = -1;
+                }
+            }
+            ActionButton {
+                label: "›";
+                active: root.zoomed < root.images.length - 1;
+                clicked => {
+                    root.zoomed += 1;
+                    root.zoom(root.zoomed);
+                }
+            }
+        }
+    }
 }
 
 export component StorePage inherits Rectangle {
@@ -234,7 +316,7 @@ export component StorePage inherits Rectangle {
     in property <int> category: 0;
     in property <int> hero: 0;
     in property <int> sort: 0;
-    in property <int> page: 1;
+    in property <bool> ended;
     in property <bool> loading;
     in property <string> error;
     in property <[DownloadRow]> downloads;
@@ -248,12 +330,15 @@ export component StorePage inherits Rectangle {
     in property <[FileRow]> detail-files;
     in property <bool> detail-installed;
     in property <bool> detail-loading;
+    in property <image> detail-big;
 
     callback search(string);
     callback set-sort(int);
     callback set-category(int);
     callback set-hero(int);
-    callback turn-page(int);
+    callback load-more();
+    callback view(int);
+    callback zoom(int);
     callback open(int);
     callback close-detail;
     callback toggle-file(int);
@@ -262,6 +347,8 @@ export component StorePage inherits Rectangle {
     background: transparent;
 
     VerticalLayout {
+        // Hidden under a mod page, so no click or scroll reaches the cards.
+        visible: !root.detail-open;
         padding: Theme.space-l;
         spacing: Theme.space-m;
 
@@ -307,6 +394,13 @@ export component StorePage inherits Rectangle {
                             root.set-category(0);
                         }
                     }
+                    Chip {
+                        label: @tr("Audio");
+                        current: root.category == -1;
+                        clicked => {
+                            root.set-category(-1);
+                        }
+                    }
                     for cat in root.categories: Chip {
                         label: cat.name;
                         current: root.category == cat.id;
@@ -340,7 +434,20 @@ export component StorePage inherits Rectangle {
             property <length> gap: Theme.space-s;
             property <length> card-w: (self.width - (cols - 1) * gap) / cols;
             property <length> card-h: card-w * 9 / 16 + 46px;
-            content-height: ceil(root.cards.length / cols) * (card-h + gap);
+            content-height: ceil(root.cards.length / cols) * (card-h + gap) + 28px;
+            // Ask for the next batch when the end is about to show.
+            property <bool> near-end: self.height - self.content-y >= self.content-height - card-h;
+            property <int> want: near-end && !root.loading && !root.ended ? root.cards.length : 0;
+            changed want => {
+                if (self.want > 0) {
+                    root.load-more();
+                }
+            }
+            // Which block of 20 cards is on screen: only nearby thumbnails stay.
+            property <int> block: floor(max(0, floor(-self.content-y / (card-h + gap))) * cols / 20);
+            changed block => {
+                root.view(self.block);
+            }
 
             for c[i] in root.cards: Card {
                 x: mod(i, grid.cols) * (grid.card-w + grid.gap);
@@ -352,32 +459,16 @@ export component StorePage inherits Rectangle {
                     root.open(c.id);
                 }
             }
-        }
 
-        HorizontalLayout {
-            spacing: Theme.space-m;
-            ActionButton {
-                label: "‹";
-                active: root.page > 1 && !root.loading;
-                clicked => {
-                    root.turn-page(-1);
-                }
-            }
             Text {
-                text: root.loading ? @tr("Loading…") : @tr("Page {}", root.page);
+                y: grid.content-height - 24px;
+                width: grid.width;
+                text: root.loading ? @tr("Loading…") : root.ended ? (root.cards.length == 0 ? @tr("Nothing found.") : @tr("That's all.")) : "";
                 color: Theme.muted;
                 font-size: 12px;
                 font-family: Theme.font-family;
-                vertical-alignment: center;
+                horizontal-alignment: center;
             }
-            ActionButton {
-                label: "›";
-                active: root.cards.length >= 20 && !root.loading;
-                clicked => {
-                    root.turn-page(1);
-                }
-            }
-            Rectangle { horizontal-stretch: 1; }
         }
 
         for d in root.downloads: HorizontalLayout {
@@ -423,6 +514,10 @@ export component StorePage inherits Rectangle {
         files: root.detail-files;
         installed: root.detail-installed;
         loading: root.detail-loading;
+        big: root.detail-big;
+        zoom(i) => {
+            root.zoom(i);
+        }
         back => {
             root.close-detail();
         }

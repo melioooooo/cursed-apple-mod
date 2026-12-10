@@ -100,6 +100,10 @@ Fait (design : `superpowers/specs/2026-12-10-home-glass-play-design.md`). RAM ~4
 - **Verre simulé** (`ui/glass.slint`, fond `familiar_bg` du jeu flouté une fois), animations, fenêtre redimensionnable.
 - Captures sans écran : build debug avec `CURSED_SNAPSHOT=<png>` (`CURSED_BIG=1` pour 1500×900). Pages : 0 Accueil … 5 Réglages.
 
+Retours du 2026-12-10 traités : texte du champ de recherche centré ; clics qui traversaient la fiche d'un mod ; images en grand ; défilement continu (miniatures gardées autour de l'écran seulement, +8 Mo après un long défilement, mesuré en debug) ; onglet **Audio** (rubrique « Sounds » de GameBanana, ids décalés de `SOUND_BASE`). Debug : `CURSED_INPUT` simule clics, molette et frappe avant la capture.
+
+Brand et logo : explorés dans une session à part (livrables dans `~/Documents/cursed-apple-brand/`).
+
 Reste : configs FPS communautaires (Sqooky…, GameBanana 656341, GPL : téléchargées au clic) avec le détail de chaque cran ; descriptions des crans à traduire ; notifications Rust en anglais ; bouton Jouer à essayer pour de vrai.
 
 ## Compiler

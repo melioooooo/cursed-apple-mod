@@ -188,25 +188,70 @@ fn main() -> Result<(), slint::PlatformError> {
             if std::env::var_os("CURSED_BIG").is_some() {
                 ui.window().set_size(slint::LogicalSize::new(1500.0, 900.0));
             }
-            slint::Timer::single_shot(std::time::Duration::from_secs(5), move || {
-                let Some(ui) = weak.upgrade() else { return };
-                match ui.window().take_snapshot() {
-                    Ok(shot) => {
-                        let saved = image::save_buffer(
-                            &path,
-                            shot.as_bytes(),
-                            shot.width(),
-                            shot.height(),
-                            image::ExtendedColorType::Rgba8,
-                        );
-                        if let Err(e) = saved {
-                            eprintln!("snapshot: {e}");
+            // CURSED_INPUT="2:c:300,200;4:s:400,300,-900": at 2 s click, at 4 s scroll.
+            for step in std::env::var("CURSED_INPUT").unwrap_or_default().split(';') {
+                let mut parts = step.splitn(3, ':');
+                let (Some(at), Some(kind), Some(args)) = (parts.next(), parts.next(), parts.next())
+                else {
+                    continue;
+                };
+                let at = std::time::Duration::from_secs_f32(at.parse().unwrap_or(1.0));
+                let n: Vec<f32> = args.split(',').filter_map(|v| v.parse().ok()).collect();
+                let (weak, click) = (ui.as_weak(), kind == "c");
+                let (text, words) = (kind == "t", args.to_string());
+                slint::Timer::single_shot(at, move || {
+                    use slint::platform::{PointerEventButton, WindowEvent};
+                    let Some(ui) = weak.upgrade() else { return };
+                    let at = |i: usize| n.get(i).copied().unwrap_or_default();
+                    let position = slint::LogicalPosition::new(at(0), at(1));
+                    let send = |e| ui.window().dispatch_event(e);
+                    if text {
+                        for c in words.chars() {
+                            let text = slint::SharedString::from(c);
+                            send(WindowEvent::KeyPressed { text: text.clone() });
+                            send(WindowEvent::KeyReleased { text });
                         }
+                        return;
                     }
-                    Err(e) => eprintln!("snapshot: {e}"),
-                }
-                let _ = slint::quit_event_loop();
-            });
+                    send(WindowEvent::PointerMoved { position });
+                    if click {
+                        let button = PointerEventButton::Left;
+                        send(WindowEvent::PointerPressed { position, button });
+                        send(WindowEvent::PointerReleased { position, button });
+                    } else {
+                        send(WindowEvent::PointerScrolled {
+                            position,
+                            delta_x: 0.0,
+                            delta_y: at(2),
+                        });
+                    }
+                });
+            }
+            let wait = std::env::var("CURSED_WAIT")
+                .ok()
+                .and_then(|v| v.parse().ok());
+            slint::Timer::single_shot(
+                std::time::Duration::from_secs(wait.unwrap_or(5)),
+                move || {
+                    let Some(ui) = weak.upgrade() else { return };
+                    match ui.window().take_snapshot() {
+                        Ok(shot) => {
+                            let saved = image::save_buffer(
+                                &path,
+                                shot.as_bytes(),
+                                shot.width(),
+                                shot.height(),
+                                image::ExtendedColorType::Rgba8,
+                            );
+                            if let Err(e) = saved {
+                                eprintln!("snapshot: {e}");
+                            }
+                        }
+                        Err(e) => eprintln!("snapshot: {e}"),
+                    }
+                    let _ = slint::quit_event_loop();
+                },
+            );
         }
         if std::env::var_os("CURSED_TAKEOVER").is_some() {
             takeover_dmm(&ui.as_weak(), &state);

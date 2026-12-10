@@ -108,7 +108,8 @@ export component AppWindow inherits Window {
     in-out property <int> store-category: 0;
     in-out property <int> store-hero: 0;
     in-out property <int> store-sort: 0;
-    in-out property <int> store-page: 1;
+    in-out property <bool> store-ended;
+    in-out property <image> detail-big;
     in-out property <bool> store-loading;
     in-out property <string> store-error;
     in-out property <string> store-query;
@@ -134,7 +135,9 @@ export component AppWindow inherits Window {
     callback store-set-sort(int);
     callback store-set-category(int);
     callback store-set-hero(int);
-    callback store-turn-page(int);
+    callback store-load-more();
+    callback store-view(int);
+    callback store-zoom(int);
     callback store-open(int);
     callback store-close-detail();
     callback store-toggle-file(int);
@@ -227,7 +230,8 @@ export component AppWindow inherits Window {
                 category: root.store-category;
                 hero: root.store-hero;
                 sort: root.store-sort;
-                page: root.store-page;
+                ended: root.store-ended;
+                detail-big: root.detail-big;
                 loading: root.store-loading;
                 error: root.store-error;
                 downloads: root.downloads;
@@ -244,7 +248,9 @@ export component AppWindow inherits Window {
                 set-sort(i) => { root.store-set-sort(i); }
                 set-category(i) => { root.store-set-category(i); }
                 set-hero(i) => { root.store-set-hero(i); }
-                turn-page(d) => { root.store-turn-page(d); }
+                load-more => { root.store-load-more(); }
+                view(b) => { root.store-view(b); }
+                zoom(i) => { root.store-zoom(i); }
                 open(id) => { root.store-open(id); }
                 close-detail => { root.store-close-detail(); }
                 toggle-file(i) => { root.store-toggle-file(i); }

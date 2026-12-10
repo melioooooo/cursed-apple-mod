@@ -17,7 +17,9 @@ use crate::library::Source;
 use crate::{App, AppWindow, Category, DownloadRow, FileRow, StoreCard, images, on_ui};
 
 const SKINS: &str = "Skins";
-const DETAIL_IMAGES: usize = 4;
+const DETAIL_IMAGES: usize = 8;
+/// Cards per block; thumbnails are kept for the blocks around the screen.
+const BLOCK: usize = 20;
 
 #[derive(Default)]
 pub struct StoreState {
@@ -26,8 +28,14 @@ pub struct StoreState {
     hero: usize,
     query: String,
     page: u32,
-    /// Bumped on every page load / detail open so late results are dropped.
+    /// The audio section (GameBanana "Sounds").
+    audio: bool,
+    /// Block of cards on screen.
+    block: usize,
+    /// Bumped when the list restarts, so late results are dropped.
     generation: u64,
+    /// Same for the mod page being read.
+    detail: u64,
     categories: Vec<(u64, String)>,
     skins_id: Option<u64>,
     heroes: Vec<(u64, String)>,
@@ -45,7 +53,6 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         move |query| {
             let mut app = state.borrow_mut();
             app.store.query = query.trim().to_string();
-            app.store.page = 1;
             reload(&weak.unwrap(), &mut app);
         }
     });
@@ -57,7 +64,6 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             app.store.sort = sort;
             app.store.query.clear();
             ui.set_store_query("".into());
-            app.store.page = 1;
             reload(&ui, &mut app);
         }
     });
@@ -65,9 +71,9 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let (state, weak) = (state.clone(), ui.as_weak());
         move |id| {
             let mut app = state.borrow_mut();
-            app.store.category = id as u64;
+            app.store.audio = id < 0;
+            app.store.category = id.max(0) as u64;
             app.store.hero = 0;
-            app.store.page = 1;
             reload(&weak.unwrap(), &mut app);
         }
     });
@@ -76,17 +82,29 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         move |index| {
             let mut app = state.borrow_mut();
             app.store.hero = index.max(0) as usize;
-            app.store.page = 1;
             reload(&weak.unwrap(), &mut app);
         }
     });
-    ui.on_store_turn_page({
+    ui.on_store_load_more({
         let (state, weak) = (state.clone(), ui.as_weak());
-        move |delta| {
-            let mut app = state.borrow_mut();
-            app.store.page = (app.store.page as i64 + delta as i64).max(1) as u32;
-            reload(&weak.unwrap(), &mut app);
+        move || {
+            let ui = weak.unwrap();
+            if !ui.get_store_loading() {
+                fetch(&ui, &mut state.borrow_mut());
+            }
         }
+    });
+    ui.on_store_view({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |block| {
+            let mut app = state.borrow_mut();
+            app.store.block = block.max(0) as usize;
+            show_thumbs(&weak.unwrap(), &app);
+        }
+    });
+    ui.on_store_zoom({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |index| zoom(&weak.unwrap(), &state.borrow(), index.max(0) as usize)
     });
     ui.on_store_open({
         let (state, weak) = (state.clone(), ui.as_weak());
@@ -96,12 +114,13 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let (state, weak) = (state.clone(), ui.as_weak());
         move || {
             let mut app = state.borrow_mut();
-            app.store.generation += 1;
+            app.store.detail += 1;
             app.store.profile = None;
             let ui = weak.unwrap();
             ui.set_detail_open(false);
             // Free the decoded preview images.
             ui.set_detail_images(ModelRc::default());
+            ui.set_detail_big(Default::default());
         }
     });
     ui.on_store_toggle_file({
@@ -122,7 +141,6 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
 
 /// First load: categories, hero list, first page, and the update check.
 pub fn start(ui: &AppWindow, app: &mut App) {
-    app.store.page = 1;
     reload(ui, app);
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -165,22 +183,33 @@ fn show_filters(ui: &AppWindow, app: &App) {
         Vec::new()
     };
     ui.set_store_heroes(ModelRc::new(VecModel::from(heroes)));
-    ui.set_store_category(s.category as i32);
+    ui.set_store_category(if s.audio { -1 } else { s.category as i32 });
     ui.set_store_hero(s.hero as i32);
     ui.set_store_sort(s.sort);
-    ui.set_store_page(s.page as i32);
 }
 
+/// Start the list over (filters or search changed).
 fn reload(ui: &AppWindow, app: &mut App) {
     app.store.generation += 1;
-    let generation = app.store.generation;
+    app.store.page = 0;
+    app.store.block = 0;
+    app.store.summaries.clear();
     show_filters(ui, app);
+    ui.set_store_cards(ModelRc::default());
+    ui.set_store_ended(false);
+    fetch(ui, app);
+}
+
+/// Append the next batch of results.
+fn fetch(ui: &AppWindow, app: &mut App) {
+    let generation = app.store.generation;
     ui.set_store_loading(true);
     ui.set_store_error("".into());
 
     let s = &app.store;
     let query = s.query.clone();
-    let page = s.page;
+    let page = s.page + 1;
+    let audio = s.audio;
     let sort = match s.sort {
         1 => Sort::Latest,
         2 => Sort::Updated,
@@ -190,53 +219,113 @@ fn reload(ui: &AppWindow, app: &mut App) {
         (h, true) if h > 0 => s.heroes.get(h - 1).map(|(id, _)| *id),
         _ => (s.category != 0).then_some(s.category),
     };
-    let thumbs = app.cache.join("thumbs");
     let weak = ui.as_weak();
 
     std::thread::spawn(move || {
         let result = if query.is_empty() {
-            gamebanana::list(page, sort, category)
+            gamebanana::list(page, sort, category, audio)
         } else {
-            gamebanana::search(&query, page)
+            gamebanana::search(&query, page, audio)
         };
-        let summaries = match result {
-            Ok(list) => list,
-            Err(e) => {
-                return on_ui(&weak, move |ui, app| {
-                    if app.store.generation == generation {
-                        ui.set_store_loading(false);
-                        ui.set_store_error(format!("GameBanana: {e}").into());
-                    }
-                });
-            }
-        };
-        let urls: Vec<Option<String>> = summaries.iter().map(|s| s.thumb.clone()).collect();
         on_ui(&weak, move |ui, app| {
             if app.store.generation != generation {
                 return;
             }
-            app.store.summaries = summaries;
             ui.set_store_loading(false);
-            show_cards(ui, app);
+            match result {
+                Ok(found) => {
+                    // Popularity shifts between pages: skip what we have.
+                    let have: HashSet<u64> = app.store.summaries.iter().map(|s| s.id).collect();
+                    let new: Vec<ModSummary> = found
+                        .into_iter()
+                        .filter(|s| !have.contains(&s.id))
+                        .collect();
+                    ui.set_store_ended(new.is_empty());
+                    app.store.page = page;
+                    app.store.summaries.extend(new);
+                    show_cards(ui, app);
+                    show_thumbs(ui, app);
+                }
+                Err(e) => {
+                    // Stop asking until the filters change.
+                    ui.set_store_ended(true);
+                    ui.set_store_error(format!("GameBanana: {e}").into());
+                }
+            }
         });
-        // Thumbnails one by one; each replaces the card's empty image.
-        for (index, url) in urls.into_iter().enumerate() {
-            let Some(url) = url else { continue };
+    });
+}
+
+/// Which cards keep a decoded thumbnail, given the block on screen.
+fn thumb_range(block: usize, len: usize) -> std::ops::Range<usize> {
+    (block.saturating_sub(1) * BLOCK).min(len)..((block + 3) * BLOCK).min(len)
+}
+
+/// Drop thumbnails far from the screen and load the missing nearby ones, so
+/// scrolling a long list does not grow memory.
+fn show_thumbs(ui: &AppWindow, app: &App) {
+    let cards = ui.get_store_cards();
+    let keep = thumb_range(app.store.block, cards.row_count());
+    let mut missing = Vec::new();
+    for index in 0..cards.row_count() {
+        let Some(mut card) = cards.row_data(index) else {
+            continue;
+        };
+        let loaded = card.thumb.size().width > 0;
+        if loaded && !keep.contains(&index) {
+            card.thumb = Default::default();
+            cards.set_row_data(index, card);
+        } else if !loaded
+            && keep.contains(&index)
+            && let Some(url) = app.store.summaries.get(index).and_then(|s| s.thumb.clone())
+        {
+            missing.push((index, card.id, url));
+        }
+    }
+    let thumbs = app.cache.join("thumbs");
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        for (index, id, url) in missing {
             let Ok(pixels) = images::thumb(&url, &thumbs) else {
                 continue;
             };
-            let weak = weak.clone();
             on_ui(&weak, move |ui, app| {
-                if app.store.generation != generation {
-                    return;
-                }
                 let cards = ui.get_store_cards();
-                if let Some(mut card) = cards.row_data(index) {
+                if thumb_range(app.store.block, cards.row_count()).contains(&index)
+                    && let Some(mut card) = cards.row_data(index)
+                    && card.id == id
+                {
                     card.thumb = slint::Image::from_rgba8(pixels);
                     cards.set_row_data(index, card);
                 }
             });
         }
+    });
+}
+
+/// Load one preview at full size for the enlarged view.
+fn zoom(ui: &AppWindow, app: &App, index: usize) {
+    ui.set_detail_big(Default::default());
+    let Some(url) = app
+        .store
+        .profile
+        .as_ref()
+        .and_then(|p| p.images.get(index).cloned())
+    else {
+        return;
+    };
+    let detail = app.store.detail;
+    let cache = app.cache.join("thumbs");
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let Ok(pixels) = images::full(&url, &cache) else {
+            return;
+        };
+        on_ui(&weak, move |ui, app| {
+            if app.store.detail == detail {
+                ui.set_detail_big(slint::Image::from_rgba8(pixels));
+            }
+        });
     });
 }
 
@@ -271,14 +360,15 @@ fn show_cards(ui: &AppWindow, app: &App) {
             category: s.category.as_str().into(),
             stat: format!("{} likes", count(s.likes)).into(),
             installed: installed.contains(&s.id),
+            audio: s.id >= gamebanana::SOUND_BASE,
         })
         .collect();
     ui.set_store_cards(ModelRc::new(VecModel::from(cards)));
 }
 
 fn open(ui: &AppWindow, app: &mut App, id: u64) {
-    app.store.generation += 1;
-    let generation = app.store.generation;
+    app.store.detail += 1;
+    let detail = app.store.detail;
     app.store.profile = None;
     app.store.checked.clear();
     let summary = app.store.summaries.iter().find(|s| s.id == id);
@@ -286,6 +376,7 @@ fn open(ui: &AppWindow, app: &mut App, id: u64) {
     ui.set_detail_category(summary.map(category_line).unwrap_or_default().into());
     ui.set_detail_text("".into());
     ui.set_detail_images(ModelRc::default());
+    ui.set_detail_big(Default::default());
     ui.set_detail_files(ModelRc::default());
     ui.set_detail_installed(installed_ids(app).contains(&id));
     ui.set_detail_loading(true);
@@ -298,7 +389,7 @@ fn open(ui: &AppWindow, app: &mut App, id: u64) {
             Ok(p) => p,
             Err(e) => {
                 return on_ui(&weak, move |ui, app| {
-                    if app.store.generation == generation {
+                    if app.store.detail == detail {
                         ui.set_detail_loading(false);
                         ui.set_detail_text(format!("GameBanana: {e}").into());
                     }
@@ -307,7 +398,7 @@ fn open(ui: &AppWindow, app: &mut App, id: u64) {
         };
         let urls: Vec<String> = profile.images.iter().take(DETAIL_IMAGES).cloned().collect();
         on_ui(&weak, move |ui, app| {
-            if app.store.generation != generation {
+            if app.store.detail != detail {
                 return;
             }
             ui.set_detail_name(profile.summary.name.as_str().into());
@@ -325,7 +416,7 @@ fn open(ui: &AppWindow, app: &mut App, id: u64) {
                 continue;
             };
             on_ui(&weak, move |ui, app| {
-                if app.store.generation != generation {
+                if app.store.detail != detail {
                     return;
                 }
                 let model = ui.get_detail_images();
@@ -487,8 +578,12 @@ pub(crate) fn fetch_and_extract(
         .filter_map(|p| crate::vpk::list_paths(p).ok())
         .flatten()
         .collect();
-    let kind = classify::kind_from_category(&profile.summary.category)
-        .unwrap_or_else(|| classify::kind_from_paths(&paths));
+    let kind = if profile.summary.id >= gamebanana::SOUND_BASE {
+        Kind::Audio
+    } else {
+        classify::kind_from_category(&profile.summary.category)
+            .unwrap_or_else(|| classify::kind_from_paths(&paths))
+    };
     // Internal hero folder names first, so they match skins found by path.
     let hero = classify::hero_from_paths(&paths).or_else(|| {
         (kind == Kind::Skin
@@ -616,7 +711,7 @@ mod tests {
         .unwrap();
         let game = crate::game::validate(&root).unwrap();
 
-        let list = gamebanana::list(1, Sort::Popular, Some(31713)).unwrap();
+        let list = gamebanana::list(1, Sort::Popular, Some(31713), false).unwrap();
         let profile = list
             .iter()
             .filter_map(|s| gamebanana::profile(s.id).ok())
@@ -654,6 +749,32 @@ mod tests {
             .unwrap();
         lib.set_enabled(&id, true, &game).unwrap();
         assert!(game.addons().join("pak01_dir.vpk").exists());
+    }
+
+    #[test]
+    fn thumbnails_kept_near_the_screen_only() {
+        assert_eq!(thumb_range(0, 500), 0..60);
+        assert_eq!(thumb_range(5, 500), 80..160);
+        assert_eq!(thumb_range(9, 40), 40..40);
+    }
+
+    #[test]
+    #[ignore = "needs network"]
+    fn installs_a_real_sound() {
+        let list = gamebanana::list(1, Sort::Popular, None, true).unwrap();
+        assert!(list.iter().all(|s| s.id >= gamebanana::SOUND_BASE));
+        let profile = list
+            .iter()
+            .filter_map(|s| gamebanana::profile(s.id).ok())
+            .find(|p| p.files.iter().any(|f| f.size < 20_000_000))
+            .expect("no small sound mod");
+        let file = profile.files.iter().min_by_key(|f| f.size).unwrap().clone();
+        let tmp = tempfile::tempdir().unwrap();
+        let files = std::slice::from_ref(&file);
+        let prepared = fetch_and_extract(&profile, files, tmp.path(), &mut |_| {}).unwrap();
+        assert_eq!(prepared.kind, Kind::Audio);
+        assert!(!prepared.vpks.is_empty());
+        assert!(!gamebanana::search("haze", 1, true).unwrap().is_empty());
     }
 
     #[test]

@@ -13,7 +13,13 @@ const MAX_BYTES: u64 = 16 * 1024 * 1024;
 /// it into a pixel buffer no wider than 320 px, preserving aspect ratio.
 pub fn thumb(url: &str, cache: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
     let bytes = cached_bytes(url, cache)?;
-    decode_bounded(&bytes)
+    decode_bounded(&bytes, MAX_WIDTH)
+}
+
+/// The enlarged view of one preview image.
+pub fn full(url: &str, cache: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    let bytes = cached_bytes(url, cache)?;
+    decode_bounded(&bytes, 1280)
 }
 
 fn cached_bytes(url: &str, cache: &Path) -> Result<Vec<u8>, String> {
@@ -41,13 +47,16 @@ fn cached_bytes(url: &str, cache: &Path) -> Result<Vec<u8>, String> {
     }
 }
 
-/// Decode image bytes and downscale to at most 320 px wide.
-pub fn decode_bounded(bytes: &[u8]) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+/// Decode image bytes and downscale to at most `max_width` px wide.
+pub fn decode_bounded(
+    bytes: &[u8],
+    max_width: u32,
+) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
     let image = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
-    let image = if image.width() > MAX_WIDTH {
-        let height = (u64::from(image.height()) * u64::from(MAX_WIDTH) / u64::from(image.width()))
+    let image = if image.width() > max_width {
+        let height = (u64::from(image.height()) * u64::from(max_width) / u64::from(image.width()))
             .max(1) as u32;
-        image.resize_exact(MAX_WIDTH, height, image::imageops::FilterType::Triangle)
+        image.resize_exact(max_width, height, image::imageops::FilterType::Triangle)
     } else {
         image
     };
@@ -110,13 +119,13 @@ mod tests {
 
     #[test]
     fn small_images_keep_their_size() {
-        let buffer = decode_bounded(&png_bytes(64, 48)).unwrap();
+        let buffer = decode_bounded(&png_bytes(64, 48), MAX_WIDTH).unwrap();
         assert_eq!(buffer.width(), 64);
         assert_eq!(buffer.height(), 48);
     }
 
     #[test]
     fn garbage_bytes_are_rejected() {
-        assert!(decode_bounded(b"not an image").is_err());
+        assert!(decode_bounded(b"not an image", MAX_WIDTH).is_err());
     }
 }
