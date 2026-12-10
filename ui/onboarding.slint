@@ -32,19 +32,20 @@ export component OnboardingOverlay inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: Theme.space-m;
-                    Diamond {
-                        y: (parent.height - self.height) / 2;
-                        size: 11px;
+                    Image {
+                        width: 28px;
+                        height: 34px;
+                        source: @image-url("brand/symbol.png");
+                        image-fit: contain;
                     }
-                    Text {
-                        text: @tr("CURSED APPLE'S MODS");
-                        color: Theme.accent;
-                        font-size: 15px;
-                        font-family: Theme.font-label;
-                        letter-spacing: 3px;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
+                    Image {
+                        width: 170px;
+                        height: 34px;
+                        source: @image-url("brand/wordmark.png");
+                        colorize: Theme.ink;
+                        image-fit: contain;
                     }
+                    Rectangle { horizontal-stretch: 1; }
                     Text {
                         text: @tr("FIRST LAUNCH");
                         color: Theme.muted;

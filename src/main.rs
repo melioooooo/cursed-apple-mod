@@ -150,8 +150,8 @@ fn main() -> Result<(), slint::PlatformError> {
         .clone()
         .unwrap_or_else(system_language);
 
-    // Fonts and artwork come from the real install even when CURSED_GAME_DIR
-    // points at a fake one.
+    // Fonts come from the real install even when CURSED_GAME_DIR points at a
+    // fake one.
     let art_from = app
         .game
         .as_ref()
@@ -162,6 +162,7 @@ fn main() -> Result<(), slint::PlatformError> {
         assets::register_fonts(game);
     }
 
+    let _ = slint::set_xdg_app_id("cursed-apple-mod");
     let ui = AppWindow::new()?;
     // The translation must be selected after the first component exists.
     let _ = slint::select_bundled_translation(&language);
@@ -270,7 +271,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     store::start(&ui, &mut state.borrow_mut());
-    load_backdrop(&ui, art_from);
+    load_backdrop(&ui);
     run_check(&ui, &mut state.borrow_mut(), false);
 
     let result = ui.run();
@@ -364,11 +365,10 @@ fn add_local(app: &mut App, found: local::Prepared) -> Result<String, String> {
     Ok(found.name)
 }
 
-fn load_backdrop(ui: &AppWindow, game: Option<game::GamePaths>) {
-    let Some(game) = game else { return };
+fn load_backdrop(ui: &AppWindow) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let Some((sharp, blurred)) = assets::backdrop(&game) else {
+        let Some((sharp, blurred)) = assets::backdrop() else {
             return;
         };
         on_ui(&weak, move |ui, _| {

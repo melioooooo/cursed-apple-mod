@@ -23,10 +23,9 @@ const FONTS: &[&str] = &[
 const CARDS: &str = "panorama/images/heroes";
 /// `VTEX_FORMAT_BGRA8888`.
 const BGRA: u8 = 28;
-const ART: &str = "panorama/images/heroes/backgrounds";
-const ART_FILE: &str = "familiar_bg_psd.vtex_c";
-/// Window backdrop and the small copy that gets blurred.
-const SHARP: (u32, u32) = (960, 540);
+/// The brand's hanging city, our own artwork, embedded in the app.
+const CITY: &[u8] = include_bytes!("../ui/brand/city.jpg");
+/// Small copy that gets blurred.
 const SOFT: (u32, u32) = (384, 216);
 /// Twice the size shown in the library, for HiDPI screens.
 const THUMB: (u32, u32) = (60, 84);
@@ -150,35 +149,11 @@ fn pixels(image: &image::RgbaImage) -> Pixels {
     Pixels::clone_from_slice(image.as_raw(), image.width(), image.height())
 }
 
-/// The window backdrop from the game's artwork: (sharp, blurred). Meant for a
-/// background thread.
-pub fn backdrop(game: &GamePaths) -> Option<(Pixels, Pixels)> {
-    let pak = game.pak01();
-    let (entries, data_start) = vpk::read_dir_where(&pak, |dir| dir == ART).ok()?;
-    let wanted = format!("{ART}/{ART_FILE}");
-    let entry = entries.iter().find(|e| e.path == wanted)?;
-    let art = decode_bgra(&vpk::read_file(&pak, data_start, entry).ok()?, 1024)?;
-    Some(compose(&art))
-}
-
-/// Darken the art over the theme colour, shifted so its bright part sits
-/// right of the sidebar, and blur a small copy.
-fn compose(art: &image::RgbaImage) -> (Pixels, Pixels) {
-    let height = SHARP.1 * 3 / 2;
-    let width = art.width() * height / art.height().max(1);
-    let scaled = image::imageops::resize(art, width, height, image::imageops::FilterType::Triangle);
-    let mut sharp = image::RgbaImage::from_pixel(SHARP.0, SHARP.1, image::Rgba([14, 18, 16, 255]));
-    let x = i64::from(SHARP.0) * 11 / 20 - i64::from(width) * 18 / 25;
-    let y = -i64::from(height) / 14;
-    image::imageops::overlay(&mut sharp, &scaled, x, y);
-    for pixel in sharp.pixels_mut() {
-        for channel in &mut pixel.0[..3] {
-            *channel = (u16::from(*channel) * 6 / 5).min(255) as u8;
-        }
-    }
-    let small = image::imageops::thumbnail(&sharp, SOFT.0, SOFT.1);
-    let soft = image::imageops::blur(&small, 6.0);
-    (pixels(&sharp), pixels(&soft))
+/// The window backdrop: (sharp, blurred). Meant for a background thread.
+pub fn backdrop() -> Option<(Pixels, Pixels)> {
+    let city = image::load_from_memory(CITY).ok()?.to_rgba8();
+    let small = image::imageops::thumbnail(&city, SOFT.0, SOFT.1);
+    Some((pixels(&city), pixels(&image::imageops::blur(&small, 6.0))))
 }
 
 /// A hero card shrunk to a thumbnail.
@@ -294,29 +269,19 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "needs a Deadlock install"]
-    fn real_backdrop() {
-        let game = crate::game::discover().expect("Deadlock install not found");
-        let start = std::time::Instant::now();
-        let (sharp, _) = backdrop(&game).expect("no backdrop");
-        println!(
-            "{}x{} in {:?}",
-            sharp.width(),
-            sharp.height(),
-            start.elapsed()
-        );
+    fn brand_backdrop_decodes() {
+        let (sharp, soft) = backdrop().unwrap();
+        assert_eq!((sharp.width(), soft.width()), (1280, SOFT.0));
     }
 
     #[test]
-    fn picks_a_smaller_mip_and_composes_the_backdrop() {
+    fn picks_a_smaller_mip() {
         let art = decode_bgra(&vtex(28, 38, BGRA), 20).unwrap();
         assert_eq!((art.width(), art.height()), (14, 19));
         // No mip small enough: the smallest one is thinned out.
         let thinned = decode_bgra(&vtex(28, 38, BGRA), 7).unwrap();
         assert_eq!((thinned.width(), thinned.height()), (7, 10));
         assert_eq!(thinned.get_pixel(0, 0).0[3], 0);
-        let (sharp, soft) = compose(&image::RgbaImage::new(64, 36));
-        assert_eq!((sharp.width(), soft.width()), (SHARP.0, SOFT.0));
     }
 
     #[test]

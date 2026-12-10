@@ -50,6 +50,7 @@ export { Backdrop }
 
 export component AppWindow inherits Window {
     title: "Cursed Apple's Mods";
+    icon: @image-url("brand/icon.png");
     min-width: 860px;
     min-height: 560px;
     preferred-width: 1060px;
@@ -187,23 +188,27 @@ export component AppWindow inherits Window {
                     padding-left: Theme.space-l;
                     padding-right: Theme.space-m;
                     padding-bottom: Theme.space-l;
-                    spacing: 2px;
+                    spacing: 8px;
+                    Image {
+                        height: 62px;
+                        source: @image-url("brand/symbol.png");
+                        image-fit: contain;
+                        horizontal-alignment: left;
+                    }
+                    Image {
+                        height: 24px;
+                        source: @image-url("brand/wordmark.png");
+                        colorize: Theme.ink;
+                        image-fit: contain;
+                        horizontal-alignment: left;
+                    }
                     Text {
-                        text: "cursed";
-                        color: Theme.accent;
-                        font-size: 15px;
+                        text: @tr("Mods for Deadlock").to-lowercase();
+                        color: Theme.muted;
+                        font-size: 12px;
                         font-family: Theme.font-label;
-                        letter-spacing: 4px;
+                        letter-spacing: 1.2px;
                     }
-                    Text {
-                        text: "APPLE'S MODS";
-                        color: Theme.ink;
-                        font-size: 20px;
-                        font-family: Theme.font-family;
-                        font-weight: 700;
-                        letter-spacing: 1px;
-                    }
-                    Rectangle { height: 6px; }
                     DoubleRule { }
                 }
                 for name[i] in [@tr("Home"), @tr("My mods"), @tr("Store"), @tr("FPS"), @tr("Share"), @tr("Settings")]: NavItem {

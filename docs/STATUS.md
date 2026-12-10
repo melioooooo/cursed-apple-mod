@@ -113,6 +113,12 @@ Ajouté ensuite (2026-12-10) :
 
 Reste : notifications écrites en Rust encore en anglais ; Windows jamais essayé (dont dialogue de fichier et lecture audio) ; crans et configs FPS à juger en jeu.
 
+## Marque (2026-12-10)
+
+Sources : `~/Documents/cursed-apple-brand` sur le PC maison (guide, `APPLIQUER.md`). Appliqué : fond « ville suspendue » (`ui/brand/city.jpg`, remplace l'art du jeu), symbole + wordmark en barre latérale et au premier lancement, icône de fenêtre, `packaging/` (fichier `.desktop` + SVG pour l'icône sous Linux/Wayland). La maquette `tiles/app.png` n'est **pas** à reprendre.
+
+Pas appliqué (proposé par la marque, à décider) : polices Purple Purse / Faustina, coins droits, couleurs Spectre / Braise. Icône `.exe` Windows (`.ico`) à faire.
+
 ## Compiler
 
 ```

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Cursed Apple's Mods
+Comment=Mods for Deadlock
+Comment[fr]=Mods pour Deadlock
+Exec=cursed-apple-mod
+Icon=cursed-apple-mod
+Categories=Game;
+StartupWMClass=cursed-apple-mod

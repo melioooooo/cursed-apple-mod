@@ -375,3 +375,6 @@ msgstr "Issues d'OptimizationLock de Sqooky sur GameBanana (GPL-3.0), téléchar
 
 msgid "Use"
 msgstr "Utiliser"
+
+msgid "Mods for Deadlock"
+msgstr "Mods pour Deadlock"

@@ -108,11 +108,11 @@ export component HomePage inherits Rectangle {
     }
 
     Flickable {
-        content-height: content.preferred-height;
+        content-height: max(self.height, content.preferred-height);
         content := VerticalLayout {
             padding: 6px;
             spacing: 12px;
-            alignment: start;
+            alignment: end;
 
             Reveal {
                 height: head.preferred-height;
