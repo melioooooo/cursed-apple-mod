@@ -98,6 +98,8 @@ export component HomePage inherits Rectangle {
         if (p.code == "fps-missing") { return @tr("A game update erased your FPS settings."); }
         if (p.code == "dmm-active") { return @tr("Deadlock Mod Manager still manages this folder: keep it closed."); }
         if (p.code == "conflict") { return @tr("Two mods change the same files, the first one wins: {}", p.subject); }
+        if (p.code == "hidden") { return @tr("Another program's file overrides these mods, remove it from the addons folder: {}", p.subject); }
+        if (p.code == "unloadable") { return @tr("“{}” holds no file the game reads: its VPK is packed in the wrong folder.", p.subject); }
         return @tr("Older than the last game update, check them in game: {}", p.subject);
     }
 
