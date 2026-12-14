@@ -73,6 +73,7 @@ export component AppWindow inherits Window {
     in-out property <string> home-preset;
     callback home-refresh();
     callback play(bool);
+    callback play-vanilla;
     callback repair();
 
     init => {
@@ -252,6 +253,7 @@ export component AppWindow inherits Window {
                 open-mod(id) => { root.open-mod(id); }
                 preset: root.home-preset;
                 play(force) => { root.play(force); }
+                play-vanilla => { root.play-vanilla(); }
                 repair => { root.repair(); }
                 go(i) => { root.page = i; }
             }

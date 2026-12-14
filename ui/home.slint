@@ -84,6 +84,7 @@ export component HomePage inherits Rectangle {
     callback open-mod(string);
     in property <string> preset;
     callback play(bool);
+    callback play-vanilla;
     callback repair;
     callback go(int);
 
@@ -155,10 +156,10 @@ export component HomePage inherits Rectangle {
                                 primary: false;
                                 clicked => { root.play(true); }
                             }
-                            if root.state != 3 && !root.blocked: Pill {
-                                label: @tr("Find a skin");
+                            if root.state != 3: Pill {
+                                label: @tr("Play without mods");
                                 primary: false;
-                                clicked => { root.go(2); }
+                                clicked => { root.play-vanilla(); }
                             }
                             if root.state != 3 && !root.blocked: Pill {
                                 label: root.preset == "" ? @tr("Get more FPS") : "FPS · " + root.preset;

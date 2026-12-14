@@ -277,6 +277,9 @@ msgstr "Réparer"
 msgid "Play anyway"
 msgstr "Jouer quand même"
 
+msgid "Play without mods"
+msgstr "Jouer sans mods"
+
 msgid "Find a skin"
 msgstr "Trouver un skin"
 

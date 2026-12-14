@@ -332,12 +332,14 @@ impl Library {
         self.sync(game)
     }
 
-    /// Remove our previously placed `pakNN` files, then place every enabled
-    /// VPK in the lowest free slot 1..=99 without ever touching foreign files.
-    pub fn sync(&mut self, game: &GamePaths) -> io::Result<()> {
-        let addons = game.addons();
-        fs::create_dir_all(&addons)?;
+    /// Take our `pakNN` files out of the game so it starts unmodded. Mods
+    /// keep their on/off state; the next `sync` puts them back.
+    pub fn unplace(&mut self, game: &GamePaths) -> io::Result<()> {
+        self.remove_placed(&game.addons())?;
+        self.save()
+    }
 
+    fn remove_placed(&mut self, addons: &Path) -> io::Result<()> {
         for nn in self.slots.keys() {
             match fs::remove_file(addons.join(pak_name(*nn))) {
                 Ok(()) => {}
@@ -346,6 +348,15 @@ impl Library {
             }
         }
         self.slots.clear();
+        Ok(())
+    }
+
+    /// Remove our previously placed `pakNN` files, then place every enabled
+    /// VPK in the lowest free slot 1..=99 without ever touching foreign files.
+    pub fn sync(&mut self, game: &GamePaths) -> io::Result<()> {
+        let addons = game.addons();
+        fs::create_dir_all(&addons)?;
+        self.remove_placed(&addons)?;
 
         let mut enabled: Vec<usize> = (0..self.mods.len())
             .filter(|&i| self.mods[i].enabled)
@@ -668,6 +679,28 @@ mod tests {
         assert_eq!(reloaded.mods[0].id, id);
         assert_eq!(reloaded.slots, slots);
         assert_eq!(reloaded.slots.len(), 1);
+    }
+
+    #[test]
+    fn unplace_empties_addons_and_sync_restores() {
+        let mut ctx = setup();
+        let src = ctx.vpk("a.vpk", &[("materials/x.vmat_c", b"a")]);
+        let id = ctx
+            .lib
+            .add("A", Kind::Skin, None, Source::Local, vec![src])
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        let pak = ctx.game.addons().join(pak_name(1));
+        assert!(pak.exists());
+
+        ctx.lib.unplace(&ctx.game).unwrap();
+        assert!(!pak.exists());
+        assert!(ctx.lib.mods[0].enabled);
+        assert!(!ctx.lib.synced(&ctx.game));
+
+        ctx.lib.sync(&ctx.game).unwrap();
+        assert!(pak.exists());
+        assert!(ctx.lib.synced(&ctx.game));
     }
 
     #[test]

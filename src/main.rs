@@ -592,7 +592,31 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             if force {
                 launch_game(&ui, &mut app);
             } else {
+                // Put back the paks "Play without mods" took out.
+                if let Some(game) = app.game.clone()
+                    && let Err(e) = app.lib.sync(&game)
+                {
+                    app.notice = Some((format!("Could not update the addons folder: {e}"), true));
+                    show_notice(&ui, &app);
+                }
                 run_check(&ui, &mut app, true);
+            }
+        }
+    });
+
+    ui.on_play_vanilla({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            let Some(game) = app.game.clone() else { return };
+            match app.lib.unplace(&game) {
+                Ok(()) => launch_game(&ui, &mut app),
+                Err(e) => {
+                    app.notice = Some((format!("Could not take the mods out: {e}"), true));
+                    show_notice(&ui, &app);
+                }
             }
         }
     });
