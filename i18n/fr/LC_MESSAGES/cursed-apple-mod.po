@@ -588,3 +588,9 @@ msgstr "Voir la boutique"
 
 msgid "Done"
 msgstr "Terminé"
+
+msgid "{} downloads"
+msgstr "{} téléchargements"
+
+msgid "{} likes"
+msgstr "{} j'aime"

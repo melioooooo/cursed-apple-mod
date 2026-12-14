@@ -9,6 +9,7 @@ use md5::{Digest, Md5};
 use serde_json::Value;
 
 const API: &str = "https://gamebanana.com/apiv11/";
+const CORE: &str = "https://api.gamebanana.com/Core/";
 const GAME: u64 = 20948;
 /// Sounds are a separate GameBanana model whose ids overlap with mods: we
 /// shift them. Fits the UI's i32 ids.
@@ -34,7 +35,7 @@ pub struct ModSummary {
     /// Leaf category (the hero name for skins); empty when unknown.
     pub subcategory: String,
     pub downloads: u64,
-    /// The list endpoint has no download count; likes are what it offers.
+    /// Shown when the download count could not be fetched.
     pub likes: u64,
     /// Flagged by GameBanana with content ratings.
     pub rated: bool,
@@ -114,7 +115,40 @@ pub fn list(
     if let Some(id) = category {
         url.push_str(&format!("&_aFilters%5BGeneric_Category%5D={id}"));
     }
-    parse_list(&get_text(&url)?)
+    with_downloads(parse_list(&get_text(&url)?)?)
+}
+
+/// The list endpoints have no download count: fetch it for the whole page
+/// in one request to the older Core API. Best effort, the likes stay.
+fn with_downloads(mut list: Vec<ModSummary>) -> GbResult<Vec<ModSummary>> {
+    if list.is_empty() {
+        return Ok(list);
+    }
+    let query: String = list
+        .iter()
+        .map(|m| {
+            let (kind, row) = model(m.id);
+            format!("itemtype[]={kind}&itemid[]={row}&fields[]=downloads&")
+        })
+        .collect();
+    if let Ok(text) = get_text(&format!("{CORE}Item/Data?{query}return_keys=1")) {
+        let counts = parse_downloads(&text);
+        if counts.len() == list.len() {
+            for (m, n) in list.iter_mut().zip(counts) {
+                m.downloads = n;
+            }
+        }
+    }
+    Ok(list)
+}
+
+/// `[{"downloads": 123}, ...]` in request order; 0 when an item has none.
+fn parse_downloads(text: &str) -> Vec<u64> {
+    serde_json::from_str::<Vec<Value>>(text)
+        .unwrap_or_default()
+        .iter()
+        .map(|item| item.get("downloads").and_then(Value::as_u64).unwrap_or(0))
+        .collect()
 }
 
 pub fn search(query: &str, page: u32, sounds: bool) -> GbResult<Vec<ModSummary>> {
@@ -123,7 +157,7 @@ pub fn search(query: &str, page: u32, sounds: bool) -> GbResult<Vec<ModSummary>>
         "{API}Util/Search/Results?_sModelName={kind}&_idGameRow={GAME}&_sSearchString={}&_nPage={page}",
         encode(query)
     );
-    parse_list(&get_text(&url)?)
+    with_downloads(parse_list(&get_text(&url)?)?)
 }
 
 pub fn profile(id: u64) -> GbResult<ModProfile> {
@@ -471,5 +505,12 @@ mod tests {
         assert_eq!(list[0].id, SOUND_BASE + 84658);
         assert_eq!(model(list[0].id), ("Sound", 84658));
         assert_eq!(model(list[1].id), ("Mod", 84658));
+    }
+
+    #[test]
+    fn parses_download_counts() {
+        let text = r#"[{"downloads": 474272}, {"downloads": null}, {"downloads": 3025}]"#;
+        assert_eq!(parse_downloads(text), vec![474272, 0, 3025]);
+        assert!(parse_downloads("error").is_empty());
     }
 }

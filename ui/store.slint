@@ -8,6 +8,8 @@ export struct StoreCard {
     thumb: image,
     category: string,
     stat: string,
+    // stat counts downloads, else likes.
+    stat-downloads: bool,
     installed: bool,
     audio: bool,
 }
@@ -76,7 +78,7 @@ component Card inherits Rectangle {
                 overflow: elide;
             }
             Text {
-                text: root.card.installed ? @tr("Installed") + " · " + root.card.category : root.card.category + " · " + root.card.stat;
+                text: root.card.installed ? @tr("Installed") + " · " + root.card.category : root.card.category + " · " + (root.card.stat-downloads ? @tr("{} downloads", root.card.stat) : @tr("{} likes", root.card.stat));
                 color: root.card.installed ? Theme.accent : Theme.muted;
                 font-size: 11px;
                 font-family: Theme.font-family;

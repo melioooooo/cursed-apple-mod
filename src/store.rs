@@ -377,7 +377,13 @@ fn show_cards(ui: &AppWindow, app: &App) {
                 .map(|c| c.thumb)
                 .unwrap_or_default(),
             category: s.category.as_str().into(),
-            stat: format!("{} likes", count(s.likes)).into(),
+            stat: count(if s.downloads > 0 {
+                s.downloads
+            } else {
+                s.likes
+            })
+            .into(),
+            stat_downloads: s.downloads > 0,
             installed: installed.contains(&s.id),
             audio: s.id >= gamebanana::SOUND_BASE,
         })
