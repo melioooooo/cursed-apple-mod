@@ -9,6 +9,8 @@ export struct ModRow {
     hero: string,
     enabled: bool,
     conflict: string,
+    /// Another enabled mod overrides some of its files.
+    loses: bool,
     update: bool,
     portrait: image,
     picture: image,
@@ -24,6 +26,7 @@ component ModCard inherits Rectangle {
     in property <bool> menu-open;
     callback toggle;
     callback update;
+    callback put-first;
     callback remove;
     callback set-kind(string);
     callback open-menu;
@@ -66,6 +69,15 @@ component ModCard inherits Rectangle {
                 primary: true;
                 clicked => {
                     root.update();
+                }
+            }
+            if root.entry.loses && root.entry.enabled: ActionButton {
+                x: 8px;
+                y: parent.height - self.height - 8px;
+                label: @tr("Put first");
+                primary: true;
+                clicked => {
+                    root.put-first();
                 }
             }
         }
@@ -169,6 +181,7 @@ export component LibraryPage inherits Rectangle {
     callback import-file(string);
     callback browse-file;
     callback update(string);
+    callback put-first(string);
     in-out property <string> open-menu: "";
     callback toggle(string);
     callback remove(string);
@@ -286,6 +299,9 @@ export component LibraryPage inherits Rectangle {
                             }
                             update => {
                                 root.update(card.id);
+                            }
+                            put-first => {
+                                root.put-first(card.id);
                             }
                             remove => {
                                 root.open-menu = "";

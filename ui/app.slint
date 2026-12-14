@@ -137,6 +137,7 @@ export component AppWindow inherits Window {
     callback import-file(string);
     callback browse-file();
     callback update-mod(string);
+    callback put-first(string);
     in-out property <bool> store-loading;
     in-out property <string> store-error;
     in-out property <string> store-query;
@@ -308,6 +309,7 @@ export component AppWindow inherits Window {
                 import-file(path) => { root.import-file(path); }
                 browse-file => { root.browse-file(); }
                 update(id) => { root.update-mod(id); }
+                put-first(id) => { root.put-first(id); }
                 toggle(id) => {
                     root.toggle(id);
                 }

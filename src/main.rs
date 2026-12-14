@@ -664,6 +664,23 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_put_first({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id| {
+            let mut app = state.borrow_mut();
+            app.notice = None;
+            let Some(game) = app.game.clone() else {
+                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                return show_library(&weak, &app);
+            };
+            if let Err(e) = app.lib.put_first(&id, &game) {
+                app.notice = Some((e.to_string(), true));
+            }
+            show_library(&weak, &app);
+        }
+    });
+
     ui.on_remove({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -1352,6 +1369,7 @@ fn refresh_onboarding(ui: &AppWindow, app: &App) {
 
 fn refresh_library(ui: &AppWindow, app: &App) {
     let mut conflict_lines: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut losing: BTreeSet<String> = BTreeSet::new();
     let names: BTreeMap<&str, &str> = app
         .lib
         .mods
@@ -1373,6 +1391,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
             .or_default()
             .push(format!("Wins {} over {}", conflict.path, losers.join(", ")));
         for loser in &conflict.losers {
+            losing.insert(loser.clone());
             conflict_lines
                 .entry(loser.clone())
                 .or_default()
@@ -1390,7 +1409,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         .map(|group| {
             let cards: Vec<ModRow> = group
                 .iter()
-                .map(|m| mod_row(app, m, &conflict_lines))
+                .map(|m| mod_row(app, m, &conflict_lines, &losing))
                 .collect();
             ModSection {
                 kind: kind_id(group[0].kind).into(),
@@ -1497,6 +1516,7 @@ fn mod_row(
     app: &App,
     installed: &InstalledMod,
     conflicts: &BTreeMap<String, Vec<String>>,
+    losers: &BTreeSet<String>,
 ) -> ModRow {
     ModRow {
         id: installed.id.clone().into(),
@@ -1514,6 +1534,7 @@ fn mod_row(
             .map(|lines| lines.join(" · "))
             .unwrap_or_default()
             .into(),
+        loses: losers.contains(&installed.id),
         update: matches!(installed.source, library::Source::GameBanana { mod_id, .. } if app.store.updates.contains(&mod_id)),
         portrait: installed
             .hero

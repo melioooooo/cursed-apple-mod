@@ -102,6 +102,13 @@ impl Library {
                 // Older libraries stored codenames: one name per hero.
                 for m in &mut mods {
                     m.hero = m.hero.as_deref().map(hero_name);
+                    // Mods adopted from DMM before 0.1.4 had no version, so
+                    // they were never checked for updates.
+                    if let Source::GameBanana { version, .. } = &mut m.source
+                        && *version == 0
+                    {
+                        *version = m.vpks.first().map_or(0, |v| file_date(&v.stored));
+                    }
                 }
                 (mods, index.slots)
             }
@@ -317,6 +324,22 @@ impl Library {
         self.sync(game)
     }
 
+    /// Load `id` before every other mod so it wins all its conflicts, keeping
+    /// the others in their order, then place the files again.
+    pub fn put_first(&mut self, id: &str, game: &GamePaths) -> io::Result<()> {
+        self.get(id)?;
+        let mut ids: Vec<(u32, String)> = self
+            .mods
+            .iter()
+            .map(|m| (if m.id == id { 0 } else { m.order + 1 }, m.id.clone()))
+            .collect();
+        ids.sort();
+        for (rank, (_, mod_id)) in ids.iter().enumerate() {
+            self.get_mut(mod_id)?.order = rank as u32 + 1;
+        }
+        self.sync(game)
+    }
+
     pub fn set_kind(&mut self, id: &str, kind: Kind) -> io::Result<()> {
         self.get_mut(id)?.kind = kind;
         self.save()
@@ -436,6 +459,16 @@ impl Library {
             .find(|m| m.id == id)
             .ok_or_else(|| not_found(id))
     }
+}
+
+/// When the file was written, as a GameBanana-style version (unix seconds);
+/// 0 when unknown. Stands in for the version of mods we did not download.
+pub fn file_date(path: &Path) -> i64 {
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_secs() as i64)
 }
 
 fn hero_name(hero: &str) -> String {
@@ -664,7 +697,41 @@ mod tests {
         assert_eq!(conflicts.len(), 1);
         assert_eq!(conflicts[0].path, "panorama/hud/x.vxml_c");
         assert_eq!(conflicts[0].winner, first);
-        assert_eq!(conflicts[0].losers, vec![second]);
+        assert_eq!(conflicts[0].losers, vec![second.clone()]);
+
+        // The loser goes first: it now wins, and the game gets its file in pak01.
+        ctx.lib.put_first(&second, &ctx.game).unwrap();
+        let conflicts = ctx.lib.conflicts();
+        assert_eq!(conflicts[0].winner, second);
+        assert_eq!(conflicts[0].losers, vec![first]);
+        assert!(ctx.lib.synced(&ctx.game));
+        assert_eq!(
+            ctx.lib.placed()[&1],
+            ctx.lib.get(&second).unwrap().vpks[0].stored
+        );
+    }
+
+    #[test]
+    fn dmm_mods_without_version_get_their_file_date() {
+        let mut ctx = setup();
+        let id = ctx
+            .lib
+            .add(
+                "Adopted",
+                Kind::Skin,
+                None,
+                Source::GameBanana {
+                    mod_id: 1,
+                    file_ids: vec![],
+                    version: 0,
+                },
+                vec![ctx.vpk("old.vpk", &[("models/a.vmdl_c", b"a")])],
+            )
+            .unwrap();
+        let lib = Library::load(&ctx.lib.data).unwrap();
+        let m = lib.get(&id).unwrap();
+        assert!(matches!(m.source, Source::GameBanana { version, .. }
+            if version == file_date(&m.vpks[0].stored) && version > 0));
     }
 
     #[test]

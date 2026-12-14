@@ -116,7 +116,7 @@ pub fn adopt(
                     Source::GameBanana {
                         mod_id,
                         file_ids: Vec::new(),
-                        version: 0,
+                        version: files.first().map_or(0, |f| crate::library::file_date(f)),
                     },
                 )
             }
@@ -258,9 +258,9 @@ mod tests {
             &haze.source,
             Source::GameBanana {
                 file_ids,
-                version: 0,
+                version,
                 ..
-            } if file_ids.is_empty()
+            } if file_ids.is_empty() && *version > 0
         ));
 
         let local = lib
