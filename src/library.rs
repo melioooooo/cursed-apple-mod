@@ -211,6 +211,11 @@ impl Library {
             })
     }
 
+    /// Our `pakNN` slots in `addons/` and the stored VPK each one holds.
+    pub fn placed(&self) -> &BTreeMap<u8, PathBuf> {
+        &self.slots
+    }
+
     pub fn set_image(&mut self, id: &str, url: String) -> io::Result<()> {
         if let Some(m) = self.mods.iter_mut().find(|m| m.id == id) {
             m.image = Some(url);

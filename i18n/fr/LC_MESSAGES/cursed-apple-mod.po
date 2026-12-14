@@ -241,6 +241,12 @@ msgstr "Deadlock Mod Manager gère encore ce dossier : garde-le fermé."
 msgid "Two mods change the same files, the first one wins: {}"
 msgstr "Deux mods touchent les mêmes fichiers, le premier gagne : {}"
 
+msgid "Another program's file overrides these mods, remove it from the addons folder: {}"
+msgstr "Un fichier d'un autre programme écrase ces mods, retire-le du dossier addons : {}"
+
+msgid "“{}” holds no file the game reads: its VPK is packed in the wrong folder."
+msgstr "« {} » ne contient aucun fichier que le jeu lit : son VPK est rangé dans le mauvais dossier."
+
 msgid "Older than the last game update, check them in game: {}"
 msgstr "Plus anciens que la dernière mise à jour du jeu, vérifie-les en jeu : {}"
 

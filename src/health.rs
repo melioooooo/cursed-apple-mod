@@ -22,11 +22,18 @@ pub enum Code {
     DmmActive,
     Conflict,
     Outdated,
+    /// A pak we did not place sits in a lower slot and overrides a mod.
+    Hidden,
+    /// A mod holds no file the game reads (wrong folder inside the VPK).
+    Unloadable,
 }
 
 impl Code {
     pub fn blocking(self) -> bool {
-        !matches!(self, Code::DmmActive | Code::Conflict | Code::Outdated)
+        !matches!(
+            self,
+            Code::DmmActive | Code::Conflict | Code::Outdated | Code::Hidden | Code::Unloadable
+        )
     }
 
     pub fn id(self) -> &'static str {
@@ -39,6 +46,8 @@ impl Code {
             Code::DmmActive => "dmm-active",
             Code::Conflict => "conflict",
             Code::Outdated => "outdated",
+            Code::Hidden => "hidden",
+            Code::Unloadable => "unloadable",
         }
     }
 }
@@ -110,11 +119,55 @@ pub fn check(game: &GamePaths, lib: &Library, state: &CfgState) -> Vec<Problem> 
         }
     }
     found.extend(pairs.into_iter().map(|p| problem(Code::Conflict, p)));
+    found.extend(
+        hidden(game, lib)
+            .into_iter()
+            .map(|s| problem(Code::Hidden, s)),
+    );
+    for m in lib.mods.iter().filter(|m| m.enabled) {
+        if !m.vpks.iter().flat_map(|v| &v.files).any(|f| loadable(f)) {
+            found.push(problem(Code::Unloadable, &m.name));
+        }
+    }
     let old = outdated(game, lib);
     if !old.is_empty() {
         found.push(problem(Code::Outdated, old.join(", ")));
     }
     found
+}
+
+/// The game reads `models/...`, `sounds/...`; a file at the VPK root or
+/// packed under `citadel/` or `game/` is never loaded.
+fn loadable(file: &str) -> bool {
+    file.contains('/') && !file.starts_with("citadel/") && !file.starts_with("game/")
+}
+
+/// "Mod (pakNN)" for each enabled mod whose files are also in a pak we did
+/// not place, in a lower slot: the game loads that pak's copy instead.
+fn hidden(game: &GamePaths, lib: &Library) -> Vec<String> {
+    let placed = lib.placed();
+    let mut out = Vec::new();
+    for nn in (1..*placed.keys().max().unwrap_or(&0)).filter(|nn| !placed.contains_key(nn)) {
+        let Ok(foreign) = vpk::list_paths(&game.addons().join(format!("pak{nn:02}_dir.vpk")))
+        else {
+            continue;
+        };
+        for m in lib.mods.iter().filter(|m| m.enabled) {
+            let ours_after = placed
+                .iter()
+                .any(|(slot, from)| *slot > nn && m.vpks.iter().any(|v| &v.stored == from));
+            let overlap = m
+                .vpks
+                .iter()
+                .flat_map(|v| &v.files)
+                .any(|f| f.contains('/') && foreign.contains(f));
+            let entry = format!("{} (pak{nn:02})", m.name);
+            if ours_after && overlap && !out.contains(&entry) {
+                out.push(entry);
+            }
+        }
+    }
+    out
 }
 
 /// Enabled GameBanana mods whose files predate the last game update.
@@ -209,6 +262,40 @@ mod tests {
 
         std::fs::remove_file(game.addons().join("pak01_dir.vpk")).unwrap();
         assert_eq!(check(&game, &lib, &state)[0].code, Code::OutOfSync);
+    }
+
+    #[test]
+    fn finds_hidden_and_unloadable_mods() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        std::fs::create_dir_all(game.addons()).unwrap();
+        std::fs::write(game.gameinfo(), GI).unwrap();
+        // Another program's pak sits in slot 1 before we sync.
+        let foreign = vpk::synthetic(&[("sounds/a.vsnd_c", b"theirs")]);
+        std::fs::write(game.addons().join("pak01_dir.vpk"), foreign).unwrap();
+        let mut lib = Library::load(&tmp.path().join("data")).unwrap();
+        let mut add = |name: &str, path: &str| {
+            let file = tmp.path().join(format!("{name}.vpk"));
+            std::fs::write(&file, vpk::synthetic(&[(path, b"ours")])).unwrap();
+            let id = lib
+                .add(name, Kind::Audio, None, Source::Local, vec![file])
+                .unwrap();
+            lib.set_enabled(&id, true, &game).unwrap();
+        };
+        add("shadowed", "sounds/a.vsnd_c");
+        add("misfolded", "citadel/sounds/b.vsnd_c");
+
+        let found = check(&game, &lib, &CfgState::default());
+        assert_eq!(
+            found,
+            vec![
+                problem(Code::Hidden, "shadowed (pak01)"),
+                problem(Code::Unloadable, "misfolded"),
+            ]
+        );
+        assert!(found.iter().all(|p| !p.code.blocking()));
     }
 
     /// Read only: what the checks say about this machine's real setup.
