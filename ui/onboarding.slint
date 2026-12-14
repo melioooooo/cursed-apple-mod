@@ -1,6 +1,9 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Diamond, DoubleRule, SectionLabel, TextField } from "widgets.slint";
+import { ActionButton, Chip, Diamond, DoubleRule, SectionLabel, TextField } from "widgets.slint";
+import { CfgStop } from "cfg.slint";
 
+/// First launch in three steps: the game, mods from Deadlock Mod Manager
+/// (skipped when there are none), then an FPS level.
 export component OnboardingOverlay inherits Rectangle {
     in property <bool> has-game: false;
     in property <int> dmm-count: 0;
@@ -9,12 +12,33 @@ export component OnboardingOverlay inherits Rectangle {
     in-out property <string> game-path: "";
     in property <image> symbol;
     in property <image> wordmark;
+    in property <[CfgStop]> fps-stops;
+    in property <string> fps-picked;
     callback detect();
     callback use-path(string);
     callback takeover();
-    callback finish();
+    callback select-fps(string);
+    // store: open the Store afterwards instead of Home.
+    callback finish(bool);
+
+    property <int> step: 0;
+    property <bool> change-folder: !root.has-game;
+    // Fixed when the overlay opens, so taking over the mods keeps the count.
+    property <bool> with-dmm: false;
+    init => {
+        root.with-dmm = root.dmm-count > 0;
+    }
+    changed dmm-count => {
+        if (root.dmm-count > 0) {
+            root.with-dmm = true;
+        }
+    }
+    property <int> steps: root.with-dmm ? 3 : 2;
+    property <int> shown: root.step == 2 && !root.with-dmm ? 2 : root.step + 1;
 
     background: #0e1210f2;
+    // Swallow clicks meant for the app behind.
+    TouchArea { }
 
     VerticalLayout {
         alignment: center;
@@ -48,7 +72,7 @@ export component OnboardingOverlay inherits Rectangle {
                     }
                     Rectangle { horizontal-stretch: 1; }
                     Text {
-                        text: @tr("FIRST LAUNCH");
+                        text: @tr("STEP {} OF {}", root.shown, root.steps);
                         color: Theme.muted;
                         font-size: 12px;
                         font-family: Theme.font-label;
@@ -59,73 +83,140 @@ export component OnboardingOverlay inherits Rectangle {
 
                 DoubleRule { }
 
-                Text {
-                    text: root.has-game
-                        ? @tr("Deadlock is ready. Your addons folder and gameinfo.gi will be updated when you continue.")
-                        : @tr("Deadlock was not found. Point to the folder that contains game/citadel, or continue and set it later in Settings.");
-                    color: Theme.ink;
-                    font-size: 14px;
-                    font-family: Theme.font-family;
-                    wrap: word-wrap;
-                }
-
-                SectionLabel {
-                    text: @tr("DEADLOCK FOLDER");
-                }
-
-                HorizontalLayout {
-                    spacing: Theme.space-s;
-                    TextField {
-                        horizontal-stretch: 1;
-                        text <=> root.game-path;
-                        placeholder: @tr("Path to the Deadlock folder");
+                // Step 1: the game.
+                if root.step == 0: VerticalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: root.has-game ? @tr("Deadlock is installed, you're all set.")
+                            : @tr("Where is Deadlock installed?");
+                        color: Theme.ink;
+                        font-size: 20px;
+                        font-weight: 700;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
                     }
-                    ActionButton {
-                        label: @tr("Use path");
-                        primary: true;
-                        active: !root.busy;
-                        clicked => {
-                            root.use-path(root.game-path);
+                    Text {
+                        text: root.has-game ? root.game-path
+                            : @tr("Steam did not tell us. Pick the Deadlock folder, the one with the game folder inside.");
+                        color: Theme.muted;
+                        font-size: 13px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
+                    if root.has-game && !root.change-folder: HorizontalLayout {
+                        alignment: start;
+                        ActionButton {
+                            label: @tr("Use another folder");
+                            clicked => {
+                                root.change-folder = true;
+                            }
                         }
                     }
-                    ActionButton {
-                        label: @tr("Detect");
-                        active: !root.busy;
-                        clicked => {
-                            root.detect();
-                        }
-                    }
-                }
-
-                if root.dmm-count > 0: Rectangle {
-                    background: Theme.background;
-                    border-width: Theme.hairline;
-                    border-color: Theme.rule;
-
-                    VerticalLayout {
-                        padding: Theme.space-m;
+                    if root.change-folder: HorizontalLayout {
                         spacing: Theme.space-s;
-
-                        SectionLabel {
-                            text: @tr("DEADLOCK MOD MANAGER");
+                        TextField {
+                            horizontal-stretch: 1;
+                            text <=> root.game-path;
+                            placeholder: @tr("Path to the Deadlock folder");
+                            accepted(path) => {
+                                root.use-path(path);
+                            }
                         }
+                        ActionButton {
+                            label: @tr("Use path");
+                            active: !root.busy;
+                            clicked => {
+                                root.use-path(root.game-path);
+                            }
+                        }
+                        ActionButton {
+                            label: @tr("Detect");
+                            active: !root.busy;
+                            clicked => {
+                                root.detect();
+                            }
+                        }
+                    }
+                }
+
+                // Step 2: mods already installed by Deadlock Mod Manager.
+                if root.step == 1: VerticalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: root.dmm-count > 0
+                            ? @tr("You already have {} mod(s) from Deadlock Mod Manager.", root.dmm-count)
+                            : @tr("Your mods are here, in My mods.");
+                        color: Theme.ink;
+                        font-size: 20px;
+                        font-weight: 700;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
+                    if root.dmm-count > 0: Text {
+                        text: @tr("Bring them here to manage everything in one place. Close Deadlock Mod Manager first: while open, it can undo the changes.");
+                        color: Theme.muted;
+                        font-size: 13px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
+                    if root.dmm-count > 0: HorizontalLayout {
+                        alignment: start;
+                        ActionButton {
+                            label: @tr("Bring {} mod(s) here", root.dmm-count);
+                            primary: true;
+                            active: !root.busy;
+                            clicked => {
+                                root.takeover();
+                            }
+                        }
+                    }
+                }
+
+                // Step 3: an FPS level.
+                if root.step == 2: VerticalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: @tr("Prettier or faster?");
+                        color: Theme.ink;
+                        font-size: 20px;
+                        font-weight: 700;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: @tr("Pick a level for your graphics settings. You can change it any time in FPS.");
+                        color: Theme.muted;
+                        font-size: 13px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
                         Text {
-                            text: @tr("{} mod(s) installed by Deadlock Mod Manager were found. Quit DMM first: its open window can rewrite the addons folder.", root.dmm-count);
-                            color: Theme.ink;
+                            text: @tr("Prettier");
+                            color: Theme.muted;
                             font-size: 12px;
                             font-family: Theme.font-family;
-                            wrap: word-wrap;
+                            vertical-alignment: center;
                         }
-                        HorizontalLayout {
-                            spacing: Theme.space-s;
-                            ActionButton {
-                                label: @tr("Take over {} mod(s)", root.dmm-count);
-                                active: !root.busy;
+                        Rectangle { width: Theme.space-s; }
+                        // Our levels only: community configs need a download.
+                        for stop in root.fps-stops: HorizontalLayout {
+                            padding-right: stop.community ? 0 : 6px;
+                            if !stop.community: Chip {
+                                label: stop.label;
+                                current: root.fps-picked == stop.id;
                                 clicked => {
-                                    root.takeover();
+                                    root.select-fps(stop.id);
                                 }
                             }
-                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        Text {
+                            text: @tr("Faster");
+                            color: Theme.muted;
+                            font-size: 12px;
+                            font-family: Theme.font-family;
+                            vertical-alignment: center;
                         }
                     }
                 }
@@ -142,13 +233,40 @@ export component OnboardingOverlay inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: Theme.space-s;
+                    if root.step > 0: ActionButton {
+                        label: @tr("Back");
+                        clicked => {
+                            root.step = root.step == 2 && !root.with-dmm ? 0 : root.step - 1;
+                        }
+                    }
                     Rectangle { horizontal-stretch: 1; }
-                    ActionButton {
-                        label: root.has-game ? @tr("Start") : @tr("Set up later");
+                    if root.step == 0 && !root.has-game: ActionButton {
+                        label: @tr("Set up later");
+                        clicked => {
+                            root.finish(false);
+                        }
+                    }
+                    if root.step < 2: ActionButton {
+                        label: root.step == 1 && root.dmm-count > 0 ? @tr("Skip") : @tr("Next");
+                        primary: root.step == 0;
+                        active: !root.busy && root.has-game;
+                        clicked => {
+                            root.step = root.step == 0 && !root.with-dmm ? 2 : root.step + 1;
+                        }
+                    }
+                    if root.step == 2: ActionButton {
+                        label: @tr("Browse the Store");
+                        active: !root.busy;
+                        clicked => {
+                            root.finish(true);
+                        }
+                    }
+                    if root.step == 2: ActionButton {
+                        label: @tr("Done");
                         primary: true;
                         active: !root.busy;
                         clicked => {
-                            root.finish();
+                            root.finish(false);
                         }
                     }
                 }

@@ -1,7 +1,9 @@
 //! Pre-launch checks and their repairs. Nothing here deletes a user's file:
 //! a broken mod is only switched off.
 
+use std::collections::HashMap;
 use std::io;
+use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::cfg::{self, CfgState};
@@ -72,17 +74,22 @@ fn problem(code: Code, subject: impl Into<String>) -> Problem {
 /// Reads every enabled mod: run it off the UI thread.
 pub fn check(game: &GamePaths, lib: &Library, state: &CfgState) -> Vec<Problem> {
     let mut found = Vec::new();
+    let cache_file = lib.data().join(VERIFIED);
+    let mut cache: HashMap<PathBuf, Stamp> = std::fs::read(&cache_file)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let before = cache.clone();
     for m in lib.mods.iter().filter(|m| m.enabled) {
-        if !m
-            .vpks
-            .iter()
-            .all(|v| vpk::verify(&v.stored).unwrap_or(false))
-        {
+        if !m.vpks.iter().all(|v| verified(&v.stored, &mut cache)) {
             found.push(Problem {
                 id: m.id.clone(),
                 ..problem(Code::Damaged, &m.name)
             });
         }
+    }
+    if cache != before {
+        let _ = std::fs::write(&cache_file, serde_json::to_vec(&cache).unwrap_or_default());
     }
     if !lib.synced(game) {
         found.push(problem(Code::OutOfSync, ""));
@@ -134,6 +141,37 @@ pub fn check(game: &GamePaths, lib: &Library, state: &CfgState) -> Vec<Problem> 
         found.push(problem(Code::Outdated, old.join(", ")));
     }
     found
+}
+
+/// Checked files, so a check only reads the ones that changed since.
+const VERIFIED: &str = "verified.json";
+
+/// Size and modification time (ns) of a file that passed `vpk::verify`.
+type Stamp = (u64, u128);
+
+fn stamp(path: &Path) -> Option<Stamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    let modified = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some((meta.len(), modified.as_nanos()))
+}
+
+/// shortcut: a file corrupted without its size or date changing passes;
+/// the checksums are read again whenever either changes.
+fn verified(path: &Path, cache: &mut HashMap<PathBuf, Stamp>) -> bool {
+    let Some(now) = stamp(path) else {
+        cache.remove(path);
+        return false;
+    };
+    if cache.get(path) == Some(&now) {
+        return true;
+    }
+    let ok = vpk::verify(path).unwrap_or(false);
+    if ok {
+        cache.insert(path.to_path_buf(), now);
+    } else {
+        cache.remove(path);
+    }
+    ok
 }
 
 /// The game reads `models/...`, `sounds/...`; a file at the VPK root or

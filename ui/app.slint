@@ -396,11 +396,22 @@ export component AppWindow inherits Window {
         use-path(path) => {
             root.onboard-use-path(path);
         }
+        fps-stops: root.cfg-stops;
+        fps-picked: root.cfg-focus;
         takeover => {
             root.onboard-takeover();
         }
-        finish => {
+        select-fps(id) => {
+            root.cfg-select(id);
+        }
+        finish(store) => {
+            if (root.has-game && root.cfg-focus != root.cfg-active) {
+                root.cfg-apply-focus();
+            }
             root.onboard-finish();
+            if (store) {
+                root.page = 2;
+            }
         }
     }
 }

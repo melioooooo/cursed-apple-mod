@@ -945,16 +945,8 @@ fn onboarding_game(ui: &AppWindow, app: &mut App, found: game::GamePaths) {
     save_settings(app);
     refresh_onboarding(ui, app);
     refresh_settings(ui, app);
-    let count = app.dmm.as_ref().map_or(0, Vec::len);
-    ui.set_onboarding_status(
-        if count > 0 {
-            format!("Deadlock found. {count} mod(s) from Deadlock Mod Manager can be taken over.")
-        } else {
-            "Deadlock found. The addons folder and gameinfo.gi will be set up when you start."
-                .to_string()
-        }
-        .into(),
-    );
+    // The step itself now says the game was found.
+    ui.set_onboarding_status("".into());
 }
 
 fn takeover_dmm(weak: &slint::Weak<AppWindow>, state: &Rc<RefCell<App>>) {
@@ -1368,34 +1360,27 @@ fn refresh_onboarding(ui: &AppWindow, app: &App) {
 }
 
 fn refresh_library(ui: &AppWindow, app: &App) {
-    let mut conflict_lines: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut losing: BTreeSet<String> = BTreeSet::new();
-    let names: BTreeMap<&str, &str> = app
-        .lib
-        .mods
-        .iter()
-        .map(|m| (m.id.as_str(), m.name.as_str()))
-        .collect();
-    for conflict in app.lib.conflicts() {
-        let winner = names
-            .get(conflict.winner.as_str())
-            .copied()
-            .unwrap_or(conflict.winner.as_str());
-        let losers: Vec<&str> = conflict
-            .losers
+    // Mod id -> names of the mods it beats / is beaten by, each once.
+    let mut beats: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut beaten_by: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let name = |id: &str| {
+        app.lib
+            .mods
             .iter()
-            .map(|id| names.get(id.as_str()).copied().unwrap_or(id.as_str()))
-            .collect();
-        conflict_lines
-            .entry(conflict.winner.clone())
-            .or_default()
-            .push(format!("Wins {} over {}", conflict.path, losers.join(", ")));
+            .find(|m| m.id == id)
+            .map_or(id, |m| m.name.as_str())
+            .to_string()
+    };
+    for conflict in app.lib.conflicts() {
         for loser in &conflict.losers {
-            losing.insert(loser.clone());
-            conflict_lines
+            beats
+                .entry(conflict.winner.clone())
+                .or_default()
+                .insert(name(loser));
+            beaten_by
                 .entry(loser.clone())
                 .or_default()
-                .push(format!("Overridden by {winner} for {}", conflict.path));
+                .insert(name(&conflict.winner));
         }
     }
 
@@ -1409,7 +1394,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         .map(|group| {
             let cards: Vec<ModRow> = group
                 .iter()
-                .map(|m| mod_row(app, m, &conflict_lines, &losing))
+                .map(|m| mod_row(app, m, &beats, &beaten_by))
                 .collect();
             ModSection {
                 kind: kind_id(group[0].kind).into(),
@@ -1515,9 +1500,15 @@ fn portrait_for(app: &App, hero: &str) -> Image {
 fn mod_row(
     app: &App,
     installed: &InstalledMod,
-    conflicts: &BTreeMap<String, Vec<String>>,
-    losers: &BTreeSet<String>,
+    beats: &BTreeMap<String, BTreeSet<String>>,
+    beaten_by: &BTreeMap<String, BTreeSet<String>>,
 ) -> ModRow {
+    let names = |map: &BTreeMap<String, BTreeSet<String>>| -> slint::SharedString {
+        map.get(&installed.id)
+            .map(|set| set.iter().cloned().collect::<Vec<_>>().join(", "))
+            .unwrap_or_default()
+            .into()
+    };
     ModRow {
         id: installed.id.clone().into(),
         name: installed.name.clone().into(),
@@ -1529,12 +1520,8 @@ fn mod_row(
             .unwrap_or_default()
             .into(),
         enabled: installed.enabled,
-        conflict: conflicts
-            .get(&installed.id)
-            .map(|lines| lines.join(" · "))
-            .unwrap_or_default()
-            .into(),
-        loses: losers.contains(&installed.id),
+        beats: names(beats),
+        beaten_by: names(beaten_by),
         update: matches!(installed.source, library::Source::GameBanana { mod_id, .. } if app.store.updates.contains(&mod_id)),
         portrait: installed
             .hero

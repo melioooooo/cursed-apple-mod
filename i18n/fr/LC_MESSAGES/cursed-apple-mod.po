@@ -247,6 +247,15 @@ msgstr "Un fichier d'un autre programme écrase ces mods, retire-le du dossier a
 msgid "“{}” holds no file the game reads: its VPK is packed in the wrong folder."
 msgstr "« {} » ne contient aucun fichier que le jeu lit : son VPK est rangé dans le mauvais dossier."
 
+msgid "Partly hidden by {}"
+msgstr "En partie masqué par {}"
+
+msgid "Takes over part of {}"
+msgstr "Remplace une partie de {}"
+
+msgid "Click again to delete"
+msgstr "Recliquer pour supprimer"
+
 msgid "Put first"
 msgstr "Passer devant"
 
@@ -528,3 +537,54 @@ msgstr "Les configs de la communauté viennent d'OptimizationLock de Sqooky sur 
 
 msgid "Save my lines"
 msgstr "Enregistrer mes lignes"
+
+msgid "STEP {} OF {}"
+msgstr "ÉTAPE {} SUR {}"
+
+msgid "Deadlock is installed, you're all set."
+msgstr "Deadlock est installé, tout est prêt."
+
+msgid "Where is Deadlock installed?"
+msgstr "Où est installé Deadlock ?"
+
+msgid "Steam did not tell us. Pick the Deadlock folder, the one with the game folder inside."
+msgstr "Steam ne nous l'a pas dit. Choisis le dossier Deadlock, celui qui contient le dossier game."
+
+msgid "Use another folder"
+msgstr "Utiliser un autre dossier"
+
+msgid "You already have {} mod(s) from Deadlock Mod Manager."
+msgstr "Tu as déjà {} mod(s) de Deadlock Mod Manager."
+
+msgid "Your mods are here, in My mods."
+msgstr "Tes mods sont là, dans Mes mods."
+
+msgid "Bring them here to manage everything in one place. Close Deadlock Mod Manager first: while open, it can undo the changes."
+msgstr "Récupère-les ici pour tout gérer au même endroit. Ferme d'abord Deadlock Mod Manager : ouvert, il peut annuler les changements."
+
+msgid "Bring {} mod(s) here"
+msgstr "Récupérer {} mod(s)"
+
+msgid "Prettier or faster?"
+msgstr "Plus beau ou plus fluide ?"
+
+msgid "Pick a level for your graphics settings. You can change it any time in FPS."
+msgstr "Choisis un niveau pour tes réglages graphiques. Tu pourras le changer à tout moment dans FPS."
+
+msgid "Prettier"
+msgstr "Plus beau"
+
+msgid "Faster"
+msgstr "Plus fluide"
+
+msgid "Skip"
+msgstr "Passer"
+
+msgid "Next"
+msgstr "Suivant"
+
+msgid "Browse the Store"
+msgstr "Voir la boutique"
+
+msgid "Done"
+msgstr "Terminé"

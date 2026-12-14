@@ -8,9 +8,10 @@ export struct ModRow {
     kind: string,
     hero: string,
     enabled: bool,
-    conflict: string,
-    /// Another enabled mod overrides some of its files.
-    loses: bool,
+    /// Names of the enabled mods whose files this one replaces in game.
+    beats: string,
+    /// Names of the enabled mods that replace some of this one's files.
+    beaten-by: string,
     update: bool,
     portrait: image,
     picture: image,
@@ -71,7 +72,7 @@ component ModCard inherits Rectangle {
                     root.update();
                 }
             }
-            if root.entry.loses && root.entry.enabled: ActionButton {
+            if root.entry.beaten-by != "" && root.entry.enabled: ActionButton {
                 x: 8px;
                 y: parent.height - self.height - 8px;
                 label: @tr("Put first");
@@ -93,10 +94,12 @@ component ModCard inherits Rectangle {
                 overflow: elide;
             }
             Text {
-                text: root.entry.conflict != "" ? root.entry.conflict
+                text: root.entry.beaten-by != "" ? @tr("Partly hidden by {}", root.entry.beaten-by)
+                    : root.entry.beats != "" ? @tr("Takes over part of {}", root.entry.beats)
                     : root.entry.hero != "" ? root.entry.hero + " · " + root.kind-label(root.entry.kind)
                     : root.kind-label(root.entry.kind);
-                color: root.entry.conflict != "" ? Theme.danger : Theme.muted;
+                color: root.entry.beaten-by != "" ? Theme.danger
+                    : root.entry.beats != "" ? Theme.accent : Theme.muted;
                 font-family: Theme.font-family;
                 font-size: 12px;
                 overflow: elide;
@@ -153,11 +156,18 @@ component ModCard inherits Rectangle {
                     }
                 }
             }
+            // Two clicks: uninstalling deletes the mod's files.
+            property <bool> confirm: false;
             ActionButton {
-                label: @tr("Uninstall");
+                label: confirm ? @tr("Click again to delete") : @tr("Uninstall");
                 danger: true;
+                primary: confirm;
                 clicked => {
-                    root.remove();
+                    if (confirm) {
+                        root.remove();
+                    } else {
+                        confirm = true;
+                    }
                 }
             }
             ActionButton {

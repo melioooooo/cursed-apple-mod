@@ -218,6 +218,11 @@ impl Library {
             })
     }
 
+    /// Folder holding `library.json` and the stored mods.
+    pub fn data(&self) -> &Path {
+        &self.data
+    }
+
     /// Our `pakNN` slots in `addons/` and the stored VPK each one holds.
     pub fn placed(&self) -> &BTreeMap<u8, PathBuf> {
         &self.slots
