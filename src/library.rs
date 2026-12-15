@@ -12,8 +12,12 @@ use crate::game::GamePaths;
 use crate::vpk;
 
 const STORE: &str = "store";
+const TRASH: &str = "trash";
+const TRASH_ENTRY: &str = "entry.json";
 const INDEX: &str = "library.json";
 const MAX_SLOT: u8 = 99;
+pub const TRASH_DAYS: u64 = 7;
+const DAY_SECS: u64 = 24 * 60 * 60;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "type")]
@@ -47,6 +51,25 @@ pub struct InstalledMod {
     /// GameBanana preview picture; empty when the mod has none.
     #[serde(default)]
     pub image: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct TrashEntry {
+    #[serde(rename = "mod")]
+    mod_entry: InstalledMod,
+    /// Names of profiles where the mod was enabled.
+    profiles: Vec<String>,
+    /// Position of the mod in each profile's enabled list.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    positions: BTreeMap<String, usize>,
+    removed_at: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrashItem {
+    pub id: String,
+    pub name: String,
+    pub removed_at: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -563,15 +586,118 @@ impl Library {
             .position(|m| m.id == id)
             .ok_or_else(|| not_found(id))?;
         let removed = self.mods.remove(index);
+        let mut profiles = Vec::new();
+        let mut positions = BTreeMap::new();
         for profile in &mut self.profiles {
-            profile.enabled.retain(|enabled| enabled != id);
+            if let Some(pos) = profile.enabled.iter().position(|enabled| enabled == id) {
+                profiles.push(profile.name.clone());
+                positions.insert(profile.name.clone(), pos);
+                profile.enabled.remove(pos);
+            }
         }
-        match fs::remove_dir_all(self.data.join(STORE).join(&removed.id)) {
-            Ok(()) => {}
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-            Err(e) => return Err(e),
+        let trash_dir = self.data.join(TRASH).join(&removed.id);
+        if trash_dir.exists() {
+            fs::remove_dir_all(&trash_dir)?;
         }
+        fs::create_dir_all(&trash_dir)?;
+        let store_dir = self.data.join(STORE).join(&removed.id);
+        if store_dir.exists() {
+            for item in fs::read_dir(&store_dir)? {
+                let item = item?;
+                move_file(&item.path(), &trash_dir.join(item.file_name()))?;
+            }
+            let _ = fs::remove_dir_all(&store_dir);
+        }
+        let entry = TrashEntry {
+            mod_entry: removed,
+            profiles,
+            positions,
+            removed_at: now_unix(),
+        };
+        write_trash_entry(&trash_dir, &entry)?;
         self.sync(game)
+    }
+
+    /// Removed mods, newest first.
+    #[allow(dead_code)] // wired to the UI in a later task
+    pub fn trash(&self) -> Vec<TrashItem> {
+        let mut items = read_trash(&self.data)
+            .into_iter()
+            .map(|(_, entry)| TrashItem {
+                id: entry.mod_entry.id,
+                name: entry.mod_entry.name,
+                removed_at: entry.removed_at,
+            })
+            .collect::<Vec<_>>();
+        items.sort_by_key(|item| std::cmp::Reverse(item.removed_at));
+        items
+    }
+
+    #[allow(dead_code)] // wired to the UI in a later task
+    pub fn restore(&mut self, id: &str, game: &GamePaths) -> io::Result<()> {
+        crate::game::ensure_closed()?;
+        if self.mods.iter().any(|m| m.id == id) {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("mod {id} is already installed"),
+            ));
+        }
+        let trash_dir = self.data.join(TRASH).join(id);
+        let raw = fs::read(trash_dir.join(TRASH_ENTRY))?;
+        let mut entry: TrashEntry = serde_json::from_slice(&raw).map_err(|e| {
+            io::Error::new(io::ErrorKind::InvalidData, format!("{TRASH_ENTRY}: {e}"))
+        })?;
+        let store_dir = self.data.join(STORE).join(id);
+        for vpk in &entry.mod_entry.vpks {
+            let name = vpk.stored.file_name().ok_or_else(|| not_found(id))?;
+            if !trash_dir.join(name).exists() {
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    format!("trash entry {id} is missing {}", name.to_string_lossy()),
+                ));
+            }
+        }
+        fs::create_dir_all(&store_dir)?;
+        for vpk in &mut entry.mod_entry.vpks {
+            let name = vpk
+                .stored
+                .file_name()
+                .ok_or_else(|| not_found(id))?
+                .to_os_string();
+            let target = store_dir.join(&name);
+            move_file(&trash_dir.join(&name), &target)?;
+            vpk.stored = target;
+        }
+        entry.mod_entry.id = id.to_string();
+        self.mods.push(entry.mod_entry);
+        for name in &entry.profiles {
+            let Some(profile) = self.profiles.iter_mut().find(|p| &p.name == name) else {
+                continue;
+            };
+            if profile.enabled.iter().any(|enabled| enabled == id) {
+                continue;
+            }
+            let pos = entry
+                .positions
+                .get(name)
+                .copied()
+                .unwrap_or(profile.enabled.len())
+                .min(profile.enabled.len());
+            profile.enabled.insert(pos, id.to_string());
+        }
+        let _ = fs::remove_dir_all(&trash_dir);
+        let enabled = self.profiles[self.active].enabled.clone();
+        self.apply_enabled(&enabled, game)
+    }
+
+    /// Drop trash entries older than seven days.
+    pub fn purge_trash(&self, now: u64) {
+        let max_age = TRASH_DAYS * DAY_SECS;
+        for (dir, entry) in read_trash(&self.data) {
+            if now.saturating_sub(entry.removed_at) > max_age {
+                let _ = fs::remove_dir_all(dir);
+            }
+        }
     }
 
     /// Take our `pakNN` files out of the game so it starts unmodded. Mods
@@ -706,6 +832,40 @@ fn profile_not_found(index: usize) -> io::Error {
         io::ErrorKind::InvalidInput,
         format!("profile {index} not found"),
     )
+}
+
+fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn write_trash_entry(dir: &Path, entry: &TrashEntry) -> io::Result<()> {
+    let json = serde_json::to_vec_pretty(entry)
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    fs::write(dir.join(TRASH_ENTRY), json)
+}
+
+fn read_trash(data: &Path) -> Vec<(PathBuf, TrashEntry)> {
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(data.join(TRASH)) else {
+        return out;
+    };
+    for item in entries.flatten() {
+        let dir = item.path();
+        if !dir.is_dir() {
+            continue;
+        }
+        let Ok(raw) = fs::read(dir.join(TRASH_ENTRY)) else {
+            continue;
+        };
+        let Ok(entry) = serde_json::from_slice::<TrashEntry>(&raw) else {
+            continue;
+        };
+        out.push((dir, entry));
+    }
+    out
 }
 
 fn enabled_ids(mods: &[InstalledMod]) -> Vec<String> {
@@ -1245,6 +1405,149 @@ mod tests {
         assert_eq!(ctx.lib.profiles()[i].name, "Fun (2)");
         let i = ctx.lib.create_profile("Fun").unwrap();
         assert_eq!(ctx.lib.profiles()[i].name, "Fun (3)");
+    }
+
+    #[test]
+    fn remove_moves_to_trash() {
+        let mut ctx = setup();
+        let id = ctx
+            .lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![ctx.vpk("a.vpk", &[("sounds/a.vsnd_c", b"a")])],
+            )
+            .unwrap();
+        let store = ctx.lib.data.join(STORE).join(&id);
+
+        ctx.lib.remove(&id, &ctx.game).unwrap();
+        assert!(!store.exists());
+        let trash = ctx.lib.trash();
+        assert_eq!(trash.len(), 1);
+        assert_eq!(trash[0].id, id);
+        assert_eq!(trash[0].name, "A");
+        assert!(ctx.lib.mods.is_empty());
+        assert!(ctx.lib.placed().is_empty());
+    }
+
+    #[test]
+    fn restore_brings_back_state_in_each_profile() {
+        let mut ctx = setup();
+        let id = ctx
+            .lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![ctx.vpk("a.vpk", &[("sounds/a.vsnd_c", b"a")])],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        ctx.lib.rename_profile(0, "A").unwrap();
+        let b = ctx.lib.create_profile("B").unwrap();
+        let c = ctx.lib.create_profile("C").unwrap();
+        ctx.lib.switch_profile(c, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&id, false, &ctx.game).unwrap();
+        ctx.lib.switch_profile(0, &ctx.game).unwrap();
+        assert_eq!(ctx.lib.profiles()[b].enabled, vec![id.clone()]);
+        assert!(ctx.lib.profiles()[c].enabled.is_empty());
+
+        ctx.lib.remove(&id, &ctx.game).unwrap();
+        assert!(ctx.lib.mods.is_empty());
+        ctx.lib.restore(&id, &ctx.game).unwrap();
+
+        assert!(ctx.lib.profiles()[0].enabled.contains(&id));
+        assert!(ctx.lib.profiles()[b].enabled.contains(&id));
+        assert!(!ctx.lib.profiles()[c].enabled.contains(&id));
+        assert!(ctx.lib.mods[0].enabled);
+        assert!(ctx.lib.data.join(STORE).join(&id).is_dir());
+        assert!(ctx.lib.synced(&ctx.game));
+        assert!(!ctx.lib.placed().is_empty());
+        assert!(ctx.lib.trash().is_empty());
+
+        ctx.lib.switch_profile(c, &ctx.game).unwrap();
+        assert!(!ctx.lib.mods[0].enabled);
+        assert!(ctx.lib.placed().is_empty());
+    }
+
+    #[test]
+    fn restore_refuses_when_reinstalled() {
+        let mut ctx = setup();
+        let id = ctx
+            .lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![ctx.vpk("a.vpk", &[("sounds/a.vsnd_c", b"a")])],
+            )
+            .unwrap();
+        ctx.lib.remove(&id, &ctx.game).unwrap();
+        let again = ctx
+            .lib
+            .add(
+                "A2",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![ctx.vpk("b.vpk", &[("sounds/b.vsnd_c", b"b")])],
+            )
+            .unwrap();
+        assert_eq!(again, id);
+
+        let err = ctx.lib.restore(&id, &ctx.game).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(ctx.lib.mods.len(), 1);
+        assert_eq!(ctx.lib.mods[0].name, "A2");
+        assert_eq!(ctx.lib.trash().len(), 1);
+    }
+
+    #[test]
+    fn purge_drops_old_entries() {
+        let mut ctx = setup();
+        let ids: Vec<String> = ["a", "b"]
+            .iter()
+            .map(|name| {
+                ctx.lib
+                    .add(
+                        name,
+                        Kind::Audio,
+                        None,
+                        Source::Local,
+                        vec![
+                            ctx.vpk(
+                                &format!("{name}.vpk"),
+                                &[(&format!("sounds/{name}.vsnd_c"), name.as_bytes())],
+                            ),
+                        ],
+                    )
+                    .unwrap()
+            })
+            .collect();
+        for id in &ids {
+            ctx.lib.remove(id, &ctx.game).unwrap();
+        }
+        let now = now_unix();
+        let set_removed_at = |id: &str, at: u64| {
+            let file = ctx.lib.data.join(TRASH).join(id).join(TRASH_ENTRY);
+            let mut json: serde_json::Value =
+                serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+            json["removed_at"] = serde_json::json!(at);
+            fs::write(&file, serde_json::to_vec_pretty(&json).unwrap()).unwrap();
+        };
+        set_removed_at(&ids[0], now - 8 * DAY_SECS);
+        set_removed_at(&ids[1], now - 6 * DAY_SECS);
+
+        ctx.lib.purge_trash(now);
+        let left = ctx.lib.trash();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, ids[1]);
+        assert!(!ctx.lib.data.join(TRASH).join(&ids[0]).exists());
+        assert!(ctx.lib.data.join(TRASH).join(&ids[1]).exists());
     }
 
     #[test]

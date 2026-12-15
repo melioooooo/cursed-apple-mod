@@ -159,6 +159,11 @@ fn main() -> Result<(), slint::PlatformError> {
             Library::new(&data)
         }
     };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    lib.purge_trash(now);
 
     // Deadlock updates and other managers may rewrite gameinfo.gi: repair at
     // every launch, and re-place our paks if a slot was removed.
