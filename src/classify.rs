@@ -70,6 +70,55 @@ fn kind_of_path(path: &str) -> Kind {
     }
 }
 
+/// Every hero, by the name `canonical_hero` gives, in alphabetical order.
+pub const HEROES: &[&str] = &[
+    "abrams",
+    "apollo",
+    "baba",
+    "bebop",
+    "billy",
+    "calico",
+    "celeste",
+    "deadman danny",
+    "doorman",
+    "drifter",
+    "dynamo",
+    "graves",
+    "grey talon",
+    "haze",
+    "holliday",
+    "infernus",
+    "ivy",
+    "kelvin",
+    "lady geist",
+    "lash",
+    "mcginnis",
+    "mina",
+    "mirage",
+    "mo & krill",
+    "nurse harrow",
+    "paige",
+    "paradox",
+    "pocket",
+    "rat king",
+    "raven",
+    "rem",
+    "seven",
+    "shiv",
+    "silver",
+    "sinclair",
+    "solomon",
+    "venator",
+    "victor",
+    "vindicta",
+    "violet",
+    "viscous",
+    "vyper",
+    "warden",
+    "wraith",
+    "yamato",
+];
+
 /// The one name a hero is stored under (as GameBanana writes it, lowercased),
 /// from a display name or any of the game's codenames and model folders.
 /// `None` when unknown.
@@ -288,6 +337,9 @@ mod tests {
         assert_eq!(canonical_hero("Mo & Krill"), Some("mo & krill"));
         assert_eq!(canonical_hero("hornet_v3"), Some("vindicta"));
         assert_eq!(canonical_hero("_prefabs"), None);
+        for hero in HEROES {
+            assert_eq!(canonical_hero(hero), Some(*hero));
+        }
         let paths = vec!["models/heroes_wip/geist/geist.vmdl_c".to_string()];
         assert_eq!(hero_from_paths(&paths).as_deref(), Some("lady geist"));
     }

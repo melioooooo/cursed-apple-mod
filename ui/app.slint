@@ -5,7 +5,7 @@ import { HomePage, ProblemRow } from "home.slint";
 import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
 import { Diamond, DoubleRule, NoticeBar } from "widgets.slint";
-import { LibraryPage, ModSection } from "library.slint";
+import { LibraryPage, HeroTile, KindCount, ModRow } from "library.slint";
 import { StorePage, StoreCard, Category, FileRow, DownloadRow } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
 import { SharePage } from "share.slint";
@@ -44,7 +44,19 @@ export component AppWindow inherits Window {
     in-out property <bool> sidebar-open: true;
     in-out property <int> update-count: 0;
     callback set-sidebar(bool);
-    in-out property <[ModSection]> sections;
+    in-out property <[HeroTile]> lib-heroes;
+    in-out property <string> lib-hero;
+    in-out property <string> lib-hero-label;
+    in-out property <string> lib-kind;
+    in-out property <string> lib-status;
+    in-out property <[ModRow]> lib-rows;
+    in-out property <image> lib-card;
+    in-out property <[int]> lib-counts: [0, 0, 0, 0];
+    in-out property <int> lib-all-count;
+    in-out property <[string]> lib-misc-kinds;
+    in-out property <[KindCount]> lib-tags;
+    in-out property <int> lib-on;
+    callback lib-filter(string, string);
     in-out property <int> mod-total;
     in-out property <bool> has-game: true;
     in-out property <string> custom-text: "";
@@ -237,25 +249,29 @@ export component AppWindow inherits Window {
             } }
 
             if root.page == 1: Reveal { LibraryPage {
-                sections: root.sections;
+                heroes: root.lib-heroes;
+                hero: root.lib-hero;
+                hero-label: root.lib-hero-label;
+                kind: root.lib-kind;
+                status: root.lib-status;
+                rows: root.lib-rows;
+                card: root.lib-card;
+                counts: root.lib-counts;
+                all-count: root.lib-all-count;
+                misc-kinds: root.lib-misc-kinds;
+                tags: root.lib-tags;
+                on: root.lib-on;
                 total: root.mod-total;
-                active: root.home-mod-count;
                 has-game: root.has-game;
                 import-path <=> root.import-path;
                 busy: root.import-busy;
+                filter(what, value) => { root.lib-filter(what, value); }
                 import-file(path) => { root.import-file(path); }
                 browse-file => { root.browse-file(); }
                 update(id) => { root.update-mod(id); }
                 put-first(id) => { root.put-first(id); }
-                toggle(id) => {
-                    root.toggle(id);
-                }
-                remove(id) => {
-                    root.remove(id);
-                }
-                set-kind(id, kind) => {
-                    root.set-kind(id, kind);
-                }
+                toggle(id) => { root.toggle(id); }
+                find-more => { root.page = 2; }
             } }
 
             if root.page == 3: Reveal { CfgPage {

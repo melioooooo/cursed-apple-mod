@@ -1,6 +1,5 @@
-import { Theme } from "theme.slint";
-import { ActionButton, Chip, PageTitle, SectionLabel, Switch, TextField } from "widgets.slint";
-import { Card, Picture } from "cards.slint";
+import { Theme, Kinds } from "theme.slint";
+import { ActionButton, Chip, Icon, Pip, Switch, TextField, Tilt } from "widgets.slint";
 
 export struct ModRow {
     id: string,
@@ -17,312 +16,528 @@ export struct ModRow {
     picture: image,
 }
 
-export struct ModSection {
-    kind: string,
-    cards: [ModRow],
+export struct HeroTile {
+    key: string,
+    name: string,
+    mini: image,
+    /// Types of the hero's mods that pass the filters.
+    kinds: [string],
 }
 
-component ModCard inherits Rectangle {
+export struct KindCount {
+    id: string,
+    n: int,
+}
+
+/// A portrait in the hero grid, with a pip per type of mod it has.
+component HeroPortrait inherits Rectangle {
+    in property <HeroTile> tile;
+    in property <bool> current;
+    callback clicked;
+    width: 48px;
+    height: 48px;
+    background: Theme.ash;
+    opacity: root.current || touch.has-hover || root.tile.kinds.length > 0 ? 1 : 0.45;
+    animate opacity { duration: 150ms; easing: ease-out; }
+
+    if root.tile.mini.width > 0: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.tile.mini;
+    }
+    if root.tile.mini.width == 0: Text {
+        text: root.tile.name.to-uppercase();
+        color: Theme.mute;
+        font-size: 9px;
+        font-weight: 800;
+        font-family: Theme.font-family;
+        wrap: word-wrap;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    HorizontalLayout {
+        x: 1px;
+        y: parent.height - 14px;
+        spacing: 1px;
+        alignment: start;
+        for k in root.tile.kinds: Pip {
+            kind: k;
+            size: 13px;
+        }
+    }
+    Rectangle {
+        border-width: root.current ? 3px : 1px;
+        border-color: root.current ? Theme.blue : touch.has-hover ? Theme.mute : Theme.smoke;
+        animate border-color { duration: 150ms; easing: ease-out; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+/// "All heroes" / "No hero": wide buttons under the grid.
+component GroupButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> current;
+    callback clicked;
+    height: 40px;
+    Tilt {
+        angle: Theme.tilt-bar * 2;
+        paint: root.current ? Theme.blue : touch.has-hover ? Theme.smoke : Theme.ash;
+        animate paint { duration: 150ms; easing: ease-out; }
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 8px;
+        Text {
+            text: root.label.to-uppercase();
+            color: root.current ? Theme.black : Theme.cream;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        @children
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
+        }
+    }
+}
+
+component ModLine inherits Rectangle {
     in property <ModRow> entry;
-    in property <bool> menu-open;
+    in property <bool> show-hero;
     callback toggle;
     callback update;
     callback put-first;
-    callback remove;
-    callback set-kind(string);
-    callback open-menu;
+    callback open;
+    height: 74px;
 
-    pure function kind-label(kind: string) -> string {
-        if (kind == "skin") { return @tr("Skin"); }
-        if (kind == "audio") { return @tr("Audio"); }
-        if (kind == "ui") { return @tr("UI"); }
-        if (kind == "qol") { return @tr("QoL"); }
-        if (kind == "map") { return @tr("Map"); }
-        return @tr("Other");
+    Tilt {
+        angle: Theme.tilt-bar;
+        paint: touch.has-hover ? Theme.ash : Theme.char;
+        animate paint { duration: 150ms; easing: ease-out; }
     }
-
-    width: Card.width;
-    height: Card.picture + 104px;
-    background: Theme.panel;
-    border-radius: Theme.radius;
-    border-width: Theme.hairline;
-    border-color: entry.enabled ? Theme.accent : transparent;
-    clip: true;
-    animate border-color { duration: 200ms; }
-
-    VerticalLayout {
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.open();
+        }
+    }
+    HorizontalLayout {
+        padding-left: 22px;
+        padding-right: 28px;
+        spacing: 16px;
         Rectangle {
-            height: Card.picture;
-            Picture {
-                picture: root.entry.picture;
-                portrait: root.entry.portrait;
-                audio: root.entry.kind == "audio";
+            y: (parent.height - self.height) / 2;
+            width: 96px;
+            height: 54px;
+            background: Kinds.color(root.entry.kind).darker(0.5);
+            clip: true;
+            if root.entry.picture.width > 0: Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.entry.picture;
+                image-fit: cover;
+            }
+            if root.entry.picture.width == 0: Pip {
+                kind: root.entry.kind;
+                size: 26px;
+            }
+            if root.entry.picture.width > 0: Pip {
+                x: parent.width - self.width;
+                y: parent.height - self.height;
+                kind: root.entry.kind;
+                size: 18px;
             }
             // Switched off mods fade into the background.
             Rectangle {
-                background: root.entry.enabled ? transparent : #0b100ec0;
-                animate background { duration: 200ms; }
-            }
-            if root.entry.update: ActionButton {
-                x: 8px;
-                y: 8px;
-                label: @tr("Update");
-                primary: true;
-                clicked => {
-                    root.update();
-                }
-            }
-            if root.entry.beaten-by != "" && root.entry.enabled: ActionButton {
-                x: 8px;
-                y: parent.height - self.height - 8px;
-                label: @tr("Put first");
-                primary: true;
-                clicked => {
-                    root.put-first();
-                }
+                background: root.entry.enabled ? transparent : #100e0ea0;
+                animate background { duration: 200ms; easing: ease-out; }
             }
         }
         VerticalLayout {
-            padding: 10px;
-            spacing: 4px;
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
             Text {
-                text: root.entry.name;
-                color: root.entry.enabled ? Theme.ink : Theme.muted;
-                font-family: Theme.font-family;
+                text: root.entry.name.to-uppercase();
+                color: root.entry.enabled ? Theme.cream : Theme.mute;
                 font-size: 16px;
-                font-weight: 700;
+                font-weight: 900;
+                font-family: Theme.font-family;
                 overflow: elide;
+                animate color { duration: 200ms; easing: ease-out; }
             }
             Text {
-                text: root.entry.beaten-by != "" ? @tr("Partly hidden by {}", root.entry.beaten-by)
+                property <string> where: root.entry.hero != "" ? root.entry.hero : @tr("No hero");
+                text: root.entry.update ? @tr("A new version is on GameBanana.")
+                    : root.entry.beaten-by != "" ? @tr("Partly hidden by {}", root.entry.beaten-by)
                     : root.entry.beats != "" ? @tr("Takes over part of {}", root.entry.beats)
-                    : root.entry.hero != "" ? root.entry.hero + " · " + root.kind-label(root.entry.kind)
-                    : root.kind-label(root.entry.kind);
-                color: root.entry.beaten-by != "" ? Theme.danger
-                    : root.entry.beats != "" ? Theme.accent : Theme.muted;
+                    : root.show-hero ? where
+                    : root.entry.enabled ? @tr("On") : @tr("Off");
+                color: root.entry.update ? Theme.yellow
+                    : root.entry.beaten-by != "" ? Theme.ember : Theme.mute;
+                font-size: 14px;
                 font-family: Theme.font-family;
-                font-size: 12px;
                 overflow: elide;
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Switch {
-                    y: (parent.height - self.height) / 2;
-                    checked: root.entry.enabled;
-                    toggled => {
-                        root.toggle();
-                    }
-                }
-                Text {
-                    text: root.entry.enabled ? @tr("On") : @tr("Off");
-                    color: root.entry.enabled ? Theme.accent : Theme.muted;
-                    font-family: Theme.font-family;
-                    font-size: 13px;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                }
-                ActionButton {
-                    label: "⋯";
-                    width: 34px;
-                    clicked => {
-                        root.open-menu();
-                    }
-                }
             }
         }
-    }
-
-    if root.menu-open: Rectangle {
-        background: #0f1512fa;
-        TouchArea { }
-        VerticalLayout {
-            padding: 10px;
-            spacing: 8px;
-            alignment: space-between;
-            Text {
-                text: @tr("Type of mod");
-                color: Theme.muted;
-                font-family: Theme.font-family;
-                font-size: 12px;
+        if root.entry.update: ActionButton {
+            y: (parent.height - self.height) / 2;
+            icon: @image-url("icons/refresh.svg");
+            primary: true;
+            clicked => {
+                root.update();
             }
-            for row in [["skin", "audio", "ui"], ["qol", "map", "other"]]: HorizontalLayout {
-                spacing: 4px;
-                alignment: start;
-                for k in row: Chip {
-                    label: root.kind-label(k);
-                    current: root.entry.kind == k;
-                    clicked => {
-                        root.set-kind(k);
-                    }
-                }
+        }
+        if root.entry.beaten-by != "" && root.entry.enabled: ActionButton {
+            y: (parent.height - self.height) / 2;
+            label: @tr("Put first");
+            clicked => {
+                root.put-first();
             }
-            // Two clicks: uninstalling deletes the mod's files.
-            property <bool> confirm: false;
-            ActionButton {
-                label: confirm ? @tr("Click again to delete") : @tr("Uninstall");
-                danger: true;
-                primary: confirm;
-                clicked => {
-                    if (confirm) {
-                        root.remove();
-                    } else {
-                        confirm = true;
-                    }
-                }
-            }
-            ActionButton {
-                label: @tr("Close");
-                clicked => {
-                    root.open-menu();
-                }
+        }
+        Switch {
+            y: (parent.height - self.height) / 2;
+            checked: root.entry.enabled;
+            toggled => {
+                root.toggle();
             }
         }
     }
 }
 
+/// My mods as a hero select: portraits on the left, the picked hero's mods
+/// on the right. Hero, type and state filters add up.
 export component LibraryPage inherits Rectangle {
-    in property <[ModSection]> sections;
+    in property <[HeroTile]> heroes;
+    in property <string> hero;
+    in property <string> hero-label;
+    in property <string> kind;
+    in property <string> status;
+    in property <[ModRow]> rows;
+    in property <image> card;
+    // All, on, off, to check.
+    in property <[int]> counts;
+    in property <int> all-count;
+    in property <[string]> misc-kinds;
+    in property <[KindCount]> tags;
+    in property <int> on;
     in property <int> total;
-    in property <int> active;
-    in-out property <string> filter: "";
     in property <bool> has-game: true;
     in property <bool> busy;
     in-out property <string> import-path;
+    callback filter(string, string);
     callback import-file(string);
     callback browse-file;
     callback update(string);
     callback put-first(string);
-    in-out property <string> open-menu: "";
     callback toggle(string);
-    callback remove(string);
-    callback set-kind(string, string);
+    callback open(string);
+    callback find-more;
 
-    background: transparent;
+    property <bool> picked-hero: root.hero != "" && root.hero != "misc";
+    property <string> hero-name: root.hero == "" ? @tr("All my mods")
+        : root.hero == "misc" ? @tr("No hero")
+        : root.hero-label;
+    property <length> panel: clamp(root.width * 0.36, 300px, 452px);
+    property <int> cols: clamp(floor((root.panel - 40px + 4px) / 52px), 5, 8);
+    // Type chips drop their names when the list column is narrow.
+    property <bool> compact: root.width - root.panel < 760px;
 
-    pure function section-name(kind: string) -> string {
-        if (kind == "skin") { return @tr("Skins"); }
-        if (kind == "audio") { return @tr("Sounds"); }
-        if (kind == "ui") { return @tr("Interface"); }
-        if (kind == "qol") { return @tr("Comfort"); }
-        if (kind == "map") { return @tr("Maps"); }
-        return @tr("Other");
-    }
-
-    VerticalLayout {
-        padding: Theme.space-l;
-        spacing: Theme.space-m;
-
-        PageTitle {
-            text: @tr("My mods");
-        }
-
-        if root.total > 0: HorizontalLayout {
-            spacing: 6px;
-            alignment: start;
-            Text {
-                text: @tr("{} of {} switched on", root.active, root.total);
-                color: Theme.ink;
-                font-family: Theme.font-family;
-                font-size: 14px;
-                vertical-alignment: center;
-            }
-            Rectangle { width: 12px; }
-            Chip {
-                label: @tr("All");
-                current: root.filter == "";
-                clicked => {
-                    root.filter = "";
-                }
-            }
-            for section in root.sections: Chip {
-                label: section-name(section.kind) + " · " + section.cards.length;
-                current: root.filter == section.kind;
-                clicked => {
-                    root.filter = section.kind;
-                }
-            }
-        }
-
-        HorizontalLayout {
-            spacing: Theme.space-s;
-            TextField {
-                horizontal-stretch: 1;
-                text <=> root.import-path;
-                placeholder: @tr("Add a mod from your disk: .vpk, zip, 7z or rar");
-                accepted(path) => {
-                    root.import-file(path);
-                }
-            }
-            ActionButton {
-                label: @tr("Browse…");
-                active: !root.busy;
-                clicked => {
-                    root.browse-file();
-                }
-            }
-            ActionButton {
-                label: root.busy ? @tr("Adding…") : @tr("Add");
-                primary: true;
-                active: !root.busy && root.import-path != "";
-                clicked => {
-                    root.import-file(root.import-path);
-                }
-            }
-        }
-
-        if !root.has-game: Text {
-            text: @tr("No Deadlock folder yet — set it in Settings to enable mods.");
-            color: Theme.danger;
-            font-size: 12px;
-            font-family: Theme.font-family;
-            wrap: word-wrap;
-        }
-
-        if root.total == 0: Text {
-            text: @tr("No mods installed yet. Browse the Store to add some.");
-            color: Theme.muted;
-            font-size: Theme.font-body;
-            font-family: Theme.font-family;
-            wrap: word-wrap;
-        }
-
-        list := Flickable {
-            property <int> cols: max(1, floor((self.width + 12px) / (Card.width + 12px)));
-            content-height: body.preferred-height;
-            body := VerticalLayout {
-                alignment: start;
+    HorizontalLayout {
+        // Hero select and filters.
+        Flickable {
+            width: root.panel;
+            content-height: left.preferred-height;
+            left := VerticalLayout {
+                padding-left: 24px;
+                padding-right: 16px;
+                padding-top: 30px;
+                padding-bottom: 24px;
                 spacing: 10px;
-                width: list.width;
-                for section in root.sections: VerticalLayout {
-                    if root.filter == "" || root.filter == section.kind: SectionLabel {
-                        text: section-name(section.kind);
+                alignment: start;
+
+                Text {
+                    text: @tr("Choose a hero").to-uppercase();
+                    color: Theme.mute;
+                    font-size: 20px;
+                    font-weight: 900;
+                    font-family: Theme.font-family;
+                }
+                Rectangle {
+                    height: ceil(root.heroes.length / root.cols) * 52px + 4px;
+                    for h[i] in root.heroes: HeroPortrait {
+                        x: mod(i, root.cols) * 52px;
+                        y: 4px + floor(i / root.cols) * 52px;
+                        tile: h;
+                        current: root.hero == h.key;
+                        clicked => {
+                            root.filter("hero", h.key);
+                        }
                     }
-                    if root.filter == "" || root.filter == section.kind: Rectangle {
-                        height: ceil(section.cards.length / list.cols) * (Card.picture + 116px);
-                        for card[i] in section.cards: ModCard {
-                            x: mod(i, list.cols) * (Card.width + 12px);
-                            y: floor(i / list.cols) * (Card.picture + 116px);
-                            entry: card;
-                            menu-open: root.open-menu == card.id;
-                            toggle => {
-                                root.toggle(card.id);
+                }
+                VerticalLayout {
+                    spacing: 8px;
+                    GroupButton {
+                        label: @tr("All heroes");
+                        current: root.hero == "";
+                        clicked => {
+                            root.filter("hero", "");
+                        }
+                        Text {
+                            text: root.all-count;
+                            color: root.hero == "" ? Theme.black : Theme.cream;
+                            font-size: 12px;
+                            font-weight: 900;
+                            font-family: Theme.font-family;
+                            vertical-alignment: center;
+                        }
+                    }
+                    GroupButton {
+                        label: @tr("No hero");
+                        current: root.hero == "misc";
+                        clicked => {
+                            root.filter("hero", "misc");
+                        }
+                        for k in root.misc-kinds: Pip {
+                            y: (parent.height - self.height) / 2;
+                            kind: k;
+                            size: 16px;
+                        }
+                    }
+                }
+
+                Rectangle { height: 12px; }
+                TextField {
+                    text <=> root.import-path;
+                    placeholder: @tr("Add a mod from your disk: .vpk, zip, 7z or rar");
+                    accepted(path) => {
+                        root.import-file(path);
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    ActionButton {
+                        label: @tr("Browse…");
+                        active: !root.busy;
+                        clicked => {
+                            root.browse-file();
+                        }
+                    }
+                    ActionButton {
+                        label: root.busy ? @tr("Adding…") : @tr("Add");
+                        primary: true;
+                        active: !root.busy && root.import-path != "";
+                        clicked => {
+                            root.import-file(root.import-path);
+                        }
+                    }
+                }
+                if !root.has-game: Text {
+                    text: @tr("No Deadlock folder yet — set it in Settings to enable mods.");
+                    color: Theme.ember;
+                    font-size: 13px;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        // The picked hero and its mods.
+        VerticalLayout {
+            padding-left: 28px;
+            padding-right: 36px;
+            padding-top: 26px;
+            padding-bottom: 20px;
+            spacing: 18px;
+
+            HorizontalLayout {
+                spacing: 24px;
+                height: root.picked-hero && root.card.width > 0 ? 220px : 110px;
+                if root.picked-hero && root.card.width > 0: Rectangle {
+                    width: 136px;
+                    height: 220px;
+                    Tilt {
+                        x: -6px;
+                        y: -6px;
+                        width: parent.width + 12px;
+                        height: parent.height + 12px;
+                        paint: Theme.cream;
+                    }
+                    Image {
+                        source: root.card;
+                        width: parent.width;
+                        height: parent.height;
+                    }
+                }
+                VerticalLayout {
+                    alignment: end;
+                    spacing: 14px;
+                    Rectangle {
+                        height: name.preferred-height;
+                        // Hard drop shadow, then the name.
+                        Text {
+                            x: 4px;
+                            y: 5px;
+                            text: name.text;
+                            color: Theme.black;
+                            font-size: name.font-size;
+                            font-weight: 900;
+                            font-italic: true;
+                            font-family: Theme.font-family;
+                            overflow: elide;
+                            width: parent.width - 4px;
+                        }
+                        name := Text {
+                            x: 0;
+                            y: 0;
+                            width: parent.width - 4px;
+                            text: root.hero-name.to-uppercase();
+                            color: Theme.cream;
+                            font-size: 52px;
+                            font-weight: 900;
+                            font-italic: true;
+                            font-family: Theme.font-family;
+                            overflow: elide;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for t in root.tags: Rectangle {
+                            width: tag.preferred-width;
+                            height: 30px;
+                            Tilt {
+                                paint: Kinds.color(t.id);
                             }
-                            update => {
-                                root.update(card.id);
+                            tag := HorizontalLayout {
+                                padding-left: 14px;
+                                padding-right: 16px;
+                                spacing: 7px;
+                                Icon {
+                                    y: (parent.height - self.height) / 2;
+                                    source: Kinds.icon(t.id);
+                                    size: 15px;
+                                    color: Theme.black;
+                                }
+                                Text {
+                                    text: (t.n + " " + (t.n > 1 ? Kinds.name(t.id) : Kinds.one(t.id))).to-uppercase();
+                                    color: Theme.black;
+                                    font-size: 11px;
+                                    font-weight: 800;
+                                    letter-spacing: 0.8px;
+                                    font-family: Theme.font-family;
+                                    vertical-alignment: center;
+                                }
                             }
-                            put-first => {
-                                root.put-first(card.id);
+                        }
+                        Rectangle {
+                            width: active.preferred-width + 32px;
+                            height: 30px;
+                            background: Theme.black;
+                            active := Text {
+                                text: @tr("{} active", root.on).to-uppercase();
+                                color: Theme.cyan;
+                                font-size: 11px;
+                                font-weight: 800;
+                                letter-spacing: 0.8px;
+                                font-family: Theme.font-family;
                             }
-                            remove => {
-                                root.open-menu = "";
-                                root.remove(card.id);
-                            }
-                            set-kind(k) => {
-                                root.open-menu = "";
-                                root.set-kind(card.id, k);
-                            }
-                            open-menu => {
-                                root.open-menu = root.open-menu == card.id ? "" : card.id;
+                        }
+                    }
+                }
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for k in Kinds.all: Chip {
+                        label: root.compact ? "" : Kinds.name(k);
+                        icon: Kinds.icon(k);
+                        tint: Kinds.color(k);
+                        current: root.kind == k;
+                        opacity: root.kind == "" || root.kind == k ? 1 : 0.5;
+                        animate opacity { duration: 150ms; easing: ease-out; }
+                        clicked => {
+                            root.filter("kind", root.kind == k ? "" : k);
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for s[i] in [
+                        { id: "", label: @tr("All") },
+                        { id: "on", label: @tr("Active") },
+                        { id: "off", label: @tr("Switched off") },
+                        { id: "check", label: @tr("To check") },
+                    ]: Chip {
+                        label: s.label;
+                        count: root.counts[i];
+                        current: root.status == s.id;
+                        tint: s.id == "check" && root.counts[i] > 0 && root.status != s.id ? Theme.yellow : transparent;
+                        clicked => {
+                            root.filter("status", s.id);
+                        }
+                    }
+                }
+            }
+
+            Flickable {
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    alignment: start;
+                    spacing: 7px;
+                    for row in root.rows: ModLine {
+                        entry: row;
+                        show-hero: !root.picked-hero;
+                        toggle => { root.toggle(row.id); }
+                        update => { root.update(row.id); }
+                        put-first => { root.put-first(row.id); }
+                        open => { root.open(row.id); }
+                    }
+                    if root.rows.length == 0: Rectangle {
+                        height: 64px;
+                        Tilt {
+                            angle: Theme.tilt-bar;
+                            paint: Theme.char;
+                        }
+                        Text {
+                            x: 30px;
+                            width: parent.width - 60px;
+                            text: root.total == 0 ? @tr("No mods installed yet. Browse the Store to add some.")
+                                : root.picked-hero ? @tr("No mod for this hero with these filters.")
+                                : @tr("No mod matches these filters.");
+                            color: Theme.mute;
+                            font-size: 16px;
+                            font-family: Theme.font-family;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-top: 6px;
+                        alignment: start;
+                        ActionButton {
+                            label: root.picked-hero ? @tr("Find mods for {}", root.hero-name) : @tr("Find mods");
+                            primary: true;
+                            clicked => {
+                                root.find-more();
                             }
                         }
                     }

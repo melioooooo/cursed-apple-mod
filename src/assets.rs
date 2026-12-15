@@ -62,32 +62,39 @@ pub fn register_fonts(game: &GamePaths) -> usize {
 #[derive(Default)]
 pub struct Portraits {
     index: Option<(Vec<VpkEntry>, u64)>,
-    cache: HashMap<String, Image>,
+    cache: HashMap<(String, u32, u32), Image>,
 }
 
 impl Portraits {
     /// The hero's card, or an empty image (the UI then keeps just the name).
     pub fn get(&mut self, game: &GamePaths, hero: &str) -> Image {
+        self.sized(game, hero, THUMB.0, THUMB.1)
+    }
+
+    /// The card cut to exactly `width`×`height`, keeping its top (the face).
+    pub fn sized(&mut self, game: &GamePaths, hero: &str, width: u32, height: u32) -> Image {
         let key = hero_key(hero);
         if key.is_empty() {
             return Image::default();
         }
-        if let Some(found) = self.cache.get(&key) {
+        let id = (key, width, height);
+        if let Some(found) = self.cache.get(&id) {
             return found.clone();
         }
-        let image = self.load(game, &key).unwrap_or_default();
-        self.cache.insert(key, image.clone());
+        let image = self.load(game, &id.0, width, height).unwrap_or_default();
+        self.cache.insert(id, image.clone());
         image
     }
 
-    fn load(&mut self, game: &GamePaths, key: &str) -> Option<Image> {
+    fn load(&mut self, game: &GamePaths, key: &str, width: u32, height: u32) -> Option<Image> {
         let pak = game.pak01();
         let (entries, data_start) = self.index.get_or_insert_with(|| {
             vpk::read_dir_where(&pak, |dir| dir == CARDS).unwrap_or_default()
         });
         let wanted = format!("{CARDS}/{}_card_psd.vtex_c", card_name(key));
         let entry = entries.iter().find(|e| e.path == wanted)?;
-        decode_card(&vpk::read_file(&pak, *data_start, entry).ok()?)
+        let full = decode_bgra(&vpk::read_file(&pak, *data_start, entry).ok()?, 1024)?;
+        Some(Image::from_rgba8(pixels(&fill_top(&full, width, height))))
     }
 }
 
@@ -169,11 +176,16 @@ pub fn logo(symbol_height: u32, wordmark_height: u32) -> (Image, Image) {
     )
 }
 
-/// A hero card shrunk to a thumbnail.
-fn decode_card(bytes: &[u8]) -> Option<Image> {
-    let full = decode_bgra(bytes, 1024)?;
-    let small = image::imageops::thumbnail(&full, THUMB.0, THUMB.1);
-    Some(Image::from_rgba8(pixels(&small)))
+/// Scaled to cover `width`×`height`, then cut: centred across, from the top.
+fn fill_top(full: &image::RgbaImage, width: u32, height: u32) -> image::RgbaImage {
+    let (w, h) = (full.width().max(1) as f32, full.height().max(1) as f32);
+    let scale = (width as f32 / w).max(height as f32 / h);
+    let scaled = image::imageops::thumbnail(
+        full,
+        ((w * scale).round() as u32).max(width),
+        ((h * scale).round() as u32).max(height),
+    );
+    image::imageops::crop_imm(&scaled, (scaled.width() - width) / 2, 0, width, height).to_image()
 }
 
 /// The largest mip no wider than `max_width` of an uncompressed BGRA `.vtex_c`.
@@ -270,15 +282,13 @@ mod tests {
 
     #[test]
     fn decodes_bgra_and_rejects_the_rest() {
-        let image = decode_card(&vtex(28, 38, BGRA)).unwrap();
-        let pixels = image.to_rgba8().unwrap();
-        let first = pixels.as_slice()[0];
-        assert_eq!((first.r, first.g, first.b), (0, 0, 255));
-        assert!(decode_card(&vtex(28, 38, 20)).is_none());
+        let image = decode_bgra(&vtex(28, 38, BGRA), 1024).unwrap();
+        assert_eq!(&image.get_pixel(0, 0).0[..3], &[0, 0, 255]);
+        assert!(decode_bgra(&vtex(28, 38, 20), 1024).is_none());
         let mut cut = vtex(28, 38, BGRA);
         cut.pop();
-        assert!(decode_card(&cut).is_none());
-        assert!(decode_card(b"junk").is_none());
+        assert!(decode_bgra(&cut, 1024).is_none());
+        assert!(decode_bgra(b"junk", 1024).is_none());
     }
 
     #[test]
@@ -306,6 +316,8 @@ mod tests {
             assert_eq!(portraits.get(&game, name).size().width, THUMB.0, "{name}");
         }
         assert_eq!(portraits.get(&game, "haze").size().width, 0);
+        let mini = portraits.sized(&game, "abrams", 16, 16).size();
+        assert_eq!((mini.width, mini.height), (16, 16));
     }
 
     #[test]

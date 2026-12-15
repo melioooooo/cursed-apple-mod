@@ -669,3 +669,39 @@ msgstr "Tous mes mods"
 
 msgid "more active"
 msgstr "autres actifs"
+
+msgid "{} active"
+msgstr "{} actif(s)"
+
+msgid "Active"
+msgstr "Actifs"
+
+msgid "Switched off"
+msgstr "Éteints"
+
+msgid "To check"
+msgstr "À vérifier"
+
+msgid "All heroes"
+msgstr "Tous les héros"
+
+msgid "No hero"
+msgstr "Hors héros"
+
+msgid "A new version is on GameBanana."
+msgstr "Une nouvelle version est sur GameBanana."
+
+msgid "Choose a hero"
+msgstr "Choisis un héros"
+
+msgid "Find mods"
+msgstr "Trouver des mods"
+
+msgid "Find mods for {}"
+msgstr "Trouver des mods pour {}"
+
+msgid "No mod for this hero with these filters."
+msgstr "Aucun mod pour ce héros avec ces filtres."
+
+msgid "No mod matches these filters."
+msgstr "Aucun mod ne correspond à ces filtres."

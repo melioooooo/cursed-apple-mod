@@ -179,22 +179,24 @@ export component ActionButton inherits Rectangle {
             : (touch.has-hover ? Theme.smoke.brighter(0.2) : Theme.smoke);
         animate paint { duration: 140ms; easing: ease-out; }
     }
+    property <color> ink: !root.active ? Theme.mute
+        : root.primary ? Theme.black
+        : root.danger ? Theme.ember : Theme.cream;
+    // Icon only when there is no label: a square button.
     row := HorizontalLayout {
-        padding-left: 18px;
-        padding-right: 18px;
+        padding-left: root.label == "" ? 11px : 18px;
+        padding-right: root.label == "" ? 11px : 18px;
         spacing: 8px;
         alignment: center;
         if root.icon.width > 0: Icon {
             y: (parent.height - self.height) / 2;
             source: root.icon;
             size: 14px;
-            color: label-text.color;
+            color: root.ink;
         }
-        label-text := Text {
+        if root.label != "": Text {
             text: root.label.to-uppercase();
-            color: !root.active ? Theme.mute
-                : root.primary ? Theme.black
-                : root.danger ? Theme.ember : Theme.cream;
+            color: root.ink;
             font-size: 13px;
             font-family: Theme.font-family;
             font-weight: 800;

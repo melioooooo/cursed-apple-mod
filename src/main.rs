@@ -60,6 +60,17 @@ struct App {
     /// Result of the last pre-launch check, and which run is current.
     problems: Vec<health::Problem>,
     check_run: u64,
+    lib_view: LibView,
+}
+
+/// What My mods shows. Empty strings mean "all".
+#[derive(Default, Clone)]
+struct LibView {
+    /// A hero, or "misc" for mods without one.
+    hero: String,
+    kind: String,
+    /// "on", "off" or "check" (an update, or partly hidden by another mod).
+    status: String,
 }
 
 thread_local! {
@@ -190,6 +201,7 @@ fn main() -> Result<(), slint::PlatformError> {
         previews: Default::default(),
         problems: Vec::new(),
         check_run: 0,
+        lib_view: Default::default(),
     };
     let language = app
         .settings
@@ -805,6 +817,22 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             };
             if let Err(e) = app.lib.set_kind(&id, kind) {
                 app.notice = Some((e.to_string(), true));
+            }
+            show_library(&weak, &app);
+        }
+    });
+
+    // My mods: pick a hero ("", "misc" or one), a type or a state.
+    ui.on_lib_filter({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |what, value| {
+            let mut app = state.borrow_mut();
+            let view = &mut app.lib_view;
+            match what.as_str() {
+                "hero" => view.hero = value.into(),
+                "kind" => view.kind = value.into(),
+                _ => view.status = value.into(),
             }
             show_library(&weak, &app);
         }
@@ -1507,26 +1535,146 @@ fn refresh_library(ui: &AppWindow, app: &App) {
     mods.sort_by(|a, b| {
         (kind_rank(a.kind), &a.hero, a.order).cmp(&(kind_rank(b.kind), &b.hero, b.order))
     });
+    let check = |m: &InstalledMod| mod_row_update(app, m) || beaten_by.contains_key(&m.id);
     ui.set_update_count(mods.iter().filter(|m| mod_row_update(app, m)).count() as i32);
-    let sections: Vec<ModSection> = mods
-        .chunk_by(|a, b| a.kind == b.kind)
-        .map(|group| {
-            let cards: Vec<ModRow> = group
+
+    let view = &app.lib_view;
+    let kinds = |list: &[&InstalledMod]| -> ModelRc<slint::SharedString> {
+        let mut ids: Vec<Kind> = list.iter().map(|m| m.kind).collect();
+        ids.sort_by_key(|k| kind_rank(*k));
+        ids.dedup();
+        ModelRc::new(VecModel::from(
+            ids.into_iter()
+                .map(|k| kind_id(k).into())
+                .collect::<Vec<_>>(),
+        ))
+    };
+    // Portraits and "all"/"misc" follow the type and state filters, not the hero.
+    let any_hero = LibView {
+        hero: String::new(),
+        ..view.clone()
+    };
+    let shown = lib_rows(&mods, &any_hero, check);
+    let scale = ui.window().scale_factor();
+    let mini = (48.0 * scale).round() as u32;
+    let mut heroes: Vec<&str> = classify::HEROES.to_vec();
+    heroes.extend(mods.iter().filter_map(|m| mod_hero(m)));
+    heroes.sort_unstable();
+    heroes.dedup();
+    let tiles: Vec<HeroTile> = heroes
+        .into_iter()
+        .map(|hero| {
+            let of_hero: Vec<&InstalledMod> = shown
                 .iter()
-                .map(|m| mod_row(app, m, &beats, &beaten_by))
+                .copied()
+                .filter(|m| mod_hero(m) == Some(hero))
                 .collect();
-            ModSection {
-                kind: kind_id(group[0].kind).into(),
-                cards: ModelRc::new(VecModel::from(cards)),
+            HeroTile {
+                key: hero.into(),
+                name: hero_label(hero).into(),
+                mini: app.game.as_ref().map_or_else(Image::default, |game| {
+                    app.portraits.borrow_mut().sized(game, hero, mini, mini)
+                }),
+                kinds: kinds(&of_hero),
             }
         })
         .collect();
+    let misc: Vec<&InstalledMod> = shown
+        .iter()
+        .copied()
+        .filter(|m| mod_hero(m).is_none())
+        .collect();
+    ui.set_lib_heroes(ModelRc::new(VecModel::from(tiles)));
+    ui.set_lib_all_count(shown.len() as i32);
+    ui.set_lib_misc_kinds(kinds(&misc));
+
+    // State counts follow the type filter.
+    let counts: Vec<i32> = ["", "on", "off", "check"]
+        .iter()
+        .map(|status| {
+            let by_state = LibView {
+                hero: String::new(),
+                kind: view.kind.clone(),
+                status: status.to_string(),
+            };
+            lib_rows(&mods, &by_state, check).len() as i32
+        })
+        .collect();
+    ui.set_lib_counts(ModelRc::new(VecModel::from(counts)));
+
+    let picked = lib_rows(&mods, view, check);
+    let all_kinds = [
+        Kind::Skin,
+        Kind::Audio,
+        Kind::Ui,
+        Kind::Qol,
+        Kind::Model,
+        Kind::Map,
+        Kind::Other,
+    ];
+    let tags: Vec<KindCount> = all_kinds
+        .iter()
+        .map(|k| KindCount {
+            id: kind_id(*k).into(),
+            n: picked.iter().filter(|m| m.kind == *k).count() as i32,
+        })
+        .filter(|t| t.n > 0)
+        .collect();
+    ui.set_lib_tags(ModelRc::new(VecModel::from(tags)));
+    ui.set_lib_on(picked.iter().filter(|m| m.enabled).count() as i32);
+    let card = (!matches!(view.hero.as_str(), "" | "misc"))
+        .then_some(app.game.as_ref())
+        .flatten()
+        .map_or_else(Image::default, |game| {
+            let size = |n: f32| (n * scale).round() as u32;
+            app.portraits
+                .borrow_mut()
+                .sized(game, &view.hero, size(136.0), size(220.0))
+        });
+    ui.set_lib_card(card);
+    let rows: Vec<ModRow> = picked
+        .iter()
+        .map(|m| mod_row(app, m, &beats, &beaten_by))
+        .collect();
+    ui.set_lib_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_lib_hero(view.hero.as_str().into());
+    ui.set_lib_hero_label(hero_label(&view.hero).into());
+    ui.set_lib_kind(view.kind.as_str().into());
+    ui.set_lib_status(view.status.as_str().into());
 
     ui.set_mod_total(app.lib.mods.len() as i32);
-    ui.set_sections(ModelRc::new(VecModel::from(sections)));
     ui.set_has_game(app.game.is_some());
     refresh_loadout(ui, app);
     fetch_pictures(ui, app);
+}
+
+/// The hero a mod belongs to, by its canonical name.
+fn mod_hero(m: &InstalledMod) -> Option<&str> {
+    let hero = m.hero.as_deref()?;
+    Some(classify::canonical_hero(hero).unwrap_or(hero))
+}
+
+/// The mods My mods lists for `view`; `check` says a mod needs a look.
+fn lib_rows<'a>(
+    mods: &[&'a InstalledMod],
+    view: &LibView,
+    check: impl Fn(&InstalledMod) -> bool,
+) -> Vec<&'a InstalledMod> {
+    mods.iter()
+        .copied()
+        .filter(|m| match view.hero.as_str() {
+            "" => true,
+            "misc" => mod_hero(m).is_none(),
+            hero => mod_hero(m) == Some(hero),
+        })
+        .filter(|m| view.kind.is_empty() || kind_id(m.kind) == view.kind)
+        .filter(|m| match view.status.as_str() {
+            "on" => m.enabled,
+            "off" => !m.enabled,
+            "check" => check(m),
+            _ => true,
+        })
+        .collect()
 }
 
 /// Home page: the mods that are switched on.
@@ -1937,6 +2085,52 @@ fn hero_label(hero: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    fn installed(id: &str, kind: Kind, hero: Option<&str>, enabled: bool) -> InstalledMod {
+        InstalledMod {
+            id: id.into(),
+            name: id.into(),
+            kind,
+            hero: hero.map(str::to_string),
+            source: library::Source::Local,
+            vpks: Vec::new(),
+            enabled,
+            order: 0,
+            image: None,
+        }
+    }
+
+    #[test]
+    fn lib_filters() {
+        let mods = [
+            installed("haze-on", Kind::Skin, Some("haze"), true),
+            installed("haze-off", Kind::Audio, Some("haze"), false),
+            installed("geist", Kind::Skin, Some("Lady Geist"), true),
+            installed("hud", Kind::Ui, None, true),
+        ];
+        let all: Vec<&InstalledMod> = mods.iter().collect();
+        let ids = |hero: &str, kind: &str, status: &str| -> Vec<&str> {
+            let view = LibView {
+                hero: hero.into(),
+                kind: kind.into(),
+                status: status.into(),
+            };
+            lib_rows(&all, &view, |m| m.id == "hud")
+                .iter()
+                .map(|m| m.id.as_str())
+                .collect()
+        };
+        assert_eq!(ids("", "", "").len(), 4);
+        assert_eq!(ids("haze", "", ""), ["haze-on", "haze-off"]);
+        assert_eq!(ids("haze", "skin", ""), ["haze-on"]);
+        assert_eq!(ids("haze", "", "off"), ["haze-off"]);
+        assert_eq!(ids("lady geist", "", "on"), ["geist"]);
+        assert_eq!(ids("misc", "", ""), ["hud"]);
+        assert_eq!(ids("", "", "check"), ["hud"]);
+        assert_eq!(ids("", "skin", "on"), ["haze-on", "geist"]);
+    }
+
     /// Real network and game file, read only: every published config parses.
     #[test]
     #[ignore = "needs network and a Deadlock install"]
