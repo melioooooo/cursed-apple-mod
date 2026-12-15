@@ -480,7 +480,11 @@ fn launch_game(ui: &AppWindow, app: &mut App) {
     let started = if cfg!(windows) {
         local::helper("cmd").args(["/C", "start", "", URL]).spawn()
     } else {
-        std::process::Command::new("xdg-open").arg(URL).spawn()
+        // No xdg-open on some minimal setups: Steam takes the URL itself.
+        std::process::Command::new("xdg-open")
+            .arg(URL)
+            .spawn()
+            .or_else(|_| std::process::Command::new("steam").arg(URL).spawn())
     };
     app.notice = Some(match started {
         Ok(_) => ("Steam is starting Deadlock.".into(), false),

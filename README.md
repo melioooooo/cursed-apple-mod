@@ -27,7 +27,7 @@ English and French.
       chmod +x cursed-apple-mod-linux-x86_64
       ./cursed-apple-mod-linux-x86_64
 
-  Listening to sound previews needs `ffplay`, `mpv` or `pw-play`.
+  Runs on any x86_64 distro with glibc 2.35 or newer (Debian 12, Ubuntu 22.04, Fedora, Arch/CachyOS, SteamOS…), X11 or Wayland. Steam can be native, Flatpak or Snap. Listening to sound previews needs `ffplay`, `mpv` or `pw-play`; the file picker uses `kdialog` or `zenity`.
 
 ## What it touches
 
@@ -43,7 +43,7 @@ It only talks to GameBanana. No account, no telemetry.
 
     cargo run --release
 
-Linux needs the fontconfig and xkbcommon development packages.
+Linux needs the fontconfig and xkbcommon development packages (Fedora: `fontconfig-devel libxkbcommon-devel`; Debian/Ubuntu: `libfontconfig1-dev libxkbcommon-dev`; Arch: `fontconfig libxkbcommon`).
 
 ## Licences
 

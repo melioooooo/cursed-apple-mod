@@ -48,6 +48,7 @@ pub fn steam_roots() -> Vec<PathBuf> {
         home.join(".steam/root"),
         home.join(".local/share/Steam"),
         home.join(".var/app/com.valvesoftware.Steam/.local/share/Steam"),
+        home.join("snap/steam/common/.local/share/Steam"),
     ])
 }
 
@@ -213,13 +214,17 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn flatpak_root_listed() {
-        let suffix = std::path::Path::new(".var/app/com.valvesoftware.Steam/.local/share/Steam");
-        assert!(
-            steam_roots().iter().any(|p| p.ends_with(suffix)),
-            "steam_roots() = {:?}",
-            steam_roots()
-        );
+    fn flatpak_and_snap_roots_listed() {
+        for suffix in [
+            ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+            "snap/steam/common/.local/share/Steam",
+        ] {
+            assert!(
+                steam_roots().iter().any(|p| p.ends_with(suffix)),
+                "steam_roots() = {:?}",
+                steam_roots()
+            );
+        }
     }
 
     #[test]
