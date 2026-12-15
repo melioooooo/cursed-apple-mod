@@ -627,16 +627,18 @@ fn install(ui: &AppWindow, app: &mut App) {
             true
         });
         on_ui(&weak, move |ui, app| {
-            let _ = fs::remove_dir_all(&work);
             // Stopped (possibly while extracting): nothing is installed.
             if cancel.load(Ordering::Relaxed) {
+                let _ = fs::remove_dir_all(&work);
                 ui.set_detail_installed(installed_ids(app).contains(&profile.summary.id));
                 show_cards(ui, app);
                 return;
             }
             app.store.cancels.remove(&key);
+            // The library moves the VPKs out of `work`: clean up only after.
             let outcome =
                 result.and_then(|prepared| add_to_library(app, &profile, &files, prepared));
+            let _ = fs::remove_dir_all(&work);
             match outcome {
                 Ok(()) => app.store.downloads.retain(|d| d.name != key.as_str()),
                 Err(e) => {
