@@ -49,18 +49,31 @@ pub struct InstalledMod {
     pub image: Option<String>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Profile {
+    pub name: String,
+    /// Enabled mod ids, in load order.
+    pub enabled: Vec<String>,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct Index {
     #[serde(default)]
     mods: Vec<InstalledMod>,
     #[serde(default)]
     slots: BTreeMap<u8, PathBuf>,
+    #[serde(default)]
+    profiles: Vec<Profile>,
+    #[serde(default)]
+    active: usize,
 }
 
 #[derive(Clone)]
 pub struct Library {
     pub mods: Vec<InstalledMod>,
     slots: BTreeMap<u8, PathBuf>,
+    profiles: Vec<Profile>,
+    active: usize,
     data: PathBuf,
 }
 
@@ -77,6 +90,11 @@ impl Library {
         Self {
             mods: Vec::new(),
             slots: BTreeMap::new(),
+            profiles: vec![Profile {
+                name: "Principal".to_string(),
+                enabled: Vec::new(),
+            }],
+            active: 0,
             data: data.to_path_buf(),
         }
     }
@@ -93,7 +111,7 @@ impl Library {
 
     pub fn load(data: &Path) -> io::Result<Self> {
         let file = data.join(INDEX);
-        let (mods, slots) = match fs::read(&file) {
+        let (mods, slots, mut profiles, active) = match fs::read(&file) {
             Ok(bytes) => {
                 let index: Index = serde_json::from_slice(&bytes).map_err(|e| {
                     io::Error::new(io::ErrorKind::InvalidData, format!("library.json: {e}"))
@@ -110,23 +128,37 @@ impl Library {
                         *version = m.vpks.first().map_or(0, |v| file_date(&v.stored));
                     }
                 }
-                (mods, index.slots)
+                (mods, index.slots, index.profiles, index.active)
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => (Vec::new(), BTreeMap::new()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                (Vec::new(), BTreeMap::new(), Vec::new(), 0)
+            }
             Err(e) => return Err(e),
         };
+        if profiles.is_empty() {
+            profiles.push(Profile {
+                name: "Principal".to_string(),
+                enabled: enabled_ids(&mods),
+            });
+        }
+        let active = active.min(profiles.len() - 1);
         Ok(Self {
             mods,
             slots,
+            profiles,
+            active,
             data: data.to_path_buf(),
         })
     }
 
-    pub fn save(&self) -> io::Result<()> {
+    pub fn save(&mut self) -> io::Result<()> {
+        self.sync_active_profile();
         fs::create_dir_all(&self.data)?;
         let index = Index {
             mods: self.mods.clone(),
             slots: self.slots.clone(),
+            profiles: self.profiles.clone(),
+            active: self.active,
         };
         let json = serde_json::to_vec_pretty(&index)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
@@ -226,6 +258,176 @@ impl Library {
     /// Our `pakNN` slots in `addons/` and the stored VPK each one holds.
     pub fn placed(&self) -> &BTreeMap<u8, PathBuf> {
         &self.slots
+    }
+
+    #[allow(dead_code)] // wired to the UI in a later task
+    pub fn profiles(&self) -> &[Profile] {
+        &self.profiles
+    }
+
+    #[allow(dead_code)] // wired to the UI in a later task
+    pub fn active(&self) -> usize {
+        self.active
+    }
+
+    /// Copy the current on/off state into a new profile, named uniquely.
+    #[allow(dead_code)] // wired to the UI in a later task
+    pub fn create_profile(&mut self, name: &str) -> io::Result<usize> {
+        self.sync_active_profile();
+        let enabled = self.current_enabled();
+        self.create_profile_with(name, enabled)
+    }
+
+    /// Create a profile with an explicit set of enabled ids (used by import).
+    #[allow(dead_code)] // wired to the UI in a later task
+    pub fn create_profile_with(&mut self, name: &str, enabled: Vec<String>) -> io::Result<usize> {
+        let base = name.trim();
+        if base.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "profile name is empty",
+            ));
+        }
+        let name = self.unique_name(base);
+        self.profiles.push(Profile { name, enabled });
+        let index = self.profiles.len() - 1;
+        self.save()?;
+        Ok(index)
+    }
+
+    #[allow(dead_code)] // wired to the sidebar menu in a later task
+    pub fn rename_profile(&mut self, index: usize, name: &str) -> io::Result<()> {
+        if index >= self.profiles.len() {
+            return Err(profile_not_found(index));
+        }
+        let base = name.trim();
+        if base.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "profile name is empty",
+            ));
+        }
+        let name = self.unique_name_excluding(base, Some(index));
+        self.profiles[index].name = name;
+        self.save()
+    }
+
+    #[allow(dead_code)] // wired to the UI in a later task
+    pub fn delete_profile(&mut self, index: usize, game: &GamePaths) -> io::Result<()> {
+        crate::game::ensure_closed()?;
+        if index >= self.profiles.len() {
+            return Err(profile_not_found(index));
+        }
+        if self.profiles.len() == 1 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "cannot delete the last profile",
+            ));
+        }
+        self.sync_active_profile();
+        self.profiles.remove(index);
+        if index < self.active {
+            self.active -= 1;
+            self.save()
+        } else if index == self.active {
+            self.active = 0;
+            let enabled = self.profiles[0].enabled.clone();
+            self.apply_enabled(&enabled, game)
+        } else {
+            self.save()
+        }
+    }
+
+    #[allow(dead_code)] // wired to the UI in a later task
+    pub fn switch_profile(&mut self, index: usize, game: &GamePaths) -> io::Result<()> {
+        crate::game::ensure_closed()?;
+        if index >= self.profiles.len() {
+            return Err(profile_not_found(index));
+        }
+        self.sync_active_profile();
+        let enabled = self.profiles[index].enabled.clone();
+        self.active = index;
+        self.apply_enabled(&enabled, game)
+    }
+
+    fn apply_enabled(&mut self, enabled: &[String], game: &GamePaths) -> io::Result<()> {
+        let mut chosen: Vec<String> = Vec::new();
+        let mut rank = 0u32;
+        for id in enabled {
+            let Some(m) = self.mods.iter().find(|m| &m.id == id) else {
+                continue;
+            };
+            if m.kind == Kind::Skin
+                && let Some(hero) = &m.hero
+                && chosen.iter().any(|c| {
+                    self.mods
+                        .iter()
+                        .find(|m| &m.id == c)
+                        .is_some_and(|o| {
+                            o.kind == Kind::Skin
+                                && o.hero
+                                    .as_deref()
+                                    .is_some_and(|h| h.eq_ignore_ascii_case(hero))
+                        })
+                })
+            {
+                continue;
+            }
+            chosen.push(id.clone());
+            rank += 1;
+            if let Some(m) = self.mods.iter_mut().find(|m| &m.id == id) {
+                m.enabled = true;
+                m.order = rank;
+            }
+        }
+        let mut rest: Vec<(u32, String)> = self
+            .mods
+            .iter()
+            .filter(|m| !chosen.contains(&m.id))
+            .map(|m| (m.order, m.id.clone()))
+            .collect();
+        rest.sort();
+        for (_, id) in rest {
+            if let Some(m) = self.mods.iter_mut().find(|m| m.id == id) {
+                m.enabled = false;
+                rank += 1;
+                m.order = rank;
+            }
+        }
+        self.sync(game)
+    }
+
+    #[allow(dead_code)] // wired to the UI in a later task
+    pub fn unique_name(&self, base: &str) -> String {
+        self.unique_name_excluding(base, None)
+    }
+
+    fn unique_name_excluding(&self, base: &str, skip: Option<usize>) -> String {
+        let taken = |name: &str| {
+            self.profiles
+                .iter()
+                .enumerate()
+                .any(|(i, p)| Some(i) != skip && p.name == name)
+        };
+        if !taken(base) {
+            return base.to_string();
+        }
+        (2..)
+            .map(|n| format!("{base} ({n})"))
+            .find(|name| !taken(name))
+            .unwrap()
+    }
+
+    fn current_enabled(&self) -> Vec<String> {
+        enabled_ids(&self.mods)
+    }
+
+    /// Keep the active profile's enabled list in step with the mods.
+    fn sync_active_profile(&mut self) {
+        let enabled = self.current_enabled();
+        if let Some(profile) = self.profiles.get_mut(self.active) {
+            profile.enabled = enabled;
+        }
     }
 
     pub fn set_image(&mut self, id: &str, url: String) -> io::Result<()> {
@@ -361,6 +563,9 @@ impl Library {
             .position(|m| m.id == id)
             .ok_or_else(|| not_found(id))?;
         let removed = self.mods.remove(index);
+        for profile in &mut self.profiles {
+            profile.enabled.retain(|enabled| enabled != id);
+        }
         match fs::remove_dir_all(self.data.join(STORE).join(&removed.id)) {
             Ok(()) => {}
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -494,6 +699,19 @@ fn pak_name(slot: u8) -> String {
 
 fn not_found(id: &str) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("mod {id} not found"))
+}
+
+fn profile_not_found(index: usize) -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!("profile {index} not found"),
+    )
+}
+
+fn enabled_ids(mods: &[InstalledMod]) -> Vec<String> {
+    let mut enabled: Vec<&InstalledMod> = mods.iter().filter(|m| m.enabled).collect();
+    enabled.sort_by_key(|m| m.order);
+    enabled.into_iter().map(|m| m.id.clone()).collect()
 }
 
 fn move_file(from: &Path, to: &Path) -> io::Result<()> {
@@ -836,6 +1054,197 @@ mod tests {
             .unwrap();
         assert!(ctx.lib.mods[0].enabled && ctx.lib.synced(&ctx.game));
         assert_eq!(ctx.lib.mods[0].vpks[0].files, ["sounds/v2.vsnd_c"]);
+    }
+
+    #[test]
+    fn old_library_gets_a_main_profile() {
+        let mut ctx = setup();
+        let a = ctx
+            .lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![ctx.vpk("a.vpk", &[("sounds/a.vsnd_c", b"a")])],
+            )
+            .unwrap();
+        let b = ctx
+            .lib
+            .add(
+                "B",
+                Kind::Ui,
+                None,
+                Source::Local,
+                vec![ctx.vpk("b.vpk", &[("panorama/b.vxml_c", b"b")])],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&a, true, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&b, true, &ctx.game).unwrap();
+
+        let file = ctx.lib.data.join(INDEX);
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+        let obj = json.as_object_mut().unwrap();
+        obj.remove("profiles");
+        obj.remove("active");
+        fs::write(&file, serde_json::to_vec_pretty(&json).unwrap()).unwrap();
+
+        let loaded = Library::load(&ctx.lib.data).unwrap();
+        assert_eq!(loaded.active(), 0);
+        assert_eq!(
+            loaded.profiles(),
+            &[Profile {
+                name: "Principal".to_string(),
+                enabled: vec![a, b],
+            }]
+        );
+    }
+
+    #[test]
+    fn switch_applies_enabled_and_order() {
+        let mut ctx = setup();
+        for (name, kind, files) in [
+            ("a", Kind::Audio, "sounds/a.vsnd_c"),
+            ("b", Kind::Ui, "panorama/b.vxml_c"),
+            ("c", Kind::Other, "particles/c.vpcf_c"),
+        ] {
+            let vpk = ctx.vpk(&format!("{name}.vpk"), &[(files, name.as_bytes())]);
+            let id = ctx
+                .lib
+                .add(name, kind, None, Source::Local, vec![vpk])
+                .unwrap();
+            if name != "c" {
+                ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+            }
+        }
+        let a = "local-1".to_string();
+        let b = "local-2".to_string();
+        let c = "local-3".to_string();
+        let stored = |ctx: &Ctx, id: &str| {
+            ctx.lib
+                .mods
+                .iter()
+                .find(|m| m.id == id)
+                .unwrap()
+                .vpks[0]
+                .stored
+                .clone()
+        };
+        let fun = ctx.lib.create_profile("Fun").unwrap();
+        assert_eq!(ctx.lib.profiles()[fun].enabled, vec![a.clone(), b.clone()]);
+        ctx.lib.switch_profile(fun, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&b, false, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&c, true, &ctx.game).unwrap();
+        ctx.lib.put_first(&c, &ctx.game).unwrap();
+        assert_eq!(ctx.lib.profiles()[fun].enabled, vec![c.clone(), a.clone()]);
+
+        ctx.lib.switch_profile(0, &ctx.game).unwrap();
+        let state = |ctx: &Ctx, id: &str| {
+            let m = ctx.lib.mods.iter().find(|m| m.id == id).unwrap();
+            (m.enabled, m.order)
+        };
+        assert_eq!(state(&ctx, &a), (true, 1));
+        assert_eq!(state(&ctx, &b), (true, 2));
+        assert_eq!(state(&ctx, &c), (false, 3));
+        assert_eq!(ctx.lib.placed()[&1], stored(&ctx, &a));
+        assert_eq!(ctx.lib.placed()[&2], stored(&ctx, &b));
+        assert_eq!(ctx.lib.placed().len(), 2);
+        assert!(ctx.lib.synced(&ctx.game));
+
+        ctx.lib.switch_profile(fun, &ctx.game).unwrap();
+        assert_eq!(state(&ctx, &c), (true, 1));
+        assert_eq!(state(&ctx, &a), (true, 2));
+        assert_eq!(state(&ctx, &b), (false, 3));
+        assert_eq!(ctx.lib.placed()[&1], stored(&ctx, &c));
+        assert_eq!(ctx.lib.placed()[&2], stored(&ctx, &a));
+        assert!(ctx.lib.synced(&ctx.game));
+    }
+
+    #[test]
+    fn new_mod_is_off_in_other_profiles() {
+        let mut ctx = setup();
+        let fun = ctx.lib.create_profile("Fun").unwrap();
+        let id = ctx
+            .lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![ctx.vpk("a.vpk", &[("sounds/a.vsnd_c", b"a")])],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        assert_eq!(ctx.lib.profiles()[0].enabled, vec![id.clone()]);
+        assert!(ctx.lib.profiles()[fun].enabled.is_empty());
+        ctx.lib.switch_profile(fun, &ctx.game).unwrap();
+        assert!(!ctx.lib.mods[0].enabled);
+    }
+
+    #[test]
+    fn removed_mod_leaves_every_profile() {
+        let mut ctx = setup();
+        let id = ctx
+            .lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![ctx.vpk("a.vpk", &[("sounds/a.vsnd_c", b"a")])],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        ctx.lib.create_profile("Fun").unwrap();
+        ctx.lib.remove(&id, &ctx.game).unwrap();
+        assert!(ctx.lib.profiles().iter().all(|p| p.enabled.is_empty()));
+    }
+
+    #[test]
+    fn cannot_delete_last_profile() {
+        let mut ctx = setup();
+        let err = ctx.lib.delete_profile(0, &ctx.game).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(ctx.lib.profiles().len(), 1);
+    }
+
+    #[test]
+    fn deleting_active_switches_to_first() {
+        let mut ctx = setup();
+        let a = ctx
+            .lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![ctx.vpk("a.vpk", &[("sounds/a.vsnd_c", b"a")])],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&a, true, &ctx.game).unwrap();
+        let fun = ctx.lib.create_profile("Fun").unwrap();
+        ctx.lib.switch_profile(fun, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&a, false, &ctx.game).unwrap();
+        assert_eq!(ctx.lib.active(), fun);
+
+        ctx.lib.delete_profile(fun, &ctx.game).unwrap();
+        assert_eq!(ctx.lib.active(), 0);
+        assert_eq!(ctx.lib.profiles().len(), 1);
+        assert_eq!(ctx.lib.profiles()[0].name, "Principal");
+        assert!(ctx.lib.mods[0].enabled);
+        assert!(ctx.lib.synced(&ctx.game));
+    }
+
+    #[test]
+    fn unique_names() {
+        let mut ctx = setup();
+        let i = ctx.lib.create_profile("Fun").unwrap();
+        assert_eq!(ctx.lib.profiles()[i].name, "Fun");
+        let i = ctx.lib.create_profile("Fun").unwrap();
+        assert_eq!(ctx.lib.profiles()[i].name, "Fun (2)");
+        let i = ctx.lib.create_profile("Fun").unwrap();
+        assert_eq!(ctx.lib.profiles()[i].name, "Fun (3)");
     }
 
     #[test]
