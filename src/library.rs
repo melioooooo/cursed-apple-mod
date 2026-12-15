@@ -611,7 +611,6 @@ impl Library {
     }
 
     /// Removed mods, newest first.
-    #[allow(dead_code)] // wired to the UI in a later task
     pub fn trash(&self) -> Vec<TrashItem> {
         let mut items = read_trash(&self.data)
             .into_iter()
@@ -625,7 +624,6 @@ impl Library {
         items
     }
 
-    #[allow(dead_code)] // wired to the UI in a later task
     pub fn restore(&mut self, id: &str, game: &GamePaths) -> io::Result<()> {
         crate::game::ensure_closed()?;
         if self.mods.iter().any(|m| m.id == id) {

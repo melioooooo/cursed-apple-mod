@@ -32,6 +32,11 @@ export struct KindCount {
     n: int,
 }
 
+export struct TrashRow {
+    id: string,
+    name: string,
+}
+
 /// A portrait in the hero grid, with a pip per type of mod it has.
 component HeroPortrait inherits Rectangle {
     in property <HeroTile> tile;
@@ -244,10 +249,12 @@ export component LibraryPage inherits Rectangle {
     in property <int> updates-choose;
     in property <bool> has-game: true;
     in property <bool> busy;
-    in-out property <string> import-path;
+    in property <[TrashRow]> trash;
+    in-out property <string> query;
     callback filter(string, string);
-    callback import-file(string);
+    callback search(string);
     callback browse-file;
+    callback open-trash;
     callback update(string);
     callback put-first(string);
     callback toggle(string);
@@ -328,32 +335,6 @@ export component LibraryPage inherits Rectangle {
                 }
 
                 Rectangle { height: 12px; }
-                TextField {
-                    text <=> root.import-path;
-                    placeholder: @tr("Add a mod from your disk: .vpk, zip, 7z or rar");
-                    accepted(path) => {
-                        root.import-file(path);
-                    }
-                }
-                HorizontalLayout {
-                    spacing: 8px;
-                    alignment: start;
-                    ActionButton {
-                        label: @tr("Browse…");
-                        active: !root.busy;
-                        clicked => {
-                            root.browse-file();
-                        }
-                    }
-                    ActionButton {
-                        label: root.busy ? @tr("Adding…") : @tr("Add");
-                        primary: true;
-                        active: !root.busy && root.import-path != "";
-                        clicked => {
-                            root.import-file(root.import-path);
-                        }
-                    }
-                }
                 if !root.has-game: Text {
                     text: @tr("No Deadlock folder yet — set it in Settings to enable mods.");
                     color: Theme.ember;
@@ -371,6 +352,50 @@ export component LibraryPage inherits Rectangle {
             padding-top: 26px;
             padding-bottom: 20px;
             spacing: 18px;
+
+            HorizontalLayout {
+                spacing: 10px;
+                TextField {
+                    horizontal-stretch: 1;
+                    text <=> root.query;
+                    placeholder: @tr("Search my mods");
+                    text-edited(text) => {
+                        root.search(text);
+                    }
+                }
+                ActionButton {
+                    label: root.busy ? @tr("Adding…") : @tr("Add from my PC");
+                    active: !root.busy;
+                    clicked => {
+                        root.browse-file();
+                    }
+                }
+            }
+            if root.trash.length > 0: HorizontalLayout {
+                alignment: end;
+                Rectangle {
+                    width: trash-link.preferred-width + 12px;
+                    height: 22px;
+                    trash-link := Text {
+                        x: 6px;
+                        height: parent.height;
+                        text: @tr("Trash ({})", root.trash.length);
+                        color: trash-touch.has-hover ? Theme.cream : Theme.link;
+                        font-size: 12px;
+                        font-weight: 800;
+                        font-family: Theme.font-family;
+                        vertical-alignment: center;
+                        accessible-role: button;
+                        accessible-label: @tr("Trash");
+                    }
+                    trash-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            root.open-trash();
+                        }
+                    }
+                }
+            }
 
             HorizontalLayout {
                 spacing: 24px;

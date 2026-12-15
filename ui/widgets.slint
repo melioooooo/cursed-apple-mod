@@ -351,6 +351,8 @@ export component TextField inherits Rectangle {
 export component NoticeBar inherits Rectangle {
     in property <string> text;
     in property <bool> error: false;
+    in property <string> action;
+    callback act();
 
     height: text == "" ? 0px : 38px;
     clip: true;
@@ -369,12 +371,35 @@ export component NoticeBar inherits Rectangle {
     }
     Text {
         x: 34px;
-        width: parent.width - 48px;
+        width: parent.width - 48px - (root.action == "" ? 0px : action-label.preferred-width + 16px);
         text: root.text;
         color: Theme.cream;
         font-size: 13px;
         font-family: Theme.font-family;
         vertical-alignment: center;
         overflow: elide;
+    }
+    action-label := Text {
+        x: parent.width - self.preferred-width - 18px;
+        height: parent.height;
+        text: root.action;
+        color: act-touch.has-hover ? Theme.cream : Theme.link;
+        font-size: 13px;
+        font-weight: 800;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+        accessible-role: button;
+        accessible-label: root.action;
+    }
+    act-touch := TouchArea {
+        x: parent.width - action-label.preferred-width - 22px;
+        y: 0;
+        width: parent.width - self.x;
+        height: parent.height;
+        enabled: root.action != "";
+        mouse-cursor: pointer;
+        clicked => {
+            root.act();
+        }
     }
 }

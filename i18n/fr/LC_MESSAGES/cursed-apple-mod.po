@@ -795,3 +795,45 @@ msgstr "Supprimer"
 
 msgid "Cancel"
 msgstr "Annuler"
+
+msgid "Undo"
+msgstr "Annuler"
+
+msgid "Profile “{}” on"
+msgstr "Profil « {} » activé"
+
+msgid "“{}” removed"
+msgstr "« {} » supprimé"
+
+msgid "“{}” restored"
+msgstr "« {} » restauré"
+
+msgid "{} updated"
+msgstr "{} mis à jour"
+
+msgid "{} mod(s) shared"
+msgstr "{} mod(s) partagés"
+
+msgid "Imported {}"
+msgstr "Importé : {}"
+
+msgid "Search my mods"
+msgstr "Chercher dans mes mods"
+
+msgid "Add from my PC"
+msgstr "Ajouter depuis mon PC"
+
+msgid "Trash"
+msgstr "Corbeille"
+
+msgid "Trash ({})"
+msgstr "Corbeille ({})"
+
+msgid "Trash is empty."
+msgstr "La corbeille est vide."
+
+msgid "Restore"
+msgstr "Restaurer"
+
+msgid "Removed mods stay here for 7 days."
+msgstr "Les mods supprimés restent ici 7 jours."

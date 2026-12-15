@@ -964,7 +964,7 @@ fn add_to_library(
             .update(&installed, p.vpks, file_ids, version, &game)
             .map_err(|e| e.to_string())?;
         app.store.updates.remove(&profile.summary.id);
-        app.notice = Some((format!("Updated {}", profile.summary.name), false));
+        app.say_code("updated", profile.summary.name.clone());
         return Ok(());
     }
     let source = Source::GameBanana {

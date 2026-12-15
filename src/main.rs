@@ -45,6 +45,9 @@ struct App {
     game: Option<game::GamePaths>,
     lib: Library,
     notice: Option<(String, bool)>,
+    /// A message Slint translates itself: its code and its one value.
+    notice_code: Option<(String, String)>,
+    notice_action: Option<NoticeAction>,
     store: store::StoreState,
     first_run: bool,
     /// DMM installs seen on the first launch (or after picking a folder).
@@ -63,6 +66,11 @@ struct App {
     lib_view: LibView,
 }
 
+#[derive(Clone, Debug)]
+enum NoticeAction {
+    Restore(String),
+}
+
 /// What My mods shows. Empty strings mean "all".
 #[derive(Default, Clone)]
 struct LibView {
@@ -71,6 +79,28 @@ struct LibView {
     kind: String,
     /// "on", "off" or "check" (an update, or partly hidden by another mod).
     status: String,
+    query: String,
+}
+
+impl App {
+    fn clear_notice(&mut self) {
+        self.notice = None;
+        self.notice_code = None;
+        self.notice_action = None;
+    }
+
+    /// A notice Slint shows in the player's language from its code.
+    fn say_code(&mut self, code: &str, arg: impl Into<String>) {
+        self.notice = None;
+        self.notice_code = Some((code.to_string(), arg.into()));
+        self.notice_action = None;
+    }
+
+    /// A coded notice with an "Undo" action that restores `id`.
+    fn say_restore(&mut self, code: &str, arg: impl Into<String>, id: String) {
+        self.say_code(code, arg);
+        self.notice_action = Some(NoticeAction::Restore(id));
+    }
 }
 
 thread_local! {
@@ -196,6 +226,8 @@ fn main() -> Result<(), slint::PlatformError> {
         game,
         lib,
         notice,
+        notice_code: None,
+        notice_action: None,
         store: Default::default(),
         first_run,
         dmm,
@@ -656,46 +688,10 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let weak = weak.clone();
             std::thread::spawn(move || {
                 let picked = local::pick_file();
-                on_ui(&weak, move |ui, app| match picked {
-                    Some(path) => ui.set_import_path(path.into()),
-                    None => {
-                        app.notice =
-                            Some(("No file chosen. You can also paste its path.".into(), false));
-                        show_notice(ui, app);
-                    }
-                });
-            });
-        }
-    });
-
-    ui.on_import_file({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        move |path| {
-            let Some(ui) = weak.upgrade() else { return };
-            let app = state.borrow();
-            if ui.get_import_busy() || path.trim().is_empty() {
-                return;
-            }
-            ui.set_import_busy(true);
-            let source = local::clean_path(&path);
-            let work = app.cache.join("import");
-            let weak = weak.clone();
-            std::thread::spawn(move || {
-                let prepared = local::prepare(&source, &work);
                 on_ui(&weak, move |ui, app| {
-                    ui.set_import_busy(false);
-                    let added = prepared.and_then(|p| add_local(app, p));
-                    let _ = std::fs::remove_dir_all(&work);
-                    app.notice = Some(match added {
-                        Ok(name) => {
-                            ui.set_import_path("".into());
-                            (format!("Added {name}"), false)
-                        }
-                        Err(e) => (e, true),
-                    });
-                    refresh_library(ui, app);
-                    show_notice(ui, app);
+                    if let Some(path) = picked {
+                        import_local(ui, app, path);
+                    }
                 });
             });
         }
@@ -773,7 +769,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |id| {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let id = id.to_string();
             let Some(game) = app.game.clone() else {
                 app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
@@ -797,7 +793,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |id| {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let Some(game) = app.game.clone() else {
                 app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
                 return show_library(&weak, &app);
@@ -814,16 +810,55 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |id| {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let id = id.to_string();
             let Some(game) = app.game.clone() else {
                 app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
                 return show_library(&weak, &app);
             };
-            if let Err(e) = app.lib.remove(&id, &game) {
-                app.notice = Some((e.to_string(), true));
+            let name = app
+                .lib
+                .mods
+                .iter()
+                .find(|m| m.id == id)
+                .map(|m| m.name.clone())
+                .unwrap_or_default();
+            match app.lib.remove(&id, &game) {
+                Ok(()) => app.say_restore("removed", name, id),
+                Err(e) => app.notice = Some((e.to_string(), true)),
             }
             show_library(&weak, &app);
+        }
+    });
+
+    ui.on_restore({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            restore_mod(&ui, &mut app, &id);
+        }
+    });
+
+    ui.on_open_trash({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_trash_open(true);
+            }
+        }
+    });
+
+    ui.on_notice_act({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            if let Some(NoticeAction::Restore(id)) = app.notice_action.take() {
+                restore_mod(&ui, &mut app, &id);
+            }
         }
     });
 
@@ -832,7 +867,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |id, kind| {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let Some(kind) = kind_from_id(&kind) else {
                 app.notice = Some(("Unknown mod type.".into(), true));
                 return show_library(&weak, &app);
@@ -856,6 +891,16 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 "kind" => view.kind = value.into(),
                 _ => view.status = value.into(),
             }
+            show_library(&weak, &app);
+        }
+    });
+
+    ui.on_library_search({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |query| {
+            let mut app = state.borrow_mut();
+            app.lib_view.query = query.to_string();
             show_library(&weak, &app);
         }
     });
@@ -884,7 +929,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move || {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let Some(ui) = weak.upgrade() else { return };
             let custom: Vec<String> = ui
                 .get_custom_text()
@@ -928,7 +973,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |path| {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let input = path.trim().to_string();
             let selected = if input.is_empty() {
                 game::discover()
@@ -972,7 +1017,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move || {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             match game::discover() {
                 Some(found) => switch_game(&mut app, found),
                 None => {
@@ -1001,7 +1046,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |index| {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let Some(game) = app.game.clone() else {
                 app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
                 return show_library(&weak, &app);
@@ -1016,7 +1061,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             if let Err(e) = app.lib.switch_profile(index, &game) {
                 app.notice = Some((e.to_string(), true));
             } else {
-                app.notice = Some((format!("Profile “{name}” on"), false));
+                app.say_code("profile-on", name);
             }
             show_library(&weak, &app);
         }
@@ -1027,7 +1072,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |name| {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let Some(game) = app.game.clone() else {
                 app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
                 return show_library(&weak, &app);
@@ -1040,9 +1085,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 Ok(index) => {
                     let created = app.lib.profiles()[index].name.clone();
                     match app.lib.switch_profile(index, &game) {
-                        Ok(()) => {
-                            app.notice = Some((format!("Profile “{created}” on"), false));
-                        }
+                        Ok(()) => app.say_code("profile-on", created),
                         Err(e) => app.notice = Some((e.to_string(), true)),
                     }
                 }
@@ -1057,7 +1100,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |name| {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let index = app.lib.active();
             if let Err(e) = app.lib.rename_profile(index, &name) {
                 app.notice = Some((e.to_string(), true));
@@ -1071,7 +1114,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move || {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let Some(game) = app.game.clone() else {
                 app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
                 return show_library(&weak, &app);
@@ -1089,7 +1132,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |lang| {
             let mut app = state.borrow_mut();
-            app.notice = None;
+            app.clear_notice();
             let lang = lang.to_string();
             app.settings.language = if lang == "system" {
                 None
@@ -1182,7 +1225,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             let Some(ui) = weak.upgrade() else { return };
             app.first_run = false;
-            app.notice = None;
+            app.clear_notice();
             save_settings(&mut app);
             ui.set_first_run(false);
             refresh_all(&ui, &app);
@@ -1194,7 +1237,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
 
 fn onboarding_game(ui: &AppWindow, app: &mut App, found: game::GamePaths) {
     switch_game(app, found);
-    app.notice = None;
+    app.clear_notice();
     save_settings(app);
     refresh_onboarding(ui, app);
     refresh_settings(ui, app);
@@ -1271,7 +1314,7 @@ fn default_export_path() -> PathBuf {
 }
 
 fn export_share(ui: &AppWindow, app: &mut App) {
-    app.notice = None;
+    app.clear_notice();
     let input = ui.get_share_export_path().trim().to_string();
     let mut path = if input.is_empty() {
         default_export_path()
@@ -1298,7 +1341,7 @@ fn export_share(ui: &AppWindow, app: &mut App) {
             }
             ui.set_share_export_summary(summary.into());
             ui.set_share_export_path(path.display().to_string().into());
-            app.notice = Some((format!("Shared file written: {}", path.display()), false));
+            app.say_code("shared", exported.to_string());
         }
         Err(e) => {
             ui.set_share_export_summary(format!("Could not write the file: {e}").into());
@@ -1309,7 +1352,7 @@ fn export_share(ui: &AppWindow, app: &mut App) {
 }
 
 fn import_share(ui: &AppWindow, app: &mut App) {
-    app.notice = None;
+    app.clear_notice();
     if app.busy {
         return;
     }
@@ -1583,13 +1626,76 @@ fn show_settings(weak: &slint::Weak<AppWindow>, app: &App) {
     }
 }
 
+fn import_local(ui: &AppWindow, app: &mut App, path: String) {
+    if ui.get_import_busy() || path.trim().is_empty() {
+        return;
+    }
+    app.clear_notice();
+    ui.set_import_busy(true);
+    let source = local::clean_path(&path);
+    let work = app.cache.join("import");
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let prepared = local::prepare(&source, &work);
+        on_ui(&weak, move |ui, app| {
+            ui.set_import_busy(false);
+            let added = prepared.and_then(|p| add_local(app, p));
+            let _ = std::fs::remove_dir_all(&work);
+            match added {
+                Ok(name) => app.say_code("imported", name),
+                Err(e) => app.notice = Some((e, true)),
+            }
+            refresh_library(ui, app);
+            show_notice(ui, app);
+        });
+    });
+}
+
+fn restore_mod(ui: &AppWindow, app: &mut App, id: &str) {
+    app.clear_notice();
+    let Some(game) = app.game.clone() else {
+        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        refresh_library(ui, app);
+        return show_notice(ui, app);
+    };
+    let name = app
+        .lib
+        .trash()
+        .into_iter()
+        .find(|item| item.id == id)
+        .map(|item| item.name)
+        .unwrap_or_else(|| id.to_string());
+    match app.lib.restore(id, &game) {
+        Ok(()) => app.say_code("restored", name),
+        Err(e) => app.notice = Some((e.to_string(), true)),
+    }
+    refresh_library(ui, app);
+    show_notice(ui, app);
+}
+
 fn show_notice(ui: &AppWindow, app: &App) {
-    let (text, error) = app.notice.clone().unwrap_or_default();
+    let coded = app.notice.is_none() && app.notice_code.is_some();
+    let (text, error) = if coded {
+        (String::new(), false)
+    } else {
+        app.notice.clone().unwrap_or_default()
+    };
+    let (code, arg) = if coded {
+        app.notice_code.clone().unwrap_or_default()
+    } else {
+        (String::new(), String::new())
+    };
     if !text.is_empty() {
         log::line(&format!("{} {text}", if error { "error:" } else { "notice:" }));
+    } else if !code.is_empty() {
+        log::line(&format!("notice: {code} {arg}"));
     }
+    let action = coded && app.notice_action.is_some();
     ui.set_notice(text.into());
     ui.set_notice_error(error);
+    ui.set_notice_code(code.into());
+    ui.set_notice_arg(arg.into());
+    ui.set_notice_action(action);
 }
 
 fn refresh_all(ui: &AppWindow, app: &App) {
@@ -1730,6 +1836,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
                 hero: String::new(),
                 kind: view.kind.clone(),
                 status: status.to_string(),
+                query: view.query.clone(),
             };
             lib_rows(&mods, &by_state, check).len() as i32
         })
@@ -1775,6 +1882,19 @@ fn refresh_library(ui: &AppWindow, app: &App) {
     ui.set_lib_hero_label(hero_label(&view.hero).into());
     ui.set_lib_kind(view.kind.as_str().into());
     ui.set_lib_status(view.status.as_str().into());
+    if ui.get_library_query().as_str() != view.query {
+        ui.set_library_query(view.query.as_str().into());
+    }
+    let trash: Vec<TrashRow> = app
+        .lib
+        .trash()
+        .into_iter()
+        .map(|item| TrashRow {
+            id: item.id.into(),
+            name: item.name.into(),
+        })
+        .collect();
+    ui.set_trash(ModelRc::new(VecModel::from(trash)));
 
     ui.set_mod_total(app.lib.mods.len() as i32);
     // Keep the open sheet in step; close it when its mod was uninstalled.
@@ -1849,7 +1969,67 @@ fn lib_rows<'a>(
             "check" => check(m),
             _ => true,
         })
+        .filter(|m| matches(m, &view.query))
         .collect()
+}
+
+/// Lowercase and strip simple accents, so "modele" finds "Modèle".
+fn fold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        for lower in c.to_lowercase() {
+            match lower {
+                'à' | 'â' | 'ä' | 'á' | 'ã' | 'å' => out.push('a'),
+                'ç' => out.push('c'),
+                'é' | 'è' | 'ê' | 'ë' => out.push('e'),
+                'î' | 'ï' | 'í' | 'ì' => out.push('i'),
+                'ô' | 'ö' | 'ó' | 'ò' | 'õ' => out.push('o'),
+                'ù' | 'û' | 'ü' | 'ú' => out.push('u'),
+                'ý' | 'ÿ' => out.push('y'),
+                'ñ' => out.push('n'),
+                'œ' => out.push_str("oe"),
+                'æ' => out.push_str("ae"),
+                other => out.push(other),
+            }
+        }
+    }
+    out
+}
+
+/// Words a search can use for a mod type, in both interface languages.
+fn kind_words(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Skin => "skin skins",
+        Kind::Audio => "audio sound sounds son sons",
+        Kind::Ui => "ui interface hud",
+        Kind::Qol => "qol comfort confort",
+        Kind::Model => "model models modele modeles",
+        Kind::Map => "map maps carte cartes",
+        Kind::Other => "other others autre autres",
+    }
+}
+
+/// Whether `query` names this mod by its name, hero or type.
+fn matches(m: &InstalledMod, query: &str) -> bool {
+    let words: Vec<String> = fold(query)
+        .split_whitespace()
+        .map(str::to_string)
+        .collect();
+    if words.is_empty() {
+        return true;
+    }
+    let mut hay = fold(&m.name);
+    hay.push(' ');
+    if let Some(hero) = &m.hero {
+        hay.push_str(&fold(hero));
+        hay.push(' ');
+        if let Some(canonical) = classify::canonical_hero(hero) {
+            hay.push_str(canonical);
+            hay.push(' ');
+        }
+    }
+    hay.push_str(kind_words(m.kind));
+    words.iter().all(|word| hay.contains(word.as_str()))
 }
 
 /// Home page: the mods that are switched on.
@@ -2298,6 +2478,7 @@ mod tests {
                 hero: hero.into(),
                 kind: kind.into(),
                 status: status.into(),
+                query: String::new(),
             };
             lib_rows(&all, &view, |m| m.id == "hud")
                 .iter()
@@ -2312,6 +2493,31 @@ mod tests {
         assert_eq!(ids("misc", "", ""), ["hud"]);
         assert_eq!(ids("", "", "check"), ["hud"]);
         assert_eq!(ids("", "skin", "on"), ["haze-on", "geist"]);
+    }
+
+    #[test]
+    fn search_matches() {
+        let mut yamato = installed("gb-1", Kind::Skin, Some("yamato"), true);
+        yamato.name = "Yamato remodel".into();
+        let mut haze = installed("gb-2", Kind::Skin, Some("haze"), true);
+        haze.name = "Red coat".into();
+        let mut audio = installed("gb-3", Kind::Audio, Some("haze"), true);
+        audio.name = "Combat music".into();
+        let mut accent = installed("gb-4", Kind::Model, None, false);
+        accent.name = "Modèle exclusif".into();
+
+        assert!(matches(&yamato, "yam"));
+        assert!(matches(&haze, "haze"));
+        assert!(matches(&audio, "haze"));
+        assert!(!matches(&yamato, "haze"));
+        assert!(matches(&haze, "skin"));
+        assert!(!matches(&haze, "audio"));
+        assert!(matches(&audio, "audio"));
+        assert!(matches(&accent, "modele"));
+        for m in [&yamato, &haze, &audio, &accent] {
+            assert!(matches(m, ""));
+            assert!(matches(m, "   "));
+        }
     }
 
     /// Real network and game file, read only: every published config parses.
