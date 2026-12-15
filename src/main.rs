@@ -19,9 +19,11 @@ mod health;
 mod images;
 mod library;
 mod local;
+mod log;
 mod share;
 mod single;
 mod store;
+mod update;
 #[allow(dead_code)] // used by library and archive
 mod vpk;
 
@@ -105,6 +107,13 @@ fn main() -> Result<(), slint::PlatformError> {
             None => return Ok(()),
         }
     };
+    log::init(&cache);
+    log::line(&format!(
+        "start v{} on {} {}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    ));
 
     let mut notice = None;
     let (settings, first_run) = match config::Settings::load(&data) {
@@ -120,6 +129,11 @@ fn main() -> Result<(), slint::PlatformError> {
     };
 
     let (game, game_notice) = resolve_game(&settings);
+    log::line(&format!(
+        "game folder: {}",
+        game.as_ref()
+            .map_or("not found".into(), |g| g.root.display().to_string())
+    ));
     if game_notice.is_some() {
         notice = game_notice;
     }
@@ -326,10 +340,33 @@ fn main() -> Result<(), slint::PlatformError> {
     store::load_fresh(&ui, &state.borrow());
     run_check(&ui, &mut state.borrow_mut(), false);
     watch_game(&ui);
+    check_app_update(&ui);
 
     let result = ui.run();
     state.borrow_mut().store.stop_audio();
     result
+}
+
+/// Look for a newer release once per launch and show it in the sidebar.
+fn check_app_update(ui: &AppWindow) {
+    ui.on_open_update({
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let _ = open_url(&ui.get_update_url());
+        }
+    });
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let Some((version, url)) = update::newer() else {
+            return;
+        };
+        log::line(&format!("update available: v{version}"));
+        on_ui(&weak, move |ui, _| {
+            ui.set_update_version(version.into());
+            ui.set_update_url(url.into());
+        });
+    });
 }
 
 /// Track whether Deadlock is open: the banner says why changes are refused,
@@ -342,6 +379,7 @@ fn watch_game(ui: &AppWindow) {
             let now = game::running();
             if now != was {
                 was = now;
+                log::line(if now { "Deadlock started" } else { "Deadlock closed" });
                 on_ui(&weak, move |ui, app| {
                     ui.set_game_running(now);
                     if !now {
@@ -544,18 +582,27 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
     });
 }
 
+/// Open a link or a file with the system's default program.
+fn open_url(url: &str) -> std::io::Result<()> {
+    if cfg!(windows) {
+        local::helper("cmd").args(["/C", "start", "", url]).spawn()?;
+    } else {
+        std::process::Command::new("xdg-open").arg(url).spawn()?;
+    }
+    Ok(())
+}
+
 /// Ask Steam to start Deadlock.
 fn launch_game(ui: &AppWindow, app: &mut App) {
     const URL: &str = "steam://rungameid/1422450";
-    let started = if cfg!(windows) {
-        local::helper("cmd").args(["/C", "start", "", URL]).spawn()
-    } else {
-        // No xdg-open on some minimal setups: Steam takes the URL itself.
-        std::process::Command::new("xdg-open")
-            .arg(URL)
-            .spawn()
-            .or_else(|_| std::process::Command::new("steam").arg(URL).spawn())
-    };
+    // No xdg-open on some minimal setups: Steam takes the URL itself.
+    let started = open_url(URL).or_else(|e| {
+        if cfg!(windows) {
+            Err(e)
+        } else {
+            std::process::Command::new("steam").arg(URL).spawn().map(drop)
+        }
+    });
     app.notice = Some(match started {
         Ok(_) => ("Steam is starting Deadlock.".into(), false),
         Err(e) => (format!("Could not start Steam: {e}"), true),
@@ -885,6 +932,18 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_open_log({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            let file = log::path(&app.cache);
+            if let Err(e) = open_url(&file.to_string_lossy()) {
+                app.notice = Some((format!("Could not open {}: {e}", file.display()), true));
+                show_notice(&weak.unwrap(), &app);
+            }
+        }
+    });
     ui.on_detect_game({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -1406,6 +1465,9 @@ fn show_settings(weak: &slint::Weak<AppWindow>, app: &App) {
 
 fn show_notice(ui: &AppWindow, app: &App) {
     let (text, error) = app.notice.clone().unwrap_or_default();
+    if !text.is_empty() {
+        log::line(&format!("{} {text}", if error { "error:" } else { "notice:" }));
+    }
     ui.set_notice(text.into());
     ui.set_notice_error(error);
 }
@@ -1807,6 +1869,7 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     );
     ui.set_data_path(app.data.display().to_string().into());
     ui.set_cache_path(app.cache.display().to_string().into());
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
 }
 
 fn system_language() -> String {

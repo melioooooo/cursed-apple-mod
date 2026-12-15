@@ -640,6 +640,7 @@ fn install(ui: &AppWindow, app: &mut App) {
             match outcome {
                 Ok(()) => app.store.downloads.retain(|d| d.name != key.as_str()),
                 Err(e) => {
+                    crate::log::line(&format!("download failed: {key}: {e}"));
                     if let Some(row) = app
                         .store
                         .downloads

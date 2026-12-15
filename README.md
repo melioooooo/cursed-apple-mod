@@ -35,7 +35,7 @@ English and French.
 - `game/citadel/gameinfo.gi` — mod loading and your FPS settings, with a copy kept as `gameinfo.gi.cursed-backup`. After taking over from Deadlock Mod Manager, its compatibility pack is switched off there.
 - Its own data: `~/.local/share/cursed-apple-mod/` and `~/.cache/cursed-apple-mod/` on Linux, `%APPDATA%\cursed-apple-mod\` and `%LOCALAPPDATA%\cursed-apple-mod\` on Windows.
 
-It only talks to GameBanana. No account, no telemetry.
+It only talks to GameBanana, and to GitHub once per launch to see whether a newer version is out. No account, no telemetry. What the app did and the errors it met go to `cursed-apple-mod.log` in its cache folder (*Settings → Open the log*), kept under ~1 MB; attach it to a bug report.
 
 **Undo everything:** uninstall your mods in the app, then in Steam use *Verify integrity of game files* to get a clean `gameinfo.gi`, and delete the app's two folders. On Linux, also delete `~/.local/share/applications/cursed-apple-mod.desktop` and `~/.local/share/icons/hicolor/scalable/apps/cursed-apple-mod.svg`.
 

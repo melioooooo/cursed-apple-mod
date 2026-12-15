@@ -612,3 +612,9 @@ msgstr "Annuler le téléchargement"
 
 msgid "Dismiss"
 msgstr "Fermer"
+
+msgid "Version {} is out ↗"
+msgstr "La version {} est sortie ↗"
+
+msgid "Open the log"
+msgstr "Ouvrir le journal"

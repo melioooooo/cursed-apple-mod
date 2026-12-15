@@ -107,6 +107,11 @@ export component AppWindow inherits Window {
     in-out property <string> notice: "";
     in-out property <bool> notice-error: false;
     in-out property <bool> game-running: false;
+    in-out property <string> update-version: "";
+    in-out property <string> update-url: "";
+    in-out property <string> version: "";
+    callback open-update();
+    callback open-log();
 
     in-out property <bool> first-run: false;
     in-out property <bool> onboarding-has-game: false;
@@ -241,6 +246,22 @@ export component AppWindow inherits Window {
                     }
                 }
                 Rectangle { vertical-stretch: 1; }
+                if root.update-version != "": HorizontalLayout {
+                    padding-left: Theme.space-l;
+                    padding-bottom: Theme.space-l;
+                    Text {
+                        text: @tr("Version {} is out ↗", root.update-version);
+                        color: update-touch.has-hover ? Theme.ink : Theme.accent;
+                        font-size: 12px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                        accessible-role: button;
+                        update-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-update(); }
+                        }
+                    }
+                }
             }
 
         }
@@ -361,6 +382,8 @@ export component AppWindow inherits Window {
                 language: root.language;
                 data-path: root.data-path;
                 cache-path: root.cache-path;
+                version: root.version;
+                open-log => { root.open-log(); }
                 apply-game-path(path) => {
                     root.apply-game-path(path);
                 }
