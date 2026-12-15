@@ -134,8 +134,12 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Deadlock updates and other managers may rewrite gameinfo.gi: repair at
     // every launch, and re-place our paks if a slot was removed.
+    // While the game runs these wait: its banner says so, and the home check
+    // offers the repair once it closes.
+    let busy = |e: &std::io::Error| e.kind() == std::io::ErrorKind::ResourceBusy;
     if let Some(game) = &game
         && let Err(e) = lib.sync(game)
+        && !busy(&e)
     {
         notice = Some((format!("Could not update the addons folder: {e}"), true));
     }
@@ -143,6 +147,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if let Some(game) = &game
         && settings.cfg != cfg::CfgState::default()
         && let Err(e) = cfg::write(game, &settings.cfg)
+        && !busy(&e)
     {
         notice = Some((format!("Could not write the FPS settings: {e}"), true));
     }
@@ -320,10 +325,33 @@ fn main() -> Result<(), slint::PlatformError> {
     draw_brand(&ui);
     store::load_fresh(&ui, &state.borrow());
     run_check(&ui, &mut state.borrow_mut(), false);
+    watch_game(&ui);
 
     let result = ui.run();
     state.borrow_mut().store.stop_audio();
     result
+}
+
+/// Track whether Deadlock is open: the banner says why changes are refused,
+/// and the home check runs again once the game closes.
+fn watch_game(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut was = false;
+        loop {
+            let now = game::running();
+            if now != was {
+                was = now;
+                on_ui(&weak, move |ui, app| {
+                    ui.set_game_running(now);
+                    if !now {
+                        run_check(ui, app, false);
+                    }
+                });
+            }
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+    });
 }
 
 /// Un-minimise and raise the window. Wayland may only flash it in the

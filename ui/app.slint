@@ -106,6 +106,7 @@ export component AppWindow inherits Window {
     in-out property <string> cache-path: "";
     in-out property <string> notice: "";
     in-out property <bool> notice-error: false;
+    in-out property <bool> game-running: false;
 
     in-out property <bool> first-run: false;
     in-out property <bool> onboarding-has-game: false;
@@ -247,6 +248,7 @@ export component AppWindow inherits Window {
             spacing: 8px;
             if root.page == 0: HomePage {
                 state: root.home-state;
+                running: root.game-running;
                 mod-count: root.home-mod-count;
                 problems: root.home-problems;
                 loadout: root.home-loadout;
@@ -371,6 +373,9 @@ export component AppWindow inherits Window {
                 }
             }
 
+            NoticeBar {
+                text: root.game-running && root.page != 0 ? @tr("Deadlock is running: close it to change your mods.") : "";
+            }
             NoticeBar {
                 text: root.notice;
                 error: root.notice-error;

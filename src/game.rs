@@ -73,6 +73,55 @@ pub fn steam_roots() -> Vec<PathBuf> {
     dedupe(roots)
 }
 
+/// Shown when a change is refused because the game has its files open.
+pub const RUNNING: &str = "Deadlock is running: close it to change your mods.";
+
+/// Is Deadlock open? Under Proton the game process's first argument is its
+/// Windows path, so the same name check covers Linux and Windows.
+pub fn running() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(procs) = std::fs::read_dir("/proc") else {
+            return false;
+        };
+        procs.flatten().any(|p| {
+            std::fs::read(p.path().join("cmdline")).is_ok_and(|cmd| {
+                is_game(&String::from_utf8_lossy(cmd.split(|b| *b == 0).next().unwrap_or(&[])))
+            })
+        })
+    }
+    #[cfg(windows)]
+    {
+        crate::local::helper("tasklist")
+            .args(["/FO", "CSV", "/NH"])
+            .output()
+            .is_ok_and(|out| {
+                String::from_utf8_lossy(&out.stdout)
+                    .lines()
+                    .any(|line| is_game(line.split(',').next().unwrap_or("").trim_matches('"')))
+            })
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    false
+}
+
+/// Refuse to touch game files while Deadlock runs: it holds the paks and
+/// `gameinfo.gi` open, and half-swapped files crash it or load half a mod.
+pub fn ensure_closed() -> std::io::Result<()> {
+    if !cfg!(test) && running() {
+        return Err(std::io::Error::new(std::io::ErrorKind::ResourceBusy, RUNNING));
+    }
+    Ok(())
+}
+
+/// `project8.exe` is the game's old code name, still seen on some builds.
+fn is_game(arg0: &str) -> bool {
+    let name = arg0.rsplit(['/', '\\']).next().unwrap_or(arg0);
+    ["deadlock.exe", "project8.exe"]
+        .iter()
+        .any(|exe| name.eq_ignore_ascii_case(exe))
+}
+
 fn dedupe(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     let mut out: Vec<PathBuf> = Vec::with_capacity(paths.len());
     for p in paths {
@@ -156,6 +205,16 @@ fn game_root_from(start: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn recognises_the_game_process() {
+        assert!(super::is_game(r"Z:\\home\\me\\Deadlock\\game\\bin\\win64\\deadlock.exe"));
+        assert!(super::is_game("C:/Steam/steamapps/common/Deadlock/game/bin/win64/Deadlock.exe"));
+        assert!(super::is_game("project8.exe"));
+        assert!(!super::is_game("/usr/bin/python3"));
+        assert!(!super::is_game("/home/me/Deadlock/cursed-apple-mod"));
+        assert!(!super::is_game(""));
+    }
+
     use super::*;
     use std::fs;
 
