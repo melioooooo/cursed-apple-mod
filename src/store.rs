@@ -139,9 +139,19 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let ui = weak.unwrap();
             ui.set_detail_playing(false);
             ui.set_detail_open(false);
-            // Free the decoded preview images.
+            // Free the decoded preview images and the backdrop.
             ui.set_detail_images(ModelRc::default());
             ui.set_detail_big(Default::default());
+            ui.set_sheet_backdrop(Default::default());
+            crate::sheet_mod(&ui, None);
+        }
+    });
+    ui.on_store_web({
+        let state = state.clone();
+        move || {
+            if let Some(p) = &state.borrow().store.profile {
+                let _ = crate::open_url(&format!("https://gamebanana.com/mods/{}", p.summary.id));
+            }
         }
     });
     ui.on_store_listen({
@@ -468,7 +478,16 @@ pub fn one_click(ui: &AppWindow, app: &mut App, mod_id: u64, file_id: u64) {
     open(ui, app, mod_id);
 }
 
+/// Blur the window as it is now, before the sheet covers it.
+pub fn sheet_backdrop(ui: &AppWindow) {
+    if !ui.get_detail_open() {
+        ui.set_sheet_backdrop(images::blurred_snapshot(ui.window()).unwrap_or_default());
+        ui.set_sheet_backdrop_width(ui.window().size().to_logical(ui.window().scale_factor()).width);
+    }
+}
+
 pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
+    sheet_backdrop(ui);
     app.store.detail += 1;
     let detail = app.store.detail;
     app.store.profile = None;
@@ -486,6 +505,14 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     ui.set_detail_updatable(app.store.updates.contains(&id));
     ui.set_detail_installed(installed_ids(app).contains(&id));
     ui.set_detail_loading(true);
+    ui.set_detail_downloads("".into());
+    ui.set_detail_likes("".into());
+    ui.set_detail_updated("".into());
+    ui.set_detail_web(true);
+    let installed = app.lib.mods.iter().find(
+        |m| matches!(m.source, crate::library::Source::GameBanana { mod_id, .. } if mod_id == id),
+    );
+    crate::sheet_mod(ui, installed);
     ui.set_detail_open(true);
 
     let thumbs = app.cache.join("thumbs");
@@ -511,6 +538,10 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
             ui.set_detail_category(category_line(&profile.summary).into());
             ui.set_detail_text(profile.text.as_str().into());
             ui.set_detail_loading(false);
+            let s = &profile.summary;
+            ui.set_detail_downloads(if s.downloads > 0 { count(s.downloads) } else { String::new() }.into());
+            ui.set_detail_likes(if s.likes > 0 { count(s.likes) } else { String::new() }.into());
+            ui.set_detail_updated(if s.updated > 0 { day(s.updated) } else { String::new() }.into());
             // Nothing pre-checked when there is a choice to make.
             app.store.checked = vec![profile.files.len() == 1; profile.files.len()];
             // A 1-click link already chose its file: install it right away.
@@ -530,6 +561,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
                 install(ui, app);
             }
             ui.set_detail_images(ModelRc::new(VecModel::<slint::Image>::default()));
+            zoom(ui, app, 0);
         });
         for url in urls {
             let Ok(pixels) = images::thumb(&url, &thumbs) else {
@@ -844,6 +876,21 @@ fn count(n: u64) -> String {
     }
 }
 
+/// A Unix time as a calendar day, `2026-12-15`.
+fn day(unix: i64) -> String {
+    // Days to civil date (Howard Hinnant's algorithm).
+    let z = unix.div_euclid(86_400) + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y}-{m:02}-{d:02}")
+}
+
 fn size(bytes: u64) -> String {
     match bytes {
         0..1_048_576 => format!("{} KB", bytes.div_ceil(1024)),
@@ -853,6 +900,12 @@ fn size(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn days_from_unix_time() {
+        assert_eq!(super::day(0), "1970-01-01");
+        assert_eq!(super::day(1_765_756_800), "2025-12-15");
+        assert_eq!(super::day(951_782_400), "2000-02-29");
+    }
     use super::*;
 
     /// Real network: smallest file of a popular HUD mod, through to `addons/`.

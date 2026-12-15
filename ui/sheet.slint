@@ -1,0 +1,384 @@
+import { Theme, Kinds } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { ActionButton, Chip, Icon, Pip, Switch, Tilt } from "widgets.slint";
+import { FileRow } from "store.slint";
+
+component Checkbox inherits Rectangle {
+    in property <bool> checked;
+    width: 16px;
+    height: 16px;
+    border-width: 2px;
+    border-color: checked ? Theme.blue : Theme.smoke;
+    Rectangle {
+        width: 8px;
+        height: 8px;
+        background: root.checked ? Theme.blue : transparent;
+        animate background { duration: 120ms; easing: ease-out; }
+    }
+}
+
+component Stat inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: 2px;
+    Text {
+        text: root.value;
+        color: Theme.cream;
+        font-size: 18px;
+        font-weight: 900;
+        font-family: Theme.font-family;
+    }
+    Text {
+        text: root.label.to-uppercase();
+        color: Theme.mute;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.8px;
+        font-family: Theme.font-family;
+    }
+}
+
+/// One mod, from Home, My mods or the store, over a blurred copy of the
+/// window. Click outside or press Escape to close.
+export component ModSheet inherits Rectangle {
+    in property <image> backdrop;
+    // The window width the backdrop was taken at: a resize drops it.
+    in property <length> backdrop-width;
+    in property <string> name;
+    in property <string> category;
+    in property <string> text;
+    in property <[image]> images;
+    in property <image> big;
+    in property <[FileRow]> files;
+    in property <bool> installed;
+    in property <bool> updatable;
+    in property <bool> loading;
+    in property <bool> audio;
+    in property <bool> playing;
+    in property <string> downloads;
+    in property <string> likes;
+    in property <string> updated;
+    in property <bool> on-web;
+    // Installed mods only.
+    in property <string> mod-id;
+    in property <bool> enabled;
+    in property <string> kind;
+    callback close;
+    callback zoom(int);
+    callback toggle-file(int);
+    callback install;
+    callback listen;
+    callback toggle;
+    callback trash;
+    callback set-kind(string);
+    callback web;
+
+    property <int> current: 0;
+    property <bool> confirm: false;
+    property <float> shown: 0;
+    animate shown { duration: 220ms; easing: ease-out; }
+    init => {
+        shown = 1;
+        focus.focus();
+    }
+
+    function go(i: int) {
+        root.current = i;
+        root.zoom(i);
+    }
+
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            if (event.text == Key.LeftArrow && root.current > 0) {
+                root.go(root.current - 1);
+                return accept;
+            }
+            if (event.text == Key.RightArrow && root.current < root.images.length - 1) {
+                root.go(root.current + 1);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if root.backdrop.width > 0 && abs(root.width - root.backdrop-width) < 1px: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.backdrop;
+    }
+    Rectangle {
+        background: root.backdrop.width > 0 && abs(root.width - root.backdrop-width) < 1px ? #100e0e66 : #100e0ee8;
+        opacity: root.shown;
+    }
+    TouchArea {
+        clicked => {
+            root.close();
+        }
+    }
+
+    panel := Rectangle {
+        width: min(parent.width - 64px, 980px);
+        height: min(parent.height - 56px, 620px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + (1 - root.shown) * 18px;
+        opacity: root.shown;
+        background: Theme.char;
+        border-width: 1px;
+        border-color: Theme.smoke;
+        // Keeps clicks inside from closing.
+        TouchArea { }
+
+        HorizontalLayout {
+            padding: 26px;
+            spacing: 26px;
+
+            // Gallery.
+            VerticalLayout {
+                width: min(panel.width * 0.48, 520px);
+                spacing: 10px;
+                alignment: start;
+                Rectangle {
+                    height: self.width * 9 / 16;
+                    background: Theme.black;
+                    clip: true;
+                    if root.images.length == 0: Pip {
+                        kind: root.kind != "" ? root.kind : "other";
+                        size: 64px;
+                    }
+                    if root.images.length > 0: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.big.width > 0 ? root.big : root.images[root.current];
+                        image-fit: contain;
+                    }
+                    if root.current > 0: ActionButton {
+                        x: 10px;
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("icons/chevron.svg");
+                        clicked => { root.go(root.current - 1); }
+                    }
+                    if root.current < root.images.length - 1: ActionButton {
+                        x: parent.width - self.width - 10px;
+                        y: (parent.height - self.height) / 2;
+                        icon: @image-url("icons/chevron-r.svg");
+                        clicked => { root.go(root.current + 1); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for img[i] in root.images: Rectangle {
+                        width: 64px;
+                        height: 36px;
+                        clip: true;
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: img;
+                            image-fit: cover;
+                        }
+                        Rectangle {
+                            border-width: i == root.current ? 2px : 1px;
+                            border-color: i == root.current ? Theme.blue : thumb.has-hover ? Theme.mute : Theme.smoke;
+                        }
+                        thumb := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.go(i); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 28px;
+                    padding-top: 8px;
+                    alignment: start;
+                    if root.downloads != "": Stat {
+                        label: @tr("Downloads");
+                        value: root.downloads;
+                    }
+                    if root.likes != "": Stat {
+                        label: @tr("Likes");
+                        value: root.likes;
+                    }
+                    if root.updated != "": Stat {
+                        label: @tr("Updated");
+                        value: root.updated;
+                    }
+                }
+            }
+
+            // Name, about, files, actions.
+            VerticalLayout {
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.name.to-uppercase();
+                        color: Theme.cream;
+                        font-size: 26px;
+                        font-weight: 900;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                    ActionButton {
+                        icon: @image-url("icons/close.svg");
+                        clicked => { root.close(); }
+                    }
+                }
+                Text {
+                    text: root.category;
+                    color: Theme.mute;
+                    font-size: 12px;
+                    font-weight: 800;
+                    letter-spacing: 0.8px;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
+                }
+
+                about := ScrollView {
+                    VerticalLayout {
+                        width: about.visible-width;
+                        spacing: 12px;
+                        alignment: start;
+                        if root.loading: Text {
+                            text: @tr("Loading…");
+                            color: Theme.mute;
+                            font-size: 14px;
+                            font-family: Theme.font-family;
+                        }
+                        if root.text != "": Text {
+                            text: root.text;
+                            color: Theme.cream;
+                            font-size: 14px;
+                            font-family: Theme.font-family;
+                            wrap: word-wrap;
+                        }
+                        if root.files.length > 1 && (!root.installed || root.updatable): Text {
+                            text: @tr("Files: pick one or more").to-uppercase();
+                            color: Theme.mute;
+                            font-size: 11px;
+                            font-weight: 800;
+                            letter-spacing: 0.8px;
+                            font-family: Theme.font-family;
+                        }
+                        if !root.installed || root.updatable: VerticalLayout {
+                            spacing: 2px;
+                            for file[i] in root.files: Rectangle {
+                                height: 34px;
+                                background: file-touch.has-hover ? Theme.ash : transparent;
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 12px;
+                                    Checkbox {
+                                        y: (parent.height - self.height) / 2;
+                                        checked: file.checked;
+                                    }
+                                    Text {
+                                        text: file.name;
+                                        color: Theme.cream;
+                                        font-size: 14px;
+                                        font-family: Theme.font-family;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Text {
+                                        text: file.size;
+                                        color: Theme.mute;
+                                        font-size: 12px;
+                                        font-family: Theme.font-family;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                file-touch := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => { root.toggle-file(i); }
+                                }
+                            }
+                        }
+                        if root.mod-id != "": VerticalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: @tr("Type of mod").to-uppercase();
+                                color: Theme.mute;
+                                font-size: 11px;
+                                font-weight: 800;
+                                letter-spacing: 0.8px;
+                                font-family: Theme.font-family;
+                            }
+                            for line in [["skin", "audio", "ui", "qol"], ["model", "map", "other"]]: HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+                                for k in line: Chip {
+                                    label: Kinds.one(k);
+                                    icon: Kinds.icon(k);
+                                    tint: Kinds.color(k);
+                                    current: root.kind == k;
+                                    clicked => { root.set-kind(k); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Actions: the installed mod's switch and bin, then the rest.
+                if root.mod-id != "": HorizontalLayout {
+                    spacing: 10px;
+                    Switch {
+                        y: (parent.height - self.height) / 2;
+                        checked: root.enabled;
+                        toggled => { root.toggle(); }
+                    }
+                    Text {
+                        text: root.enabled ? @tr("On") : @tr("Off");
+                        color: root.enabled ? Theme.blue : Theme.mute;
+                        font-size: 13px;
+                        font-weight: 800;
+                        font-family: Theme.font-family;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    // Two clicks: uninstalling deletes the mod's files.
+                    ActionButton {
+                        label: root.confirm ? @tr("Click again to delete") : "";
+                        icon: @image-url("icons/trash.svg");
+                        danger: true;
+                        clicked => {
+                            if (root.confirm) {
+                                root.trash();
+                            } else {
+                                root.confirm = true;
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    if root.mod-id == "" || root.updatable: ActionButton {
+                        label: root.updatable ? @tr("Update") : root.installed ? @tr("Installed") : @tr("Install");
+                        icon: root.updatable ? @image-url("icons/refresh.svg") : @image-url("icons/dl.svg");
+                        primary: root.updatable || !root.installed;
+                        active: (root.updatable || !root.installed) && !root.loading;
+                        clicked => { root.install(); }
+                    }
+                    if root.audio: ActionButton {
+                        label: root.playing ? @tr("Stop") : @tr("Listen");
+                        icon: @image-url("icons/play.svg");
+                        clicked => { root.listen(); }
+                    }
+                    if root.on-web: ActionButton {
+                        label: "GameBanana";
+                        icon: @image-url("icons/link.svg");
+                        clicked => { root.web(); }
+                    }
+                }
+            }
+        }
+    }
+}

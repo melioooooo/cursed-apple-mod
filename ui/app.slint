@@ -11,6 +11,7 @@ import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
 import { SharePage } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
+import { ModSheet } from "sheet.slint";
 
 
 export component AppWindow inherits Window {
@@ -128,6 +129,17 @@ export component AppWindow inherits Window {
     in-out property <[FileRow]> detail-files;
     in-out property <bool> detail-installed;
     in-out property <bool> detail-loading;
+    in-out property <string> detail-downloads;
+    in-out property <string> detail-likes;
+    in-out property <string> detail-updated;
+    in-out property <bool> detail-web;
+    // The installed mod the sheet shows, if any.
+    in-out property <string> detail-mod;
+    in-out property <bool> detail-enabled;
+    in-out property <string> detail-kind;
+    in-out property <image> sheet-backdrop;
+    in-out property <length> sheet-backdrop-width;
+    callback store-web();
 
     callback toggle(string);
     callback remove(string);
@@ -217,34 +229,17 @@ export component AppWindow inherits Window {
                 hero: root.store-hero;
                 sort: root.store-sort;
                 ended: root.store-ended;
-                detail-big: root.detail-big;
                 loading: root.store-loading;
                 error: root.store-error;
                 downloads: root.downloads;
                 query <=> root.store-query;
-                detail-open: root.detail-open;
-                detail-name: root.detail-name;
-                detail-category: root.detail-category;
-                detail-text: root.detail-text;
-                detail-images: root.detail-images;
-                detail-files: root.detail-files;
-                detail-installed: root.detail-installed;
-                detail-loading: root.detail-loading;
                 search(q) => { root.store-search(q); }
                 set-sort(i) => { root.store-set-sort(i); }
                 set-category(i) => { root.store-set-category(i); }
                 set-hero(i) => { root.store-set-hero(i); }
                 load-more => { root.store-load-more(); }
                 view(b) => { root.store-view(b); }
-                zoom(i) => { root.store-zoom(i); }
-                detail-updatable: root.detail-updatable;
-                detail-audio: root.detail-audio;
-                detail-playing: root.detail-playing;
-                listen => { root.store-listen(); }
                 open(id) => { root.store-open(id); }
-                close-detail => { root.store-close-detail(); }
-                toggle-file(i) => { root.store-toggle-file(i); }
-                install => { root.store-install(); }
                 cancel(name) => { root.store-cancel(name); }
             } }
 
@@ -272,6 +267,7 @@ export component AppWindow inherits Window {
                 put-first(id) => { root.put-first(id); }
                 toggle(id) => { root.toggle(id); }
                 find-more => { root.page = 2; }
+                open(id) => { root.open-mod(id); }
             } }
 
             if root.page == 3: Reveal { CfgPage {
@@ -334,6 +330,42 @@ export component AppWindow inherits Window {
                 error: root.notice-error;
             }
         }
+    }
+
+    if root.detail-open: ModSheet {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        backdrop: root.sheet-backdrop;
+        backdrop-width: root.sheet-backdrop-width;
+        name: root.detail-name;
+        category: root.detail-category;
+        text: root.detail-text;
+        images: root.detail-images;
+        big: root.detail-big;
+        files: root.detail-files;
+        installed: root.detail-installed;
+        updatable: root.detail-updatable;
+        loading: root.detail-loading;
+        audio: root.detail-audio;
+        playing: root.detail-playing;
+        downloads: root.detail-downloads;
+        likes: root.detail-likes;
+        updated: root.detail-updated;
+        on-web: root.detail-web;
+        mod-id: root.detail-mod;
+        enabled: root.detail-enabled;
+        kind: root.detail-kind;
+        close => { root.store-close-detail(); }
+        zoom(i) => { root.store-zoom(i); }
+        toggle-file(i) => { root.store-toggle-file(i); }
+        install => { root.store-install(); }
+        listen => { root.store-listen(); }
+        toggle => { root.toggle(root.detail-mod); }
+        trash => { root.remove(root.detail-mod); }
+        set-kind(k) => { root.set-kind(root.detail-mod, k); }
+        web => { root.store-web(); }
     }
 
     if root.first-run: OnboardingOverlay {

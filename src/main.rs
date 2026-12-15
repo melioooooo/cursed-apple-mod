@@ -599,12 +599,22 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_open_mod({
         let state = state.clone();
         let weak = ui.as_weak();
+        // An installed mod's id, or a GameBanana mod number.
         move |id| {
-            let (Some(ui), Ok(id)) = (weak.upgrade(), id.parse()) else {
-                return;
-            };
-            ui.set_page(2);
-            store::open(&ui, &mut state.borrow_mut(), id);
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            let installed = app.lib.mods.iter().find(|m| m.id == id.as_str()).cloned();
+            match installed {
+                Some(m) => match m.source {
+                    library::Source::GameBanana { mod_id, .. } => store::open(&ui, &mut app, mod_id),
+                    library::Source::Local => open_local(&ui, &m),
+                },
+                None => {
+                    if let Ok(id) = id.parse() {
+                        store::open(&ui, &mut app, id);
+                    }
+                }
+            }
         }
     });
 
@@ -1643,9 +1653,50 @@ fn refresh_library(ui: &AppWindow, app: &App) {
     ui.set_lib_status(view.status.as_str().into());
 
     ui.set_mod_total(app.lib.mods.len() as i32);
+    // Keep the open sheet in step; close it when its mod was uninstalled.
+    let open = ui.get_detail_mod();
+    if !open.is_empty() {
+        match app.lib.mods.iter().find(|m| m.id == open.as_str()) {
+            Some(m) => sheet_mod(ui, Some(m)),
+            None => {
+                ui.set_detail_open(false);
+                sheet_mod(ui, None);
+                ui.set_sheet_backdrop(Image::default());
+            }
+        }
+    }
     ui.set_has_game(app.game.is_some());
     refresh_loadout(ui, app);
     fetch_pictures(ui, app);
+}
+
+/// The sheet of a mod added from the player's disk: no GameBanana page.
+fn open_local(ui: &AppWindow, m: &InstalledMod) {
+    store::sheet_backdrop(ui);
+    let hero = m.hero.as_deref().map(hero_label).unwrap_or_default();
+    ui.set_detail_name(m.name.as_str().into());
+    ui.set_detail_category(hero.to_uppercase().into());
+    ui.set_detail_text(slint::SharedString::default());
+    ui.set_detail_images(ModelRc::default());
+    ui.set_detail_big(Image::default());
+    ui.set_detail_files(ModelRc::default());
+    ui.set_detail_installed(true);
+    ui.set_detail_updatable(false);
+    ui.set_detail_loading(false);
+    ui.set_detail_audio(false);
+    ui.set_detail_downloads("".into());
+    ui.set_detail_likes("".into());
+    ui.set_detail_updated("".into());
+    ui.set_detail_web(false);
+    sheet_mod(ui, Some(m));
+    ui.set_detail_open(true);
+}
+
+/// The installed mod the open sheet shows (switch, type, uninstall).
+fn sheet_mod(ui: &AppWindow, m: Option<&InstalledMod>) {
+    ui.set_detail_mod(m.map(|m| m.id.as_str()).unwrap_or_default().into());
+    ui.set_detail_enabled(m.is_some_and(|m| m.enabled));
+    ui.set_detail_kind(m.map_or("", |m| kind_id(m.kind)).into());
 }
 
 /// The hero a mod belongs to, by its canonical name.

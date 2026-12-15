@@ -37,7 +37,6 @@ pub struct ModSummary {
     pub downloads: u64,
     /// Shown when the download count could not be fetched.
     pub likes: u64,
-    #[allow(dead_code)] // kept for a future "updated" sort label
     pub updated: i64,
 }
 

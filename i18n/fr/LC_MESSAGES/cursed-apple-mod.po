@@ -705,3 +705,12 @@ msgstr "Aucun mod pour ce héros avec ces filtres."
 
 msgid "No mod matches these filters."
 msgstr "Aucun mod ne correspond à ces filtres."
+
+msgid "Downloads"
+msgstr "Téléchargements"
+
+msgid "Likes"
+msgstr "J'aime"
+
+msgid "Files: pick one or more"
+msgstr "Fichiers : choisis-en un ou plusieurs"

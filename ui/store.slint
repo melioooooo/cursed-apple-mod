@@ -95,233 +95,6 @@ component Card inherits Rectangle {
     }
 }
 
-component Checkbox inherits Rectangle {
-    in property <bool> checked;
-    width: 14px;
-    height: 14px;
-    border-width: Theme.hairline;
-    border-color: checked ? Theme.accent : Theme.rule;
-    background: transparent;
-    Rectangle {
-        width: 8px;
-        height: 8px;
-        background: root.checked ? Theme.accent : transparent;
-    }
-}
-
-component Detail inherits Rectangle {
-    in property <string> name;
-    in property <string> category;
-    in property <string> text;
-    in property <[image]> images;
-    in property <[FileRow]> files;
-    in property <bool> installed;
-    in property <bool> loading;
-    callback back;
-    in property <image> big;
-    in property <bool> updatable;
-    in property <bool> audio;
-    in property <bool> playing;
-    callback listen;
-    in-out property <int> zoomed: -1;
-    callback toggle-file(int);
-    callback install;
-    callback zoom(int);
-
-    background: Theme.solid;
-    border-radius: 16px;
-
-    VerticalLayout {
-        padding: Theme.space-l;
-        spacing: Theme.space-m;
-
-        HorizontalLayout {
-            spacing: Theme.space-m;
-            ActionButton {
-                label: "← " + @tr("Back");
-                clicked => {
-                    root.back();
-                }
-            }
-            PageTitle {
-                text: root.name;
-            }
-        }
-
-        if root.loading: Text {
-            text: @tr("Loading…");
-            color: Theme.muted;
-            font-size: Theme.font-body;
-            font-family: Theme.font-family;
-        }
-
-        ScrollView {
-            VerticalLayout {
-                spacing: Theme.space-m;
-
-                SectionLabel {
-                    text: root.category;
-                }
-
-                if root.images.length > 0: gallery := Rectangle {
-                    property <int> cols: max(1, floor(self.width / 248px));
-                    height: ceil(root.images.length / cols) * 143px;
-                    for img[i] in root.images: Rectangle {
-                        x: mod(i, gallery.cols) * 248px;
-                        y: floor(i / gallery.cols) * 143px;
-                        width: 240px;
-                        height: 135px;
-                        background: Theme.panel;
-                        border-radius: Theme.radius;
-                        clip: true;
-                        Image {
-                            width: parent.width;
-                            height: parent.height;
-                            source: img;
-                            image-fit: cover;
-                        }
-                        Rectangle {
-                            border-radius: Theme.radius;
-                            border-width: Theme.hairline;
-                            border-color: zoom-touch.has-hover ? Theme.accent : transparent;
-                        }
-                        zoom-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                root.zoomed = i;
-                                root.zoom(i);
-                            }
-                        }
-                    }
-                }
-
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: Theme.space-m;
-                    ActionButton {
-                        label: root.updatable ? @tr("Update") : root.installed ? @tr("Installed") : @tr("Install");
-                        primary: root.updatable || !root.installed;
-                        active: (root.updatable || !root.installed) && !root.loading;
-                        clicked => {
-                            root.install();
-                        }
-                    }
-                    if root.audio: ActionButton {
-                        label: root.playing ? "■  " + @tr("Stop") : "▶  " + @tr("Listen");
-                        clicked => {
-                            root.listen();
-                        }
-                    }
-                }
-
-                if root.files.length > 0: SectionLabel {
-                    text: root.files.length > 1 ? @tr("FILES · PICK ONE OR MORE") : @tr("FILE");
-                }
-
-                for file[i] in root.files: Rectangle {
-                    height: 30px;
-                    background: file-touch.has-hover ? Theme.panel : transparent;
-                    HorizontalLayout {
-                        padding-left: Theme.space-s;
-                        padding-right: Theme.space-s;
-                        spacing: Theme.space-m;
-                        alignment: start;
-                        Checkbox {
-                            y: (parent.height - self.height) / 2;
-                            checked: file.checked;
-                        }
-                        Text {
-                            text: file.name;
-                            color: Theme.ink;
-                            font-size: Theme.font-body;
-                            font-family: Theme.font-family;
-                            vertical-alignment: center;
-                            overflow: elide;
-                            horizontal-stretch: 1;
-                        }
-                        Text {
-                            text: file.size;
-                            color: Theme.muted;
-                            font-size: 12px;
-                            font-family: Theme.font-family;
-                            vertical-alignment: center;
-                        }
-                    }
-                    file-touch := TouchArea {
-                        clicked => {
-                            root.toggle-file(i);
-                        }
-                    }
-                }
-
-                Text {
-                    text: root.text;
-                    color: Theme.ink;
-                    font-size: Theme.font-body;
-                    font-family: Theme.font-family;
-                    wrap: word-wrap;
-                }
-            }
-        }
-    }
-
-    // Enlarged view: click or Back to close, arrows to move.
-    if root.zoomed >= 0: Rectangle {
-        background: #05070690;
-        TouchArea {
-            clicked => {
-                root.zoomed = -1;
-            }
-        }
-        Rectangle {
-            background: #0b0e0cf8;
-            border-radius: 16px;
-        }
-        Image {
-            x: 20px;
-            y: 20px;
-            width: parent.width - 40px;
-            height: parent.height - 84px;
-            source: root.big.width > 0 ? root.big : root.images[root.zoomed];
-            image-fit: contain;
-        }
-        TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
-                root.zoomed = -1;
-            }
-        }
-        HorizontalLayout {
-            y: parent.height - 48px;
-            height: 32px;
-            alignment: center;
-            spacing: Theme.space-m;
-            ActionButton {
-                label: "‹";
-                active: root.zoomed > 0;
-                clicked => {
-                    root.zoomed -= 1;
-                    root.zoom(root.zoomed);
-                }
-            }
-            ActionButton {
-                label: @tr("Close");
-                clicked => {
-                    root.zoomed = -1;
-                }
-            }
-            ActionButton {
-                label: "›";
-                active: root.zoomed < root.images.length - 1;
-                clicked => {
-                    root.zoomed += 1;
-                    root.zoom(root.zoomed);
-                }
-            }
-        }
-    }
-}
-
 export component StorePage inherits Rectangle {
     in property <[StoreCard]> cards;
     in property <[Category]> categories;
@@ -335,19 +108,6 @@ export component StorePage inherits Rectangle {
     in property <[DownloadRow]> downloads;
     in-out property <string> query;
 
-    in property <bool> detail-open;
-    in property <string> detail-name;
-    in property <string> detail-category;
-    in property <string> detail-text;
-    in property <[image]> detail-images;
-    in property <[FileRow]> detail-files;
-    in property <bool> detail-installed;
-    in property <bool> detail-loading;
-    in property <image> detail-big;
-    in property <bool> detail-updatable;
-    in property <bool> detail-audio;
-    in property <bool> detail-playing;
-    callback listen;
 
     callback search(string);
     callback set-sort(int);
@@ -355,18 +115,13 @@ export component StorePage inherits Rectangle {
     callback set-hero(int);
     callback load-more();
     callback view(int);
-    callback zoom(int);
     callback open(int);
-    callback close-detail;
-    callback toggle-file(int);
-    callback install;
     callback cancel(string);
 
     background: transparent;
 
     VerticalLayout {
         // Hidden under a mod page, so no click or scroll reaches the cards.
-        visible: !root.detail-open;
         padding: Theme.space-l;
         spacing: Theme.space-m;
 
@@ -459,7 +214,7 @@ export component StorePage inherits Rectangle {
             // too short when the page appears, with nothing to "change".
             Timer {
                 interval: 250ms;
-                running: grid.near-end && !root.loading && !root.ended && root.cards.length > 0 && !root.detail-open;
+                running: grid.near-end && !root.loading && !root.ended && root.cards.length > 0;
                 triggered => {
                     root.load-more();
                 }
@@ -539,35 +294,6 @@ export component StorePage inherits Rectangle {
                     clicked => { root.cancel(d.name); }
                 }
             }
-        }
-    }
-
-    if root.detail-open: Detail {
-        name: root.detail-name;
-        category: root.detail-category;
-        text: root.detail-text;
-        images: root.detail-images;
-        files: root.detail-files;
-        installed: root.detail-installed;
-        loading: root.detail-loading;
-        big: root.detail-big;
-        updatable: root.detail-updatable;
-        audio: root.detail-audio;
-        playing: root.detail-playing;
-        listen => {
-            root.listen();
-        }
-        zoom(i) => {
-            root.zoom(i);
-        }
-        back => {
-            root.close-detail();
-        }
-        toggle-file(i) => {
-            root.toggle-file(i);
-        }
-        install => {
-            root.install();
         }
     }
 }
