@@ -12,11 +12,28 @@ cités plus bas.
   Jouer, accueil, Mes mods en choix du héros, fiche de mod sur fond flouté,
   boutique « Le comptoir ».
 - **Plan de refonte** (`docs/superpowers/plans/2026-12-15-ui-ux-revamp.md`) :
-  Tâche 1 faite (règle de mise à jour, `store::update_need`). Reste 2 à 11 :
-  profils, corbeille, mise à jour en un clic, menu des profils dans la barre,
-  recherche + « Ajouter depuis mon PC » dans Mes mods, partage en deux boutons,
-  textes sans jargon, raccourcis, « Quoi de neuf », animations + mesure RAM.
-  Leurs écrans suivent la DA (spec, section « Direction artistique »).
+  **Tâches 1 à 6 faites et commitées** sur `feat/ui-revamp` :
+  - 1 : règle de mise à jour (`store::update_need`) ;
+  - 2 : profils dans `Library` (`Profile`, migration « Principal », `save`) ;
+  - 3 : corbeille 7 jours (`data/trash/<id>/entry.json`, `trash`, `restore`,
+    `purge_trash` au démarrage) ;
+  - 4 : mise à jour en un clic (file `VecDeque`, `update_one`, `update_all`,
+    lignes de téléchargement, `updates-auto` / `updates-choose`) ;
+  - 5 : Jouer + menu des profils dans la barre latérale (créer, renommer,
+    supprimer avec confirmation, basculer) et wordmark entier ;
+  - 6 : Mes mods (recherche `matches`, « Ajouter depuis mon PC » via
+    `pick_file`, corbeille avec panneau « Restaurer », message « supprimé »
+    avec action « Annuler », notices codées `notice-code`/`notice-arg` +
+    traductions `profile-on`, `removed`, `restored`, `updated`, `shared`,
+    `imported`).
+  Vérifs réelles Tâche 6 dans `/tmp/opencode/task6-test` : recherche, retrait,
+  « Annuler », panneau Corbeille, restauration, conflit « déjà installé »
+  (entrée gardée), annulation de la fenêtre fichier sans message.
+  - **Reste Tâches 7 à 11** (1 à 2 h) : partage en deux boutons + import vers
+    un nouveau profil, boutique/FPS/Réglages sans jargon, raccourcis clavier,
+    « Quoi de neuf », animations + mesure RAM + `README.md` et
+    `docs/STATUS.md`. Leurs écrans suivent la DA (spec, section « Direction
+    artistique »).
 - **Release v0.2.0 : préparée, pas publiée.** Le commit `chore: v0.2.0` est sur
   la branche ; il manque : fusionner PR #3 puis `feat/ui-revamp` dans `master`,
   taguer `v0.2.0`, pousser le tag (la CI construit Linux + Windows et publie la
@@ -28,6 +45,24 @@ Pas d'install de Deadlock sur la machine de dev : jamais vu en vrai les
 portraits de héros (grille de Mes mods, carte du héros, choix du héros en
 boutique), les polices du jeu, ni le flou derrière la fiche. À tester sur une
 machine avec le jeu.
+
+## Reprise Tâches 7 à 11
+
+Suivre le plan `2026-12-15-ui-ux-revamp.md` tâche par tâche (un commit par
+tâche, `cargo test` + `cargo clippy --all-targets` propres, traductions `.po`).
+Repères utiles :
+- `CURSED_INPUT` : coordonnées **logiques** (1200×800 pour `CURSED_SIZE=1200x800`)
+  alors que la capture sort en 1440×960 (échelle 1,2) ; repérer les positions
+  dans la vraie image (pixels ÷ 1,2), pas à l'œil sur l'aperçu.
+- `CURSED_INPUT` accepte un vrai newline dans `t:...` pour valider un
+  `TextInput` (`$'...;5:t:\nX'`).
+- Tâche 7 : `local::pick_file` devient `pick_file_with(&["vpk","zip","7z","rar"])`
+  et ajouter `save_file` ; `import_share` doit créer un profil
+  `unique_name(import_profile_name(path))` via `create_profile_with` ; barre de
+  progression + annulation (`AtomicBool`).
+- Tâche 10 : `Settings.last_seen`, `should_show`, `notes`.
+- Tâche 11 : animations, RAM RSS ≤ ~50 Mo, `README.md`, `docs/STATUS.md`, puis
+  mettre à jour ce handoff.
 
 ## Règles du projet
 
