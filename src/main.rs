@@ -18,6 +18,7 @@ mod gameinfo;
 mod health;
 mod images;
 mod library;
+mod link;
 mod local;
 mod log;
 mod share;
@@ -99,10 +100,12 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // A second launch brings the open window forward instead. Debug builds
     // skip it so headless captures can run next to the app.
+    // The browser starts us with a GameBanana 1-click link as argument.
+    let arg = std::env::args().nth(1);
     let instance = if cfg!(debug_assertions) {
         None
     } else {
-        match single::claim(&data) {
+        match single::claim(&data, arg.as_deref()) {
             Some(listener) => Some(listener),
             None => return Ok(()),
         }
@@ -207,18 +210,28 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let _ = slint::set_xdg_app_id("cursed-apple-mod");
-    // App-menu entry for the downloaded binary; cargo builds keep out of it.
-    #[cfg(target_os = "linux")]
-    if let (Ok(exe), Some(share)) = (std::env::current_exe(), dirs::data_dir())
+    // App-menu entry and 1-click link handler for the downloaded binary;
+    // cargo builds keep out of it.
+    if let Ok(exe) = std::env::current_exe()
         && !exe.components().any(|c| c.as_os_str() == "target")
     {
-        let _ = desktop::install(&share, &exe);
+        #[cfg(target_os = "linux")]
+        if let Some(share) = dirs::data_dir() {
+            let _ = desktop::install(&share, &exe);
+        }
+        #[cfg(windows)]
+        let _ = link::register(&exe);
     }
     let ui = AppWindow::new()?;
     if let Some(listener) = instance {
         let weak = ui.as_weak();
-        single::listen(listener, move || {
-            let _ = weak.upgrade_in_event_loop(|ui| bring_forward(&ui));
+        single::listen(listener, move |arg| {
+            on_ui(&weak, move |ui, app| {
+                bring_forward(ui);
+                if let Some((mod_id, file)) = link::parse(&arg) {
+                    store::one_click(ui, app, mod_id, file);
+                }
+            });
         });
     }
     // The translation must be selected after the first component exists.
@@ -339,6 +352,9 @@ fn main() -> Result<(), slint::PlatformError> {
     draw_brand(&ui);
     store::load_fresh(&ui, &state.borrow());
     run_check(&ui, &mut state.borrow_mut(), false);
+    if let Some((mod_id, file)) = arg.as_deref().and_then(link::parse) {
+        store::one_click(&ui, &mut state.borrow_mut(), mod_id, file);
+    }
     watch_game(&ui);
     check_app_update(&ui);
 

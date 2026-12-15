@@ -45,6 +45,8 @@ pub struct StoreState {
     profile: Option<ModProfile>,
     checked: Vec<bool>,
     downloads: Vec<DownloadRow>,
+    /// A 1-click link waiting for its mod page: `(mod id, file id)`.
+    one_click: Option<(u64, u64)>,
     /// Stop flags of the running downloads, by row name.
     cancels: HashMap<String, Arc<AtomicBool>>,
     /// GameBanana mod ids with a newer file than the installed one.
@@ -458,6 +460,14 @@ fn listen(ui: &AppWindow, app: &mut App) {
     });
 }
 
+/// Open a mod's page from a 1-click link and install the linked file.
+pub fn one_click(ui: &AppWindow, app: &mut App, mod_id: u64, file_id: u64) {
+    crate::log::line(&format!("1-click: mod {mod_id}, file {file_id}"));
+    ui.set_page(2);
+    app.store.one_click = Some((mod_id, file_id));
+    open(ui, app, mod_id);
+}
+
 pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     app.store.detail += 1;
     let detail = app.store.detail;
@@ -503,9 +513,22 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
             ui.set_detail_loading(false);
             // Nothing pre-checked when there is a choice to make.
             app.store.checked = vec![profile.files.len() == 1; profile.files.len()];
+            // A 1-click link already chose its file: install it right away.
+            let chosen = app
+                .store
+                .one_click
+                .take()
+                .filter(|(mod_id, _)| *mod_id == profile.summary.id)
+                .and_then(|(_, file)| profile.files.iter().position(|f| f.id == file));
+            if let Some(index) = chosen {
+                app.store.checked = (0..profile.files.len()).map(|i| i == index).collect();
+            }
             ui.set_detail_audio(profile.audio.is_some());
             app.store.profile = Some(profile);
             show_files(ui, app);
+            if chosen.is_some() {
+                install(ui, app);
+            }
             ui.set_detail_images(ModelRc::new(VecModel::<slint::Image>::default()));
         });
         for url in urls {
