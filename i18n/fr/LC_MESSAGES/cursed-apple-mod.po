@@ -606,3 +606,9 @@ msgstr "Deadlock est lancé."
 
 msgid "Have a good game. Close it to change your mods."
 msgstr "Bonne partie. Ferme-le pour modifier tes mods."
+
+msgid "Cancel download"
+msgstr "Annuler le téléchargement"
+
+msgid "Dismiss"
+msgstr "Fermer"

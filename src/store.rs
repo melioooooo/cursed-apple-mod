@@ -4,7 +4,9 @@
 //! thread through `crate::on_ui`, which hands over the window and the app state.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -43,6 +45,8 @@ pub struct StoreState {
     profile: Option<ModProfile>,
     checked: Vec<bool>,
     downloads: Vec<DownloadRow>,
+    /// Stop flags of the running downloads, by row name.
+    cancels: HashMap<String, Arc<AtomicBool>>,
     /// GameBanana mod ids with a newer file than the installed one.
     pub updates: HashSet<u64>,
     /// Sound preview being played, and the watch for its end.
@@ -155,6 +159,18 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_store_install({
         let (state, weak) = (state.clone(), ui.as_weak());
         move || install(&weak.unwrap(), &mut state.borrow_mut())
+    });
+    ui.on_store_cancel({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |name| {
+            let mut app = state.borrow_mut();
+            // The thread stops at its next chunk; the row goes now.
+            if let Some(flag) = app.store.cancels.remove(name.as_str()) {
+                flag.store(true, Ordering::Relaxed);
+            }
+            app.store.downloads.retain(|d| d.name != name);
+            show_downloads(&weak.unwrap(), &app);
+        }
     });
 }
 
@@ -566,24 +582,34 @@ fn install(ui: &AppWindow, app: &mut App) {
     ui.set_detail_updatable(false);
 
     let key = profile.summary.name.clone();
+    app.store.downloads.retain(|d| d.name != key.as_str());
     app.store.downloads.push(DownloadRow {
         name: key.as_str().into(),
         done: 0.0,
         error: "".into(),
     });
+    let cancel = Arc::new(AtomicBool::new(false));
+    app.store.cancels.insert(key.clone(), cancel.clone());
     show_downloads(ui, app);
 
-    let work = app
-        .cache
-        .join("downloads")
-        .join(profile.summary.id.to_string());
+    // One folder per attempt: a cancelled run still cleaning up must not
+    // delete the files of a new run of the same mod.
+    static ATTEMPT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let work = app.cache.join("downloads").join(format!(
+        "{}-{}",
+        profile.summary.id,
+        ATTEMPT.fetch_add(1, Ordering::Relaxed)
+    ));
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let mut last = -1i32;
         let result = fetch_and_extract(&profile, &files, &work, &mut |done| {
+            if cancel.load(Ordering::Relaxed) {
+                return false;
+            }
             let percent = (done * 100.0) as i32;
             if percent == last {
-                return;
+                return true;
             }
             last = percent;
             let key = key.clone();
@@ -598,11 +624,19 @@ fn install(ui: &AppWindow, app: &mut App) {
                 }
                 show_downloads(ui, app);
             });
+            true
         });
         on_ui(&weak, move |ui, app| {
+            let _ = fs::remove_dir_all(&work);
+            // Stopped (possibly while extracting): nothing is installed.
+            if cancel.load(Ordering::Relaxed) {
+                ui.set_detail_installed(installed_ids(app).contains(&profile.summary.id));
+                show_cards(ui, app);
+                return;
+            }
+            app.store.cancels.remove(&key);
             let outcome =
                 result.and_then(|prepared| add_to_library(app, &profile, &files, prepared));
-            let _ = fs::remove_dir_all(&work);
             match outcome {
                 Ok(()) => app.store.downloads.retain(|d| d.name != key.as_str()),
                 Err(e) => {
@@ -636,7 +670,7 @@ pub(crate) fn fetch_and_extract(
     profile: &ModProfile,
     files: &[GbFile],
     work: &Path,
-    progress: &mut dyn FnMut(f32),
+    progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<Prepared, String> {
     let _ = fs::remove_dir_all(work);
     let vpk_dir = work.join("vpks");
@@ -856,7 +890,10 @@ mod tests {
             &profile,
             std::slice::from_ref(&file),
             &tmp.path().join("work"),
-            &mut |_| calls += 1,
+            &mut |_| {
+                calls += 1;
+                true
+            },
         )
         .unwrap();
         assert!(calls > 0 && !prepared.vpks.is_empty());
@@ -904,7 +941,7 @@ mod tests {
         let file = profile.files.iter().min_by_key(|f| f.size).unwrap().clone();
         let tmp = tempfile::tempdir().unwrap();
         let files = std::slice::from_ref(&file);
-        let prepared = fetch_and_extract(&profile, files, tmp.path(), &mut |_| {}).unwrap();
+        let prepared = fetch_and_extract(&profile, files, tmp.path(), &mut |_| true).unwrap();
         assert_eq!(prepared.kind, Kind::Audio);
         assert!(!prepared.vpks.is_empty());
         assert!(!gamebanana::search("haze", 1, true).unwrap().is_empty());

@@ -420,7 +420,7 @@ fn fetch_community(
         .ok_or("this config is no longer published")?;
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
     let archive = cache.join(format!("{}.7z", file.id));
-    gamebanana::download(file, &archive, &mut |_, _| {})?;
+    gamebanana::download(file, &archive, &mut |_, _| true)?;
     let config = archive::read_7z_text(&archive, "gameinfo.gi").map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&archive);
     let own = std::fs::read_to_string(game.gameinfo()).map_err(|e| e.to_string())?;
@@ -1254,7 +1254,7 @@ fn fetch_shared_mod(
         return Err(format!("{}: no downloadable file", shared.name));
     }
     let work = work_root.join(shared.gb_mod_id.to_string());
-    let prepared = store::fetch_and_extract(&profile, &files, &work, &mut |_| {})?;
+    let prepared = store::fetch_and_extract(&profile, &files, &work, &mut |_| true)?;
     Ok((profile, files, prepared))
 }
 

@@ -170,6 +170,7 @@ export component AppWindow inherits Window {
     callback store-close-detail();
     callback store-toggle-file(int);
     callback store-install();
+    callback store-cancel(string);
 
     callback share-export();
     callback share-import();
@@ -299,6 +300,7 @@ export component AppWindow inherits Window {
                 close-detail => { root.store-close-detail(); }
                 toggle-file(i) => { root.store-toggle-file(i); }
                 install => { root.store-install(); }
+                cancel(name) => { root.store-cancel(name); }
             } }
 
             if root.page == 1: Reveal { LibraryPage {
