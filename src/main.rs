@@ -10,6 +10,8 @@ mod cfg;
 mod classify;
 mod config;
 mod dmm;
+#[cfg(target_os = "linux")]
+mod desktop;
 mod game;
 mod gamebanana;
 mod gameinfo;
@@ -174,6 +176,13 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let _ = slint::set_xdg_app_id("cursed-apple-mod");
+    // App-menu entry for the downloaded binary; cargo builds keep out of it.
+    #[cfg(target_os = "linux")]
+    if let (Ok(exe), Some(share)) = (std::env::current_exe(), dirs::data_dir())
+        && !exe.components().any(|c| c.as_os_str() == "target")
+    {
+        let _ = desktop::install(&share, &exe);
+    }
     let ui = AppWindow::new()?;
     // The translation must be selected after the first component exists.
     let _ = slint::select_bundled_translation(&language);
