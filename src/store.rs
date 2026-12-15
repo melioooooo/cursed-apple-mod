@@ -51,7 +51,7 @@ pub struct StoreState {
     /// Stop flags of the running downloads, by row name.
     cancels: HashMap<String, Arc<AtomicBool>>,
     /// GameBanana mod ids with a newer file than the installed one.
-    pub updates: HashSet<u64>,
+    pub updates: HashMap<u64, UpdateNeed>,
     /// Sound preview being played, and the watch for its end.
     player: Option<std::process::Child>,
     watch: slint::Timer,
@@ -576,7 +576,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     app.store.stop_audio();
     ui.set_detail_playing(false);
     ui.set_detail_audio(false);
-    ui.set_detail_updatable(app.store.updates.contains(&id));
+    ui.set_detail_updatable(app.store.updates.contains_key(&id));
     ui.set_detail_installed(installed_ids(app).contains(&id));
     ui.set_detail_loading(true);
     ui.set_detail_downloads("".into());
@@ -703,7 +703,7 @@ fn install(ui: &AppWindow, app: &mut App) {
         app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
         return crate::show_notice(ui, app);
     }
-    let update = app.store.updates.contains(&profile.summary.id);
+    let update = app.store.updates.contains_key(&profile.summary.id);
     if installed_ids(app).contains(&profile.summary.id) && !update {
         return;
     }
@@ -897,15 +897,12 @@ fn show_downloads(ui: &AppWindow, app: &App) {
 
 /// Once per launch: flag GameBanana mods whose newest file is newer than ours.
 fn check_updates(ui: &AppWindow, app: &App) {
-    // version 0 = unknown (adopted from DMM): no way to compare, skip.
-    let mods: Vec<(u64, i64)> = app
+    let mods: Vec<(u64, Vec<u64>)> = app
         .lib
         .mods
         .iter()
-        .filter_map(|m| match m.source {
-            Source::GameBanana {
-                mod_id, version, ..
-            } if version > 0 => Some((mod_id, version)),
+        .filter_map(|m| match &m.source {
+            Source::GameBanana { mod_id, file_ids, .. } => Some((*mod_id, file_ids.clone())),
             _ => None,
         })
         .collect();
@@ -914,21 +911,43 @@ fn check_updates(ui: &AppWindow, app: &App) {
     }
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let updates: HashSet<u64> = mods
+        let updates: HashMap<u64, UpdateNeed> = mods
             .into_iter()
-            .filter(|(id, version)| {
-                gamebanana::profile(*id)
-                    .ok()
-                    .and_then(|p| p.files.iter().map(|f| f.added).max())
-                    .is_some_and(|newest| newest > *version)
+            .filter_map(|(id, files)| {
+                let page = gamebanana::profile(id).ok()?.files;
+                Some((id, update_need(&files, &page)?))
             })
-            .map(|(id, _)| id)
             .collect();
         on_ui(&weak, move |ui, app| {
             app.store.updates = updates;
             crate::refresh_library(ui, app);
         });
     });
+}
+
+/// What updating a mod takes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UpdateNeed {
+    /// The page has a single file: take it.
+    Auto(GbFile),
+    /// Several files: the player picks.
+    Choose,
+}
+
+/// A mod needs an update only when a file we installed left its page:
+/// authors often add variants next to the one the player picked. Mods taken
+/// over from DMM have no file ids and are never flagged.
+pub fn update_need(installed: &[u64], page: &[GbFile]) -> Option<UpdateNeed> {
+    if installed.is_empty() || page.is_empty() {
+        return None;
+    }
+    if installed.iter().all(|id| page.iter().any(|f| f.id == *id)) {
+        return None;
+    }
+    Some(match page {
+        [only] => UpdateNeed::Auto(only.clone()),
+        _ => UpdateNeed::Choose,
+    })
 }
 
 /// Chip labels: GameBanana's root names are long for a single row.
@@ -974,6 +993,25 @@ fn size(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn update_need_rules() {
+        use super::{UpdateNeed, update_need};
+        let file = |id| crate::gamebanana::GbFile {
+            id,
+            name: String::new(),
+            size: 0,
+            url: String::new(),
+            md5: String::new(),
+            added: id as i64,
+        };
+        let page = [file(1), file(2)];
+        assert_eq!(update_need(&[], &page), None);
+        assert_eq!(update_need(&[1], &page), None);
+        assert_eq!(update_need(&[1], &[]), None);
+        assert_eq!(update_need(&[9], &[file(3)]), Some(UpdateNeed::Auto(file(3))));
+        assert_eq!(update_need(&[9], &page), Some(UpdateNeed::Choose));
+    }
+
     #[test]
     fn days_from_unix_time() {
         assert_eq!(super::day(0), "1970-01-01");

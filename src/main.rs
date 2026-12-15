@@ -632,7 +632,6 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 .find(|m| m.id == id.as_str())
                 .map(|m| m.source.clone())
             {
-                ui.set_page(2);
                 store::open(&ui, &mut app, mod_id);
             }
         }
@@ -1817,7 +1816,7 @@ fn portrait_for(app: &App, hero: &str) -> Image {
 }
 
 fn mod_row_update(app: &App, installed: &InstalledMod) -> bool {
-    matches!(installed.source, library::Source::GameBanana { mod_id, .. } if app.store.updates.contains(&mod_id))
+    matches!(installed.source, library::Source::GameBanana { mod_id, .. } if app.store.updates.contains_key(&mod_id))
 }
 
 fn mod_row(
@@ -1846,6 +1845,11 @@ fn mod_row(
         beats: names(beats),
         beaten_by: names(beaten_by),
         update: mod_row_update(app, installed),
+        choose: matches!(
+            installed.source,
+            library::Source::GameBanana { mod_id, .. }
+                if matches!(app.store.updates.get(&mod_id), Some(store::UpdateNeed::Choose))
+        ),
         portrait: installed
             .hero
             .as_deref()

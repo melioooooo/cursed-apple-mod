@@ -40,7 +40,7 @@ pub struct ModSummary {
     pub updated: i64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GbFile {
     pub id: u64,
     pub name: String,

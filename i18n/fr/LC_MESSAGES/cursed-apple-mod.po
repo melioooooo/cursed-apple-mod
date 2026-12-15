@@ -747,3 +747,6 @@ msgstr "Chercher un mod"
 
 msgid "The counter"
 msgstr "Le comptoir"
+
+msgid "New files on GameBanana: pick yours."
+msgstr "Nouveaux fichiers sur GameBanana : choisis le tien."

@@ -12,6 +12,8 @@ export struct ModRow {
     /// Names of the enabled mods that replace some of this one's files.
     beaten-by: string,
     update: bool,
+    /// The update has several files: the player picks one.
+    choose: bool,
     portrait: image,
     picture: image,
 }
@@ -181,7 +183,8 @@ component ModLine inherits Rectangle {
             }
             Text {
                 property <string> where: root.entry.hero != "" ? root.entry.hero : @tr("No hero");
-                text: root.entry.update ? @tr("A new version is on GameBanana.")
+                text: root.entry.choose ? @tr("New files on GameBanana: pick yours.")
+                    : root.entry.update ? @tr("A new version is on GameBanana.")
                     : root.entry.beaten-by != "" ? @tr("Partly hidden by {}", root.entry.beaten-by)
                     : root.entry.beats != "" ? @tr("Takes over part of {}", root.entry.beats)
                     : root.show-hero ? where
@@ -195,6 +198,7 @@ component ModLine inherits Rectangle {
         }
         if root.entry.update: ActionButton {
             y: (parent.height - self.height) / 2;
+            label: root.entry.choose ? @tr("Choose") : "";
             icon: @image-url("icons/refresh.svg");
             primary: true;
             clicked => {
