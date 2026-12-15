@@ -43,6 +43,8 @@ export component SettingsPage inherits Rectangle {
     in property <string> language: "system";
     in property <string> data-path: "";
     in property <string> cache-path: "";
+    in property <string> version: "";
+    callback open-log;
     callback apply-game-path(string);
     callback detect-game;
     callback set-language(string);
@@ -122,6 +124,22 @@ export component SettingsPage inherits Rectangle {
 
         Rectangle { vertical-stretch: 1; }
 
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-m;
+            Text {
+                text: "Cursed Apple's Mods " + root.version;
+                color: Theme.muted;
+                font-size: 11px;
+                font-family: Theme.font-family;
+                vertical-alignment: center;
+            }
+            // For bug reports: what the app did and which errors it met.
+            ActionButton {
+                label: @tr("Open the log");
+                clicked => { root.open-log(); }
+            }
+        }
         Text {
             text: @tr("Data: {}", root.data-path);
             color: Theme.muted;

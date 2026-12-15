@@ -77,6 +77,7 @@ component Shelf inherits Glass {
 export component HomePage inherits Rectangle {
     // 0 checking, 1 ready, 2 problems, 3 no game
     in property <int> state;
+    in property <bool> running;
     in property <int> mod-count;
     in property <[ProblemRow]> problems;
     in property <[PicTile]> loadout;
@@ -118,7 +119,8 @@ export component HomePage inherits Rectangle {
                         padding: 26px;
                         spacing: 10px;
                         Text {
-                            text: root.state == 0 ? @tr("Checking your mods…")
+                            text: root.running ? @tr("Deadlock is running.")
+                                : root.state == 0 ? @tr("Checking your mods…")
                                 : root.state == 3 ? @tr("I can't find Deadlock.")
                                 : root.blocked ? @tr("Almost ready to play.")
                                 : @tr("Your Deadlock is ready.");
@@ -129,7 +131,8 @@ export component HomePage inherits Rectangle {
                             wrap: word-wrap;
                         }
                         Text {
-                            text: root.state == 3 ? @tr("Point me to the game folder in Settings.")
+                            text: root.running ? @tr("Have a good game. Close it to change your mods.")
+                                : root.state == 3 ? @tr("Point me to the game folder in Settings.")
                                 : root.blocked ? @tr("Something needs fixing first. Repair never deletes your files.")
                                 : @tr("{} active mod(s).", root.mod-count);
                             color: Theme.muted;
@@ -137,7 +140,7 @@ export component HomePage inherits Rectangle {
                             font-size: 14px;
                             wrap: word-wrap;
                         }
-                        HorizontalLayout {
+                        if !root.running: HorizontalLayout {
                             alignment: start;
                             spacing: 10px;
                             padding-top: 6px;

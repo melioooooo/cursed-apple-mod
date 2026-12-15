@@ -360,6 +360,7 @@ export component StorePage inherits Rectangle {
     callback close-detail;
     callback toggle-file(int);
     callback install;
+    callback cancel(string);
 
     background: transparent;
 
@@ -522,6 +523,21 @@ export component StorePage inherits Rectangle {
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;
+            }
+            // Stops a running download, or clears a failed one.
+            Text {
+                text: "×";
+                color: cancel-touch.has-hover ? Theme.ink : Theme.muted;
+                font-size: 16px;
+                width: 20px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: button;
+                accessible-label: d.error == "" ? @tr("Cancel download") : @tr("Dismiss");
+                cancel-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.cancel(d.name); }
+                }
             }
         }
     }

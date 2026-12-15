@@ -180,7 +180,15 @@ pub fn subcategories(parent: u64) -> GbResult<Vec<(u64, String)>> {
 
 /// Download to `dest.with_extension("part")`, verify MD5, then rename.
 /// On any error neither the destination nor the part file is left behind.
-pub fn download(file: &GbFile, dest: &Path, progress: &mut dyn FnMut(u64, u64)) -> GbResult<()> {
+/// Returned when `progress` asks to stop.
+pub const CANCELLED: &str = "Cancelled";
+
+/// `progress(done, total)` returns `false` to stop: the partial file is removed.
+pub fn download(
+    file: &GbFile,
+    dest: &Path,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> GbResult<()> {
     let part = dest.with_extension("part");
     let result = download_to(file, &part, progress);
     match result {
@@ -195,8 +203,23 @@ pub fn download(file: &GbFile, dest: &Path, progress: &mut dyn FnMut(u64, u64)) 
     }
 }
 
-fn download_to(file: &GbFile, part: &Path, progress: &mut dyn FnMut(u64, u64)) -> GbResult<()> {
-    let mut response = agent().get(&file.url).call().map_err(|e| e.to_string())?;
+fn download_to(
+    file: &GbFile,
+    part: &Path,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> GbResult<()> {
+    // The agent's 15 s budget covers the whole body: a big mod on a slow line
+    // would be cut. Downloads only give up after 30 s without any data.
+    let mut response = agent()
+        .get(&file.url)
+        .config()
+        .timeout_global(None)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(15)))
+        .timeout_per_read(Some(Duration::from_secs(30)))
+        .build()
+        .call()
+        .map_err(|e| e.to_string())?;
     let total = response.body().content_length().unwrap_or(file.size);
     let mut reader = response.body_mut().as_reader();
 
@@ -212,7 +235,9 @@ fn download_to(file: &GbFile, part: &Path, progress: &mut dyn FnMut(u64, u64)) -
         out.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
         hasher.update(&buffer[..n]);
         done += n as u64;
-        progress(done, total);
+        if !progress(done, total) {
+            return Err(CANCELLED.into());
+        }
     }
     drop(out);
 
@@ -415,6 +440,40 @@ mod tests {
     use std::net::TcpListener;
     use std::thread;
 
+    /// A download slower than the API timeout must still finish.
+    /// Slow (~21 s): `cargo test slow_download -- --ignored`.
+    #[test]
+    #[ignore]
+    fn slow_download_finishes() {
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = server.local_addr().unwrap().port();
+        thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\n")
+                .unwrap();
+            for byte in b"abcdefgh" {
+                stream.write_all(&[*byte]).unwrap();
+                stream.flush().unwrap();
+                thread::sleep(Duration::from_secs(3));
+            }
+        });
+        let tmp = tempfile::tempdir().unwrap();
+        let file = GbFile {
+            id: 1,
+            name: "slow.zip".into(),
+            size: 8,
+            url: format!("http://127.0.0.1:{port}/slow.zip"),
+            md5: String::new(),
+            added: 0,
+        };
+        let dest = tmp.path().join("slow.zip");
+        download(&file, &dest, &mut |_, _| true).unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), b"abcdefgh");
+    }
+
     #[test]
     fn parses_list_fixture() {
         let list = parse_list(include_str!("../tests/fixtures/gb_list.json")).unwrap();
@@ -466,6 +525,39 @@ mod tests {
     }
 
     #[test]
+    fn cancelled_download_leaves_nothing() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            let body = vec![7u8; 1 << 20];
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+            stream.write_all(head.as_bytes()).unwrap();
+            let _ = stream.write_all(&body);
+        });
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("mod.zip");
+        let file = GbFile {
+            id: 1,
+            name: "mod.zip".into(),
+            size: 1 << 20,
+            url: format!("http://{addr}/mod.zip"),
+            md5: String::new(),
+            added: 0,
+        };
+        let mut calls = 0;
+        let result = download(&file, &dest, &mut |_, _| {
+            calls += 1;
+            calls < 3
+        });
+        assert_eq!(result, Err(CANCELLED.to_string()));
+        assert_eq!(calls, 3, "stops at the chunk that asked");
+        assert!(!dest.exists() && !dest.with_extension("part").exists());
+    }
+
+    #[test]
     fn download_bad_md5_leaves_nothing() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
@@ -493,7 +585,7 @@ mod tests {
             md5: "00000000000000000000000000000000".into(),
             added: 0,
         };
-        let mut progress = |_, _| {};
+        let mut progress = |_, _| true;
         assert!(download(&file, &dest, &mut progress).is_err());
         assert!(!dest.exists());
         assert!(!dest.with_extension("part").exists());

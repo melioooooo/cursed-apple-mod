@@ -597,3 +597,24 @@ msgstr "{} j'aime"
 
 msgid "“{}” only recolors another mod, which is not installed. Install the original mod from its GameBanana page, and keep the recolor first."
 msgstr "« {} » ne fait que recolorer un autre mod, qui n'est pas installé. Installe le mod d'origine (voir sa page GameBanana) et garde la recoloration devant."
+
+msgid "Deadlock is running: close it to change your mods."
+msgstr "Deadlock est lancé : ferme-le pour modifier tes mods."
+
+msgid "Deadlock is running."
+msgstr "Deadlock est lancé."
+
+msgid "Have a good game. Close it to change your mods."
+msgstr "Bonne partie. Ferme-le pour modifier tes mods."
+
+msgid "Cancel download"
+msgstr "Annuler le téléchargement"
+
+msgid "Dismiss"
+msgstr "Fermer"
+
+msgid "Version {} is out ↗"
+msgstr "La version {} est sortie ↗"
+
+msgid "Open the log"
+msgstr "Ouvrir le journal"

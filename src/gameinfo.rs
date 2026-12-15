@@ -91,6 +91,7 @@ pub fn patched(game: &GamePaths, text: &str) -> String {
 /// Ensure the mount, writing the file when needed. Returns true when changed.
 /// The original is backed up once, before the first write.
 pub fn apply(game: &GamePaths) -> io::Result<bool> {
+    crate::game::ensure_closed()?;
     let path = game.gameinfo();
     let text = fs::read_to_string(&path)?;
     let patched = patched(game, &text);

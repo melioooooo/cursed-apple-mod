@@ -27,7 +27,7 @@ English and French.
       chmod +x cursed-apple-mod-linux-x86_64
       ./cursed-apple-mod-linux-x86_64
 
-  Listening to sound previews needs `ffplay`, `mpv` or `pw-play`.
+  Runs on any x86_64 distro with glibc 2.35 or newer (Debian 12, Ubuntu 22.04, Fedora, Arch/CachyOS, SteamOS…), X11 or Wayland. Steam can be native, Flatpak or Snap. Listening to sound previews needs `ffplay`, `mpv` or `pw-play`; the file picker uses `kdialog` or `zenity`. After the first launch the app appears in your applications menu; if you move the binary, launch it once from its new place to update the entry.
 
 ## What it touches
 
@@ -35,15 +35,15 @@ English and French.
 - `game/citadel/gameinfo.gi` — mod loading and your FPS settings, with a copy kept as `gameinfo.gi.cursed-backup`. After taking over from Deadlock Mod Manager, its compatibility pack is switched off there.
 - Its own data: `~/.local/share/cursed-apple-mod/` and `~/.cache/cursed-apple-mod/` on Linux, `%APPDATA%\cursed-apple-mod\` and `%LOCALAPPDATA%\cursed-apple-mod\` on Windows.
 
-It only talks to GameBanana. No account, no telemetry.
+It only talks to GameBanana, and to GitHub once per launch to see whether a newer version is out. No account, no telemetry. What the app did and the errors it met go to `cursed-apple-mod.log` in its cache folder (*Settings → Open the log*), kept under ~1 MB; attach it to a bug report.
 
-**Undo everything:** uninstall your mods in the app, then in Steam use *Verify integrity of game files* to get a clean `gameinfo.gi`, and delete the app's two folders.
+**Undo everything:** uninstall your mods in the app, then in Steam use *Verify integrity of game files* to get a clean `gameinfo.gi`, and delete the app's two folders. On Linux, also delete `~/.local/share/applications/cursed-apple-mod.desktop` and `~/.local/share/icons/hicolor/scalable/apps/cursed-apple-mod.svg`.
 
 ## Build
 
     cargo run --release
 
-Linux needs the fontconfig and xkbcommon development packages.
+Linux needs the fontconfig and xkbcommon development packages (Fedora: `fontconfig-devel libxkbcommon-devel`; Debian/Ubuntu: `libfontconfig1-dev libxkbcommon-dev`; Arch: `fontconfig libxkbcommon`).
 
 ## Licences
 

@@ -10,6 +10,8 @@ mod cfg;
 mod classify;
 mod config;
 mod dmm;
+#[cfg(target_os = "linux")]
+mod desktop;
 mod game;
 mod gamebanana;
 mod gameinfo;
@@ -17,8 +19,11 @@ mod health;
 mod images;
 mod library;
 mod local;
+mod log;
 mod share;
+mod single;
 mod store;
+mod update;
 #[allow(dead_code)] // used by library and archive
 mod vpk;
 
@@ -92,6 +97,24 @@ fn main() -> Result<(), slint::PlatformError> {
     let data = config::data_dir();
     let cache = config::cache_dir();
 
+    // A second launch brings the open window forward instead. Debug builds
+    // skip it so headless captures can run next to the app.
+    let instance = if cfg!(debug_assertions) {
+        None
+    } else {
+        match single::claim(&data) {
+            Some(listener) => Some(listener),
+            None => return Ok(()),
+        }
+    };
+    log::init(&cache);
+    log::line(&format!(
+        "start v{} on {} {}",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    ));
+
     let mut notice = None;
     let (settings, first_run) = match config::Settings::load(&data) {
         Ok(Some(settings)) => (settings, false),
@@ -106,6 +129,11 @@ fn main() -> Result<(), slint::PlatformError> {
     };
 
     let (game, game_notice) = resolve_game(&settings);
+    log::line(&format!(
+        "game folder: {}",
+        game.as_ref()
+            .map_or("not found".into(), |g| g.root.display().to_string())
+    ));
     if game_notice.is_some() {
         notice = game_notice;
     }
@@ -120,8 +148,12 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // Deadlock updates and other managers may rewrite gameinfo.gi: repair at
     // every launch, and re-place our paks if a slot was removed.
+    // While the game runs these wait: its banner says so, and the home check
+    // offers the repair once it closes.
+    let busy = |e: &std::io::Error| e.kind() == std::io::ErrorKind::ResourceBusy;
     if let Some(game) = &game
         && let Err(e) = lib.sync(game)
+        && !busy(&e)
     {
         notice = Some((format!("Could not update the addons folder: {e}"), true));
     }
@@ -129,6 +161,7 @@ fn main() -> Result<(), slint::PlatformError> {
     if let Some(game) = &game
         && settings.cfg != cfg::CfgState::default()
         && let Err(e) = cfg::write(game, &settings.cfg)
+        && !busy(&e)
     {
         notice = Some((format!("Could not write the FPS settings: {e}"), true));
     }
@@ -174,7 +207,20 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let _ = slint::set_xdg_app_id("cursed-apple-mod");
+    // App-menu entry for the downloaded binary; cargo builds keep out of it.
+    #[cfg(target_os = "linux")]
+    if let (Ok(exe), Some(share)) = (std::env::current_exe(), dirs::data_dir())
+        && !exe.components().any(|c| c.as_os_str() == "target")
+    {
+        let _ = desktop::install(&share, &exe);
+    }
     let ui = AppWindow::new()?;
+    if let Some(listener) = instance {
+        let weak = ui.as_weak();
+        single::listen(listener, move || {
+            let _ = weak.upgrade_in_event_loop(|ui| bring_forward(&ui));
+        });
+    }
     // The translation must be selected after the first component exists.
     let _ = slint::select_bundled_translation(&language);
     // Dev aid for screenshots: open on a given page (0 Store … 4 Settings).
@@ -293,10 +339,72 @@ fn main() -> Result<(), slint::PlatformError> {
     draw_brand(&ui);
     store::load_fresh(&ui, &state.borrow());
     run_check(&ui, &mut state.borrow_mut(), false);
+    watch_game(&ui);
+    check_app_update(&ui);
 
     let result = ui.run();
     state.borrow_mut().store.stop_audio();
     result
+}
+
+/// Look for a newer release once per launch and show it in the sidebar.
+fn check_app_update(ui: &AppWindow) {
+    ui.on_open_update({
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let _ = open_url(&ui.get_update_url());
+        }
+    });
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let Some((version, url)) = update::newer() else {
+            return;
+        };
+        log::line(&format!("update available: v{version}"));
+        on_ui(&weak, move |ui, _| {
+            ui.set_update_version(version.into());
+            ui.set_update_url(url.into());
+        });
+    });
+}
+
+/// Track whether Deadlock is open: the banner says why changes are refused,
+/// and the home check runs again once the game closes.
+fn watch_game(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let mut was = false;
+        loop {
+            let now = game::running();
+            if now != was {
+                was = now;
+                log::line(if now { "Deadlock started" } else { "Deadlock closed" });
+                on_ui(&weak, move |ui, app| {
+                    ui.set_game_running(now);
+                    if !now {
+                        run_check(ui, app, false);
+                    }
+                });
+            }
+            std::thread::sleep(std::time::Duration::from_secs(3));
+        }
+    });
+}
+
+/// Un-minimise and raise the window. Wayland may only flash it in the
+/// taskbar: compositors decide who gets focus.
+fn bring_forward(ui: &AppWindow) {
+    use slint::winit_030::{WinitWindowAccessor, winit::window::UserAttentionType};
+    let window = ui.window();
+    window.set_minimized(false);
+    let _ = window.show();
+    window.with_winit_window(|w| {
+        w.focus_window();
+        if !w.has_focus() {
+            w.request_user_attention(Some(UserAttentionType::Informational));
+        }
+    });
 }
 
 fn resolve_game(settings: &config::Settings) -> (Option<game::GamePaths>, Option<(String, bool)>) {
@@ -350,7 +458,7 @@ fn fetch_community(
         .ok_or("this config is no longer published")?;
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
     let archive = cache.join(format!("{}.7z", file.id));
-    gamebanana::download(file, &archive, &mut |_, _| {})?;
+    gamebanana::download(file, &archive, &mut |_, _| true)?;
     let config = archive::read_7z_text(&archive, "gameinfo.gi").map_err(|e| e.to_string());
     let _ = std::fs::remove_file(&archive);
     let own = std::fs::read_to_string(game.gameinfo()).map_err(|e| e.to_string())?;
@@ -474,14 +582,27 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
     });
 }
 
+/// Open a link or a file with the system's default program.
+fn open_url(url: &str) -> std::io::Result<()> {
+    if cfg!(windows) {
+        local::helper("cmd").args(["/C", "start", "", url]).spawn()?;
+    } else {
+        std::process::Command::new("xdg-open").arg(url).spawn()?;
+    }
+    Ok(())
+}
+
 /// Ask Steam to start Deadlock.
 fn launch_game(ui: &AppWindow, app: &mut App) {
     const URL: &str = "steam://rungameid/1422450";
-    let started = if cfg!(windows) {
-        local::helper("cmd").args(["/C", "start", "", URL]).spawn()
-    } else {
-        std::process::Command::new("xdg-open").arg(URL).spawn()
-    };
+    // No xdg-open on some minimal setups: Steam takes the URL itself.
+    let started = open_url(URL).or_else(|e| {
+        if cfg!(windows) {
+            Err(e)
+        } else {
+            std::process::Command::new("steam").arg(URL).spawn().map(drop)
+        }
+    });
     app.notice = Some(match started {
         Ok(_) => ("Steam is starting Deadlock.".into(), false),
         Err(e) => (format!("Could not start Steam: {e}"), true),
@@ -811,6 +932,18 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_open_log({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            let file = log::path(&app.cache);
+            if let Err(e) = open_url(&file.to_string_lossy()) {
+                app.notice = Some((format!("Could not open {}: {e}", file.display()), true));
+                show_notice(&weak.unwrap(), &app);
+            }
+        }
+    });
     ui.on_detect_game({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -1180,7 +1313,7 @@ fn fetch_shared_mod(
         return Err(format!("{}: no downloadable file", shared.name));
     }
     let work = work_root.join(shared.gb_mod_id.to_string());
-    let prepared = store::fetch_and_extract(&profile, &files, &work, &mut |_| {})?;
+    let prepared = store::fetch_and_extract(&profile, &files, &work, &mut |_| true)?;
     Ok((profile, files, prepared))
 }
 
@@ -1332,6 +1465,9 @@ fn show_settings(weak: &slint::Weak<AppWindow>, app: &App) {
 
 fn show_notice(ui: &AppWindow, app: &App) {
     let (text, error) = app.notice.clone().unwrap_or_default();
+    if !text.is_empty() {
+        log::line(&format!("{} {text}", if error { "error:" } else { "notice:" }));
+    }
     ui.set_notice(text.into());
     ui.set_notice_error(error);
 }
@@ -1733,6 +1869,7 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     );
     ui.set_data_path(app.data.display().to_string().into());
     ui.set_cache_path(app.cache.display().to_string().into());
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
 }
 
 fn system_language() -> String {

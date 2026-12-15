@@ -252,6 +252,7 @@ impl Library {
         version: i64,
         game: &GamePaths,
     ) -> io::Result<()> {
+        crate::game::ensure_closed()?;
         let mod_id = match self.get(id)?.source {
             Source::GameBanana { mod_id, .. } => mod_id,
             Source::Local => return Err(not_found(id)),
@@ -297,6 +298,7 @@ impl Library {
     /// Enable or disable a mod. Enabling a skin disables other skins of the
     /// same hero. Always re-syncs the addons folder.
     pub fn set_enabled(&mut self, id: &str, on: bool, game: &GamePaths) -> io::Result<()> {
+        crate::game::ensure_closed()?;
         let (kind, hero) = {
             let m = self.get(id)?;
             (m.kind, m.hero.clone())
@@ -332,6 +334,7 @@ impl Library {
     /// Load `id` before every other mod so it wins all its conflicts, keeping
     /// the others in their order, then place the files again.
     pub fn put_first(&mut self, id: &str, game: &GamePaths) -> io::Result<()> {
+        crate::game::ensure_closed()?;
         self.get(id)?;
         let mut ids: Vec<(u32, String)> = self
             .mods
@@ -351,6 +354,7 @@ impl Library {
     }
 
     pub fn remove(&mut self, id: &str, game: &GamePaths) -> io::Result<()> {
+        crate::game::ensure_closed()?;
         let index = self
             .mods
             .iter()
@@ -368,6 +372,7 @@ impl Library {
     /// Take our `pakNN` files out of the game so it starts unmodded. Mods
     /// keep their on/off state; the next `sync` puts them back.
     pub fn unplace(&mut self, game: &GamePaths) -> io::Result<()> {
+        crate::game::ensure_closed()?;
         self.remove_placed(&game.addons())?;
         self.save()
     }
@@ -387,6 +392,7 @@ impl Library {
     /// Remove our previously placed `pakNN` files, then place every enabled
     /// VPK in the lowest free slot 1..=99 without ever touching foreign files.
     pub fn sync(&mut self, game: &GamePaths) -> io::Result<()> {
+        crate::game::ensure_closed()?;
         let addons = game.addons();
         fs::create_dir_all(&addons)?;
         self.remove_placed(&addons)?;

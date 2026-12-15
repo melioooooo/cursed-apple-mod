@@ -397,6 +397,7 @@ pub fn apply_convars(text: &str, entries: &[(String, String)]) -> Option<String>
 /// Write the state into `gameinfo.gi` (backed up once before the first write)
 /// and remove the block older versions put in `autoexec.cfg`.
 pub fn write(game: &GamePaths, state: &CfgState) -> io::Result<bool> {
+    crate::game::ensure_closed()?;
     let path = game.gameinfo();
     let text = fs::read_to_string(&path)?;
     let updated = apply_convars(&text, &entries(state)).ok_or_else(|| {
