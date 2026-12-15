@@ -11,7 +11,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
 use crate::classify::{self, Kind};
 use crate::gamebanana::{self, GbFile, ModProfile, ModSummary, Sort};
@@ -32,6 +32,7 @@ pub struct StoreState {
     page: u32,
     /// The audio section (GameBanana "Sounds").
     audio: bool,
+    hide_installed: bool,
     /// Block of cards on screen.
     block: usize,
     /// Bumped when the list restarts, so late results are dropped.
@@ -90,10 +91,46 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let (state, weak) = (state.clone(), ui.as_weak());
         move |id| {
             let mut app = state.borrow_mut();
-            app.store.audio = id < 0;
             app.store.category = id.max(0) as u64;
             app.store.hero = 0;
             reload(&weak.unwrap(), &mut app);
+        }
+    });
+    ui.on_store_set_kind({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |kind| {
+            let mut app = state.borrow_mut();
+            let s = &mut app.store;
+            s.audio = kind == "audio";
+            s.category = s
+                .categories
+                .iter()
+                .filter(|(_, name)| !s.audio && !kind.is_empty() && category_kind(name) == kind.as_str())
+                // Skins before Animations, QoL before Gameplay.
+                .max_by_key(|(_, name)| [SKINS, "Quality of Life/Fixes"].contains(&name.as_str()))
+                .map_or(0, |(id, _)| *id);
+            s.hero = 0;
+            reload(&weak.unwrap(), &mut app);
+        }
+    });
+    ui.on_store_set_hide({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |hide| {
+            let mut app = state.borrow_mut();
+            app.store.hide_installed = hide;
+            reload(&weak.unwrap(), &mut app);
+        }
+    });
+    ui.on_store_clear_filters({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move || {
+            let ui = weak.unwrap();
+            let mut app = state.borrow_mut();
+            app.store.query.clear();
+            app.store.hero = 0;
+            app.store.hide_installed = false;
+            ui.set_store_query("".into());
+            reload(&ui, &mut app);
         }
     });
     ui.on_store_set_hero({
@@ -211,28 +248,60 @@ pub fn start(ui: &AppWindow, app: &mut App) {
     check_updates(ui, app);
 }
 
+/// Our type of mod for a GameBanana category; unknown ones are "other".
+fn category_kind(name: &str) -> &'static str {
+    classify::kind_from_category(name).map_or("other", crate::kind_id)
+}
+
+/// The type the store shows: "" for everything, else a kind id.
+fn current_kind(s: &StoreState) -> &'static str {
+    if s.audio {
+        return "audio";
+    }
+    s.categories
+        .iter()
+        .find(|(id, _)| *id == s.category)
+        .map_or("", |(_, name)| category_kind(name))
+}
+
 fn show_filters(ui: &AppWindow, app: &App) {
     let s = &app.store;
-    let cats: Vec<Category> = s
+    let kind = current_kind(s);
+    // A type spread over several GameBanana categories picks one of them.
+    let subs: Vec<Category> = s
         .categories
         .iter()
+        .filter(|(_, name)| !kind.is_empty() && category_kind(name) == kind)
         .map(|(id, name)| Category {
             id: *id as i32,
             name: short_category(name).into(),
         })
         .collect();
-    ui.set_store_categories(ModelRc::new(VecModel::from(cats)));
-    let heroes: Vec<SharedString> = if s.skins_id.is_some() && s.skins_id == Some(s.category) {
-        std::iter::once(SharedString::from("All heroes"))
-            .chain(s.heroes.iter().map(|(_, n)| n.into()))
+    let subs = if subs.len() > 1 { subs } else { Vec::new() };
+    ui.set_store_categories(ModelRc::new(VecModel::from(subs)));
+    let scale = ui.window().scale_factor();
+    let mini = (34.0 * scale).round() as u32;
+    let heroes: Vec<crate::HeroTile> = if s.skins_id.is_some() && s.skins_id == Some(s.category) {
+        s.heroes
+            .iter()
+            .map(|(_, name)| crate::HeroTile {
+                key: name.as_str().into(),
+                name: name.as_str().into(),
+                mini: app.game.as_ref().map_or_else(Default::default, |game| {
+                    app.portraits.borrow_mut().sized(game, name, mini, mini)
+                }),
+                kinds: ModelRc::default(),
+            })
             .collect()
     } else {
         Vec::new()
     };
     ui.set_store_heroes(ModelRc::new(VecModel::from(heroes)));
-    ui.set_store_category(if s.audio { -1 } else { s.category as i32 });
+    ui.set_store_kind(kind.into());
+    ui.set_store_category(s.category as i32);
     ui.set_store_hero(s.hero as i32);
     ui.set_store_sort(s.sort);
+    ui.set_store_hide_installed(s.hide_installed);
 }
 
 /// Start the list over (filters or search changed).
@@ -281,13 +350,17 @@ fn fetch(ui: &AppWindow, app: &mut App) {
             ui.set_store_loading(false);
             match result {
                 Ok(found) => {
+                    let ended = found.is_empty();
                     // Popularity shifts between pages: skip what we have.
-                    let have: HashSet<u64> = app.store.summaries.iter().map(|s| s.id).collect();
+                    let mut have: HashSet<u64> = app.store.summaries.iter().map(|s| s.id).collect();
+                    if app.store.hide_installed {
+                        have.extend(installed_ids(app));
+                    }
                     let new: Vec<ModSummary> = found
                         .into_iter()
                         .filter(|s| !have.contains(&s.id))
                         .collect();
-                    ui.set_store_ended(new.is_empty());
+                    ui.set_store_ended(ended || new.is_empty() && !app.store.hide_installed);
                     app.store.page = page;
                     app.store.summaries.extend(new);
                     show_cards(ui, app);
@@ -414,6 +487,7 @@ fn show_cards(ui: &AppWindow, app: &App) {
             stat_downloads: s.downloads > 0,
             installed: installed.contains(&s.id),
             audio: s.id >= gamebanana::SOUND_BASE,
+            kind: if s.id >= gamebanana::SOUND_BASE { "audio" } else { category_kind(&s.category) }.into(),
         })
         .collect();
     ui.set_store_cards(ModelRc::new(VecModel::from(cards)));

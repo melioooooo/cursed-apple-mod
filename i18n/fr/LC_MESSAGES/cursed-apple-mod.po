@@ -714,3 +714,36 @@ msgstr "J'aime"
 
 msgid "Files: pick one or more"
 msgstr "Fichiers : choisis-en un ou plusieurs"
+
+msgid "Everything"
+msgstr "Tout"
+
+msgid "Heroes"
+msgstr "Héros"
+
+msgid "Hide installed"
+msgstr "Masquer les installés"
+
+msgid "Mods from GameBanana"
+msgstr "Mods tirés de GameBanana"
+
+msgid "Most downloaded"
+msgstr "Téléchargés"
+
+msgid "Newest"
+msgstr "Récents"
+
+msgid "Nothing on the counter"
+msgstr "Rien sur le comptoir"
+
+msgid "Pick another type on the left, or remove the filters."
+msgstr "Change de type à gauche, ou retire les filtres."
+
+msgid "Remove the filters"
+msgstr "Retirer les filtres"
+
+msgid "Search a mod"
+msgstr "Chercher un mod"
+
+msgid "The counter"
+msgstr "Le comptoir"

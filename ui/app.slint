@@ -101,7 +101,9 @@ export component AppWindow inherits Window {
 
     in-out property <[StoreCard]> store-cards;
     in-out property <[Category]> store-categories;
-    in-out property <[string]> store-heroes;
+    in-out property <[HeroTile]> store-heroes;
+    in-out property <string> store-kind;
+    in-out property <bool> store-hide-installed;
     in-out property <int> store-category: 0;
     in-out property <int> store-hero: 0;
     in-out property <int> store-sort: 0;
@@ -152,6 +154,9 @@ export component AppWindow inherits Window {
     callback store-set-sort(int);
     callback store-set-category(int);
     callback store-set-hero(int);
+    callback store-set-kind(string);
+    callback store-set-hide(bool);
+    callback store-clear-filters();
     callback store-load-more();
     callback store-view(int);
     callback store-zoom(int);
@@ -227,6 +232,11 @@ export component AppWindow inherits Window {
                 heroes: root.store-heroes;
                 category: root.store-category;
                 hero: root.store-hero;
+                kind: root.store-kind;
+                hide-installed: root.store-hide-installed;
+                set-kind(k) => { root.store-set-kind(k); }
+                set-hide(b) => { root.store-set-hide(b); }
+                clear-filters => { root.store-clear-filters(); }
                 sort: root.store-sort;
                 ended: root.store-ended;
                 loading: root.store-loading;
