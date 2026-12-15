@@ -7,10 +7,9 @@ Date : 2026-12-15. Branche : `feat/ui-revamp` (partie de `feat/one-click`).
 L'appli marche, mais elle parle comme un développeur : chemins de fichiers à
 taper, `gameinfo.gi`, « convar », « write file », « plain JSON ». Les amis de
 l'utilisateur doivent pouvoir s'en servir seuls, sans qu'on leur explique, et
-l'appli doit inspirer la même confiance qu'un lanceur de jeu sérieux. On garde
-la direction artistique actuelle (vert-noir, laiton, verre dépoli, filets
-doubles, losanges) : la refonte porte sur la clarté, les parcours et la
-finition, pas sur un nouveau style.
+l'appli doit inspirer la même confiance qu'un lanceur de jeu sérieux. La refonte porte sur la clarté, les parcours et la finition, et passe à
+une nouvelle direction artistique, « La planque », validée le 2026-12-15 sur
+la maquette interactive (voir « Direction artistique » plus bas).
 
 ## Objectifs
 
@@ -36,7 +35,8 @@ finition, pas sur un nouveau style.
   communauté et les lignes perso restent comme aujourd'hui (décision de
   l'utilisateur). Seuls le jargon des textes et le bouton « Appliquer » coupé
   en bas de page sont corrigés.
-- Pas de nouvelle DA, pas de nouvelle police, pas de thème clair.
+- Pas de police embarquée (on garde les polices lues dans le jeu), pas de
+  thème clair.
 - Pas de glisser-déposer, ni de navigation manette / Steam Deck (plus tard).
 - Pas de mise à jour automatique de l'appli elle-même (on garde le lien).
 
@@ -237,7 +237,64 @@ nouveau (nouvel id) et supprime parfois l'ancien.
   légèrement au survol, interrupteurs animés, barres de progression lissées,
   apparition/disparition de la barre de message.
 - Durées 120–360 ms, aucune animation en boucle au repos.
+- Toujours fluides : courbe d'accélération douce (ease-out, jamais linéaire
+  sauf pour une barre de progression), pas de saut de mise en page, 60 i/s
+  visés. Une animation qui saccade est retirée plutôt que livrée.
+
+### Espacement des boutons
+- Chaque bouton garde un vrai rembourrage intérieur (au moins 10 px en haut
+  et en bas, 18 px sur les côtés pour un bouton texte) et au moins 8 px
+  entre deux boutons voisins. L'inclinaison légère ne doit jamais faire
+  toucher ni rogner le texte.
 - Mesure RAM avant/après ; on retire ce qui dépasse le budget.
+
+## Direction artistique : « La planque »
+
+Validée sur la maquette https://claude.ai/artifact/14WCRt7zBdefQywjDP2jnu
+(page « La planque (interactif) »). Mélange de l'interface du jeu, du site
+dlck.gg et de nos éléments.
+
+- **Couleurs** : charbon `#100e0e` (fond), `#1a1715` (panneaux), `#2c2926`
+  (contrôles), `#3d3833` (filets, éteint), crème `#f7e9d5` (texte, papier),
+  `#b3a692` (texte secondaire), encre `#070707`. Bleu `#4d9de0` = action,
+  jaune `#ffe14d` = mise à jour, braise `#fb6c34` = conflit, cyan `#60cde3` =
+  chiffres. Plus de verre dépoli ni de fond flouté : aplats sombres.
+- **Polices** : celles du jeu (Reaver, VALVE Pulp, déjà chargées par
+  `assets.rs`). Titres et libellés en capitales grasses ; corps en Reaver.
+- **Formes** : plus de biseaux ni d'arrondis. Boutons, barres, étiquettes et
+  panneaux sont des rectangles **légèrement inclinés** (−0,7° pour les
+  barres, −2° pour les petits boutons), dessinés en `Path` (le rendu logiciel
+  de Slint ne tourne pas les éléments ; le texte reste droit). Les titres de
+  page sont une étiquette papier crème déchirée en bas (« Prêt à jouer »).
+  Lignes de fuite en fond, statiques.
+- **Types de mods** : une couleur et un picto chacun, partout (pastilles des
+  portraits, filtres, lignes, tuiles, fiche) : Skins orange `#f29a2e`, Audio
+  vert `#7bd84a`, Interface violet `#c43ad8`, Confort cyan `#60cde3`, Modèles
+  rose `#ff6f91`, Carte lavande `#8f9bff`, Autres beige `#cdbb98`. Nouveau
+  type « Modèles » = catégorie GameBanana « Model Replacement ». Pictos SVG
+  embarqués dans `ui/icons/`.
+- **Barre latérale** repliable (236 px ↔ pictos seuls, 84 px), animée.
+- **Accueil** : étiquette « Prêt à jouer » (ou l'état), lignes d'alerte
+  (jaune mise à jour, braise conflit) avec leur bouton, loadout en 3 photos
+  scotchées montrant la capture entière en 16:9, plus une case « +N ».
+- **Mes mods** = écran de choix du héros : grille de portraits (tirés des
+  cartes du jeu), pastilles de type par portrait, nom du héros en grand en
+  capitales avec ombre portée, carte du héros, puis ses mods (capture,
+  pastille, nom, type, note, interrupteur). Boutons « Tous les héros » et
+  « Hors héros ». Filtres : type (puces colorées) et état (Tous, Actifs,
+  Éteints, À vérifier), cumulables, avec leurs nombres.
+- **Boutique** = « Le comptoir » : rails de type à gauche (l'onglet ouvert est
+  grand avec son nom, les autres sont des carrés picto), panneau papier, barre
+  de filtres (héros via une grille de portraits avec nombre, masquer les
+  installés, tri Téléchargés / Récents / Mieux notés), tuiles avec capture,
+  pastille, taille, « Installé ». État vide avec « Retirer les filtres ».
+- **Fiche d'un mod** (Accueil, Mes mods, Boutique) : panneau par-dessus,
+  reste de la fenêtre flouté (capture de la fenêtre floutée une fois côté
+  Rust) et assombri ; galerie avec flèches et vignettes, description, stats
+  (téléchargements, j'aime, version, mise à jour), fichiers avec taille ;
+  installé : interrupteur, mettre à jour, voir sur GameBanana, corbeille ;
+  boutique : choisir la version, Installer avec progression.
+- **Mouvement** : voir « Animations ».
 
 ## Textes traduits côté Rust
 
