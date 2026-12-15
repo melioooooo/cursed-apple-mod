@@ -37,8 +37,6 @@ pub struct ModSummary {
     pub downloads: u64,
     /// Shown when the download count could not be fetched.
     pub likes: u64,
-    /// Flagged by GameBanana with content ratings.
-    pub rated: bool,
     #[allow(dead_code)] // kept for a future "updated" sort label
     pub updated: i64,
 }
@@ -347,7 +345,6 @@ fn summary_from(record: &Value) -> Option<ModSummary> {
         subcategory,
         downloads,
         likes,
-        rated: record.get("_bHasContentRatings").and_then(Value::as_bool) == Some(true),
         updated,
     })
 }

@@ -29,9 +29,7 @@ export component AppWindow inherits Window {
     in-out property <int> home-mod-count: 0;
     in-out property <[ProblemRow]> home-problems;
     in-out property <[PicTile]> home-loadout;
-    in-out property <[PicTile]> home-fresh;
     callback open-mod(string);
-    in-out property <string> home-preset;
     callback home-refresh();
     callback play(bool);
     callback play-vanilla;
@@ -190,12 +188,10 @@ export component AppWindow inherits Window {
                 running: root.game-running;
                 mod-count: root.home-mod-count;
                 problems: root.home-problems;
+                update-count: root.update-count;
                 loadout: root.home-loadout;
-                fresh: root.home-fresh;
-                open-mod(id) => { root.open-mod(id); }
-                preset: root.home-preset;
+                open(id) => { root.open-mod(id); }
                 play(force) => { root.play(force); }
-                play-vanilla => { root.play-vanilla(); }
                 repair => { root.repair(); }
                 go(i) => { root.page = i; }
             }

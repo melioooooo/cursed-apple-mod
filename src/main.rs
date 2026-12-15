@@ -350,7 +350,6 @@ fn main() -> Result<(), slint::PlatformError> {
 
     store::start(&ui, &mut state.borrow_mut());
     draw_brand(&ui);
-    store::load_fresh(&ui, &state.borrow());
     run_check(&ui, &mut state.borrow_mut(), false);
     if let Some((mod_id, file)) = arg.as_deref().and_then(link::parse) {
         store::one_click(&ui, &mut state.borrow_mut(), mod_id, file);
@@ -1542,6 +1541,7 @@ fn refresh_loadout(ui: &AppWindow, app: &App) {
                 id: m.id.as_str().into(),
                 name: m.name.as_str().into(),
                 subtitle: hero.into(),
+                kind: kind_id(m.kind).into(),
                 picture: picture_for(app, m),
                 portrait: m
                     .hero
@@ -1798,7 +1798,6 @@ fn refresh_cfg(ui: &AppWindow, app: &App) {
     let state = &app.settings.cfg;
     let active = active_stop(state);
     ui.set_cfg_active(active.as_str().into());
-    ui.set_home_preset(stop_name(&active).into());
     ui.set_custom_text(state.custom.join("\n").into());
     let steps = cfg::TIERS.len() as f32;
     let off = CfgStop {

@@ -642,3 +642,30 @@ msgstr "En jeu"
 
 msgid "Collapse"
 msgstr "Replier"
+
+msgid "Deadlock not found"
+msgstr "Deadlock introuvable"
+
+msgid "Almost ready"
+msgstr "Presque prêt"
+
+msgid "Ready to play"
+msgstr "Prêt à jouer"
+
+msgid "{} mod(s) have a new version on GameBanana."
+msgstr "{} mod(s) ont une nouvelle version sur GameBanana."
+
+msgid "See"
+msgstr "Voir"
+
+msgid "Choose"
+msgstr "Choisir"
+
+msgid "Your loadout"
+msgstr "Ton loadout"
+
+msgid "All my mods"
+msgstr "Tous mes mods"
+
+msgid "more active"
+msgstr "autres actifs"

@@ -789,43 +789,6 @@ fn show_downloads(ui: &AppWindow, app: &App) {
     ui.set_downloads(ModelRc::new(VecModel::from(app.store.downloads.clone())));
 }
 
-/// The newest uploads for the home page, once per launch. GameBanana's
-/// content-rated mods stay out of it.
-pub fn load_fresh(ui: &AppWindow, app: &App) {
-    let cache = app.cache.join("thumbs");
-    let scale = ui.window().scale_factor();
-    let size = ((232.0 * scale) as u32, (130.0 * scale) as u32);
-    let weak = ui.as_weak();
-    std::thread::spawn(move || {
-        let Ok(list) = gamebanana::list(1, Sort::Latest, None, false) else {
-            return;
-        };
-        let found: Vec<_> = list
-            .into_iter()
-            .filter(|s| !s.rated && s.thumb.is_some())
-            .take(8)
-            .map(|s| {
-                let url = s.thumb.clone().unwrap_or_default();
-                let picture = images::cover(&url, &cache, size.0, size.1).ok();
-                (s, picture)
-            })
-            .collect();
-        on_ui(&weak, move |ui, _| {
-            let tiles: Vec<crate::PicTile> = found
-                .into_iter()
-                .map(|(s, picture)| crate::PicTile {
-                    id: s.id.to_string().into(),
-                    name: s.name.as_str().into(),
-                    subtitle: s.category.as_str().into(),
-                    picture: picture.map(slint::Image::from_rgba8).unwrap_or_default(),
-                    portrait: Default::default(),
-                })
-                .collect();
-            ui.set_home_fresh(ModelRc::new(VecModel::from(tiles)));
-        });
-    });
-}
-
 /// Once per launch: flag GameBanana mods whose newest file is newer than ours.
 fn check_updates(ui: &AppWindow, app: &App) {
     // version 0 = unknown (adopted from DMM): no way to compare, skip.

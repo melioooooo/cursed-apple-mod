@@ -1,7 +1,7 @@
-import { Theme } from "theme.slint";
-import { Glass, Reveal } from "glass.slint";
-import { SectionLabel } from "widgets.slint";
-import { Card, PicTile, TileCard } from "cards.slint";
+import { Theme, Kinds } from "theme.slint";
+import { Reveal } from "glass.slint";
+import { ActionButton, Pip, Tilt, TornTag } from "widgets.slint";
+import { Card, PicTile } from "cards.slint";
 
 export struct ProblemRow {
     code: string,
@@ -9,67 +9,143 @@ export struct ProblemRow {
     blocking: bool,
 }
 
-component Pill inherits Rectangle {
-    in property <string> label;
-    in property <bool> primary: true;
-    in property <bool> active: true;
-    callback clicked;
-    height: 46px;
-    width: text.preferred-width + 48px;
-    border-radius: self.height / 2;
-    background: primary ? (touch.has-hover && active ? #e6c47c : Theme.accent)
-        : (touch.has-hover ? Theme.raised : transparent);
-    border-width: primary ? 0px : Theme.hairline;
-    border-color: Theme.accent;
-    opacity: active ? 1 : 0.55;
-    animate background { duration: 160ms; }
-    text := Text {
-        text: root.label.to-lowercase();
-        color: root.primary ? #14120c : Theme.ink;
-        font-family: Theme.font-label;
-        font-size: 16px;
-        letter-spacing: 1px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+/// One line that needs the player's attention: a coloured mark, a sentence,
+/// and the button that deals with it.
+component Alert inherits Rectangle {
+    in property <string> text;
+    in property <color> tone;
+    in property <string> action;
+    callback act;
+    height: max(54px, line.preferred-height + 22px);
+
+    Tilt {
+        angle: Theme.tilt-bar;
+        paint: Theme.char;
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            if (root.active) {
-                root.clicked();
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 24px;
+        spacing: 18px;
+        Tilt {
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 30px;
+            paint: root.tone;
+        }
+        line := Text {
+            text: root.text;
+            color: Theme.cream;
+            font-size: 15px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.action != "": ActionButton {
+            y: (parent.height - self.height) / 2;
+            label: root.action;
+            primary: false;
+            clicked => {
+                root.act();
             }
         }
     }
 }
 
-/// A titled, sideways-scrolling row of mod pictures.
-component Shelf inherits Glass {
-    in property <string> title;
-    in property <[PicTile]> tiles;
-    callback open(string);
-    height: shelf.preferred-height;
+/// A mod's picture as a taped snapshot: shown whole, never cropped.
+component Snap inherits Rectangle {
+    in property <PicTile> tile;
+    in property <float> angle;
+    callback clicked;
+    width: Card.width + 20px;
+    height: Card.picture + 70px;
 
-    shelf := VerticalLayout {
-        padding: 16px;
-        spacing: 8px;
-        SectionLabel {
-            text: root.title;
+    Tilt {
+        y: touch.has-hover ? -5px : 0px;
+        angle: touch.has-hover ? 0 : root.angle;
+        paint: Theme.cream;
+        animate y { duration: 220ms; easing: ease-out; }
+    }
+    Rectangle {
+        x: 10px;
+        y: touch.has-hover ? 5px : 10px;
+        width: Card.width;
+        height: Card.picture;
+        background: Kinds.color(root.tile.kind).darker(0.5);
+        clip: true;
+        animate y { duration: 220ms; easing: ease-out; }
+        if root.tile.picture.width > 0: Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.tile.picture;
         }
-        Flickable {
-            height: Card.picture + 52px;
-            horizontal-stretch: 1;
-            max-width: 100000px;
-            content-width: row.preferred-width;
-            row := HorizontalLayout {
-                spacing: 12px;
-                alignment: start;
-                for tile in root.tiles: TileCard {
-                    tile: tile;
-                    clicked => {
-                        root.open(tile.id);
-                    }
+        if root.tile.picture.width == 0: Pip {
+            kind: root.tile.kind;
+            size: 54px;
+        }
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: tag.preferred-width;
+            height: 22px;
+            background: Kinds.color(root.tile.kind);
+            tag := HorizontalLayout {
+                padding-left: 6px;
+                padding-right: 10px;
+                spacing: 5px;
+                Pip {
+                    y: (parent.height - self.height) / 2;
+                    kind: root.tile.kind;
+                    size: 16px;
+                }
+                Text {
+                    text: Kinds.one(root.tile.kind).to-uppercase();
+                    color: Theme.black;
+                    font-size: 10px;
+                    font-weight: 800;
+                    letter-spacing: 0.8px;
+                    font-family: Theme.font-family;
+                    vertical-alignment: center;
                 }
             }
+        }
+    }
+    // Tape.
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: touch.has-hover ? -15px : -10px;
+        width: 64px;
+        height: 18px;
+        background: #4d9de0cc;
+        animate y { duration: 220ms; easing: ease-out; }
+    }
+    VerticalLayout {
+        x: 12px;
+        y: Card.picture + (touch.has-hover ? 13px : 18px);
+        width: parent.width - 24px;
+        height: 44px;
+        spacing: 1px;
+        animate y { duration: 220ms; easing: ease-out; }
+        Text {
+            text: root.tile.name.to-uppercase();
+            color: Theme.black;
+            font-size: 14px;
+            font-weight: 900;
+            font-family: Theme.font-family;
+            overflow: elide;
+        }
+        Text {
+            text: root.tile.subtitle;
+            color: Theme.smoke;
+            font-size: 13px;
+            font-family: Theme.font-family;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.clicked();
         }
     }
 }
@@ -79,17 +155,17 @@ export component HomePage inherits Rectangle {
     in property <int> state;
     in property <bool> running;
     in property <int> mod-count;
+    in property <int> update-count;
     in property <[ProblemRow]> problems;
     in property <[PicTile]> loadout;
-    in property <[PicTile]> fresh;
-    callback open-mod(string);
-    in property <string> preset;
+    callback open(string);
     callback play(bool);
-    callback play-vanilla;
     callback repair;
     callback go(int);
 
     property <bool> blocked: state == 2;
+    // As many snapshots as the width allows, next to the "+N" box.
+    property <int> shown: min(root.loadout.length, max(1, floor((root.width - 104px - 150px) / (Card.width + 44px))));
 
     pure function describe(p: ProblemRow) -> string {
         if (p.code == "damaged") { return @tr("The file of “{}” is damaged or missing. Repair switches the mod off.", p.subject); }
@@ -106,101 +182,148 @@ export component HomePage inherits Rectangle {
     }
 
     Flickable {
+        x: 0;
+        y: 0;
         content-height: max(self.height, content.preferred-height);
         content := VerticalLayout {
-            padding: 6px;
-            spacing: 12px;
-            alignment: end;
+            padding-left: 40px;
+            padding-right: 40px;
+            padding-top: 34px;
+            padding-bottom: 26px;
+            spacing: 0px;
 
             Reveal {
                 height: head.preferred-height;
-                Glass {
-                    head := VerticalLayout {
-                        padding: 26px;
-                        spacing: 10px;
-                        Text {
-                            text: root.running ? @tr("Deadlock is running.")
-                                : root.state == 0 ? @tr("Checking your mods…")
-                                : root.state == 3 ? @tr("I can't find Deadlock.")
-                                : root.blocked ? @tr("Almost ready to play.")
-                                : @tr("Your Deadlock is ready.");
-                            color: Theme.ink;
-                            font-family: Theme.font-family;
-                            font-size: 32px;
-                            font-weight: 700;
-                            wrap: word-wrap;
-                        }
-                        Text {
-                            text: root.running ? @tr("Have a good game. Close it to change your mods.")
-                                : root.state == 3 ? @tr("Point me to the game folder in Settings.")
-                                : root.blocked ? @tr("Something needs fixing first. Repair never deletes your files.")
-                                : @tr("{} active mod(s).", root.mod-count);
-                            color: Theme.muted;
-                            font-family: Theme.font-family;
-                            font-size: 14px;
-                            wrap: word-wrap;
-                        }
-                        if !root.running: HorizontalLayout {
-                            alignment: start;
-                            spacing: 10px;
-                            padding-top: 6px;
-                            if root.state == 3: Pill {
-                                label: @tr("Open Settings");
-                                clicked => { root.go(5); }
-                            }
-                            if root.state != 3 && !root.blocked: Pill {
-                                label: "▶  " + @tr("Play with my mods");
-                                active: root.state == 1;
-                                clicked => { root.play(false); }
-                            }
-                            if root.blocked: Pill {
-                                label: @tr("Repair");
-                                clicked => { root.repair(); }
-                            }
-                            if root.blocked: Pill {
-                                label: @tr("Play anyway");
-                                primary: false;
-                                clicked => { root.play(true); }
-                            }
-                            if root.state != 3: Pill {
-                                label: @tr("Play without mods");
-                                primary: false;
-                                clicked => { root.play-vanilla(); }
-                            }
-                            if root.state != 3 && !root.blocked: Pill {
-                                label: root.preset == "" ? @tr("Get more FPS") : "FPS · " + root.preset;
-                                primary: false;
-                                clicked => { root.go(3); }
-                            }
+                head := VerticalLayout {
+                    spacing: 16px;
+                    HorizontalLayout {
+                        alignment: start;
+                        TornTag {
+                            font-size: 46px;
+                            text: root.running ? @tr("In game")
+                                : root.state == 0 ? @tr("Checking…")
+                                : root.state == 3 ? @tr("Deadlock not found")
+                                : root.blocked ? @tr("Almost ready")
+                                : @tr("Ready to play");
                         }
                     }
-                }
-            }
-
-            for p in root.problems: Glass {
-                height: line.preferred-height;
-                tint: p.blocking ? #3a1a12b0 : #0e12108c;
-                line := VerticalLayout {
-                    padding: 14px;
                     Text {
-                        text: root.describe(p);
-                        color: p.blocking ? Theme.ink : Theme.muted;
+                        text: root.running ? @tr("Have a good game. Close it to change your mods.")
+                            : root.state == 3 ? @tr("Point me to the game folder in Settings.")
+                            : root.blocked ? @tr("Something needs fixing first. Repair never deletes your files.")
+                            : @tr("{} active mod(s).", root.mod-count);
+                        color: Theme.mute;
                         font-family: Theme.font-family;
-                        font-size: 13px;
+                        font-size: 18px;
                         wrap: word-wrap;
                     }
+                    if !root.running && (root.state == 3 || root.blocked): HorizontalLayout {
+                        alignment: start;
+                        spacing: 10px;
+                        if root.state == 3: ActionButton {
+                            label: @tr("Open Settings");
+                            primary: true;
+                            clicked => { root.go(5); }
+                        }
+                        if root.blocked: ActionButton {
+                            label: @tr("Repair");
+                            primary: true;
+                            clicked => { root.repair(); }
+                        }
+                        if root.blocked: ActionButton {
+                            label: @tr("Play anyway");
+                            clicked => { root.play(true); }
+                        }
+                    }
                 }
             }
 
-            if root.loadout.length > 0: Shelf {
-                title: @tr("YOUR LOADOUT");
-                tiles: root.loadout;
-                open(id) => { root.go(1); }
+            VerticalLayout {
+                padding-top: 22px;
+                spacing: 8px;
+                if root.update-count > 0: Alert {
+                    text: @tr("{} mod(s) have a new version on GameBanana.", root.update-count);
+                    tone: Theme.yellow;
+                    action: @tr("See");
+                    act => { root.go(1); }
+                }
+                for p in root.problems: Alert {
+                    text: root.describe(p);
+                    tone: p.code == "conflict" || p.blocking ? Theme.ember : Theme.yellow;
+                    action: p.code == "conflict" ? @tr("Choose") : "";
+                    act => { root.go(1); }
+                }
             }
-            if root.fresh.length > 0: Shelf {
-                title: @tr("NEW ON GAMEBANANA");
-                tiles: root.fresh;
-                open(id) => { root.open-mod(id); }
+
+            Rectangle { vertical-stretch: 1; min-height: 28px; }
+
+            if root.loadout.length > 0: VerticalLayout {
+                spacing: 24px;
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 20px;
+                    Text {
+                        text: @tr("Your loadout").to-uppercase();
+                        color: Theme.cream;
+                        font-size: 22px;
+                        font-weight: 900;
+                        font-family: Theme.font-family;
+                        vertical-alignment: bottom;
+                    }
+                    Text {
+                        text: @tr("All my mods");
+                        color: all-touch.has-hover ? Theme.cream : Theme.link;
+                        font-size: 15px;
+                        font-family: Theme.font-family;
+                        vertical-alignment: bottom;
+                        all-touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.go(1); }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 24px;
+                    padding-top: 10px;
+                    for tile[i] in root.loadout: Snap {
+                        visible: i < root.shown;
+                        width: i < root.shown ? Card.width + 20px : 0px;
+                        tile: tile;
+                        angle: mod(i, 2) == 0 ? -1.4 : 1.1;
+                        clicked => { root.open(tile.id); }
+                    }
+                    if root.mod-count > root.shown: Rectangle {
+                        y: parent.height - self.height;
+                        width: 124px;
+                        height: 124px;
+                        border-width: 2px;
+                        border-color: more.has-hover ? Theme.mute : Theme.smoke;
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            Text {
+                                text: "+" + (root.mod-count - root.shown);
+                                color: Theme.cream;
+                                font-size: 28px;
+                                font-weight: 900;
+                                font-family: Theme.font-family;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: @tr("more active");
+                                color: Theme.mute;
+                                font-size: 13px;
+                                font-family: Theme.font-family;
+                                horizontal-alignment: center;
+                            }
+                        }
+                        more := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.go(1); }
+                        }
+                    }
+                }
             }
         }
     }

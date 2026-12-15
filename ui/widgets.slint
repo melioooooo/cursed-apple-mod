@@ -15,13 +15,19 @@ export component Tilt inherits Path {
     fill: paint;
     stroke-width: 0;
     // Point at (u, v) of the turned rectangle, u across, v down, both 0..1.
-    pure function p(u: float, v: float) -> string {
-        if (angle < 0) {
-            return (u * (w - dx) + v * dx) + " " + (dy - u * dy + v * (h - dy));
-        }
-        return (dx + u * (w - dx) - v * dx) + " " + (u * dy + v * (h - dy));
+    // Built from elements, not a `commands` string: Slint writes numbers with
+    // the locale's decimal comma, which breaks SVG path syntax.
+    pure function px(u: float, v: float) -> float {
+        return angle < 0 ? u * (w - dx) + v * dx : dx + u * (w - dx) - v * dx;
     }
-    commands: "M " + p(0, 0) + " L " + p(1, 0) + " L " + p(1, 1) + " L " + p(0, 1) + " Z";
+    pure function py(u: float, v: float) -> float {
+        return angle < 0 ? dy - u * dy + v * (h - dy) : u * dy + v * (h - dy);
+    }
+    MoveTo { x: px(0, 0); y: py(0, 0); }
+    LineTo { x: px(1, 0); y: py(1, 0); }
+    LineTo { x: px(1, 1); y: py(1, 1); }
+    LineTo { x: px(0, 1); y: py(0, 1); }
+    Close { }
 }
 
 /// Cream paper label torn along the bottom, for page titles.
@@ -40,10 +46,30 @@ export component TornTag inherits Rectangle {
         viewbox-width: w;
         viewbox-height: h;
         fill: root.paint;
-        pure function p(u: float, v: float) -> string {
-            return (u * (w - dx) + v * dx) + " " + (dy - u * dy + v * (h - dy));
-        }
-        commands: "M " + p(0, 0) + " L " + p(1, 0) + " L " + p(1, 0.86) + " L " + p(1.0, 1.0) + " L " + p(0.9375, 0.88) + " L " + p(0.875, 1.0) + " L " + p(0.8125, 0.88) + " L " + p(0.75, 1.0) + " L " + p(0.6875, 0.88) + " L " + p(0.625, 1.0) + " L " + p(0.5625, 0.88) + " L " + p(0.5, 1.0) + " L " + p(0.4375, 0.88) + " L " + p(0.375, 1.0) + " L " + p(0.3125, 0.88) + " L " + p(0.25, 1.0) + " L " + p(0.1875, 0.88) + " L " + p(0.125, 1.0) + " L " + p(0.0625, 0.88) + " L " + p(0.0, 1.0) + " L " + p(0, 0.89) + " Z";
+        pure function px(u: float, v: float) -> float { return u * (w - dx) + v * dx; }
+        pure function py(u: float, v: float) -> float { return dy - u * dy + v * (h - dy); }
+        MoveTo { x: px(0, 0); y: py(0, 0); }
+        LineTo { x: px(1, 0); y: py(1, 0); }
+        LineTo { x: px(1, 0.86); y: py(1, 0.86); }
+        LineTo { x: px(1.0, 1.0); y: py(1.0, 1.0); }
+        LineTo { x: px(0.9375, 0.88); y: py(0.9375, 0.88); }
+        LineTo { x: px(0.875, 1.0); y: py(0.875, 1.0); }
+        LineTo { x: px(0.8125, 0.88); y: py(0.8125, 0.88); }
+        LineTo { x: px(0.75, 1.0); y: py(0.75, 1.0); }
+        LineTo { x: px(0.6875, 0.88); y: py(0.6875, 0.88); }
+        LineTo { x: px(0.625, 1.0); y: py(0.625, 1.0); }
+        LineTo { x: px(0.5625, 0.88); y: py(0.5625, 0.88); }
+        LineTo { x: px(0.5, 1.0); y: py(0.5, 1.0); }
+        LineTo { x: px(0.4375, 0.88); y: py(0.4375, 0.88); }
+        LineTo { x: px(0.375, 1.0); y: py(0.375, 1.0); }
+        LineTo { x: px(0.3125, 0.88); y: py(0.3125, 0.88); }
+        LineTo { x: px(0.25, 1.0); y: py(0.25, 1.0); }
+        LineTo { x: px(0.1875, 0.88); y: py(0.1875, 0.88); }
+        LineTo { x: px(0.125, 1.0); y: py(0.125, 1.0); }
+        LineTo { x: px(0.0625, 0.88); y: py(0.0625, 0.88); }
+        LineTo { x: px(0.0, 1.0); y: py(0.0, 1.0); }
+        LineTo { x: px(0, 0.89); y: py(0, 0.89); }
+        Close { }
     }
     label := Text {
         x: 24px;
