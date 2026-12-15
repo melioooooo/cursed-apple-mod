@@ -996,6 +996,94 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_switch_profile({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |index| {
+            let mut app = state.borrow_mut();
+            app.notice = None;
+            let Some(game) = app.game.clone() else {
+                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                return show_library(&weak, &app);
+            };
+            let index = index.max(0) as usize;
+            let name = app
+                .lib
+                .profiles()
+                .get(index)
+                .map(|p| p.name.clone())
+                .unwrap_or_default();
+            if let Err(e) = app.lib.switch_profile(index, &game) {
+                app.notice = Some((e.to_string(), true));
+            } else {
+                app.notice = Some((format!("Profile “{name}” on"), false));
+            }
+            show_library(&weak, &app);
+        }
+    });
+
+    ui.on_new_profile({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |name| {
+            let mut app = state.borrow_mut();
+            app.notice = None;
+            let Some(game) = app.game.clone() else {
+                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                return show_library(&weak, &app);
+            };
+            if let Err(e) = crate::game::ensure_closed() {
+                app.notice = Some((e.to_string(), true));
+                return show_library(&weak, &app);
+            }
+            match app.lib.create_profile(&name) {
+                Ok(index) => {
+                    let created = app.lib.profiles()[index].name.clone();
+                    match app.lib.switch_profile(index, &game) {
+                        Ok(()) => {
+                            app.notice = Some((format!("Profile “{created}” on"), false));
+                        }
+                        Err(e) => app.notice = Some((e.to_string(), true)),
+                    }
+                }
+                Err(e) => app.notice = Some((e.to_string(), true)),
+            }
+            show_library(&weak, &app);
+        }
+    });
+
+    ui.on_rename_profile({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |name| {
+            let mut app = state.borrow_mut();
+            app.notice = None;
+            let index = app.lib.active();
+            if let Err(e) = app.lib.rename_profile(index, &name) {
+                app.notice = Some((e.to_string(), true));
+            }
+            show_library(&weak, &app);
+        }
+    });
+
+    ui.on_delete_profile({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            app.notice = None;
+            let Some(game) = app.game.clone() else {
+                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                return show_library(&weak, &app);
+            };
+            let index = app.lib.active();
+            if let Err(e) = app.lib.delete_profile(index, &game) {
+                app.notice = Some((e.to_string(), true));
+            }
+            show_library(&weak, &app);
+        }
+    });
+
     ui.on_set_language({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -1527,7 +1615,19 @@ fn refresh_onboarding(ui: &AppWindow, app: &App) {
     ui.set_onboarding_busy(app.busy);
 }
 
+fn refresh_profiles(ui: &AppWindow, app: &App) {
+    let names: Vec<slint::SharedString> = app
+        .lib
+        .profiles()
+        .iter()
+        .map(|p| p.name.as_str().into())
+        .collect();
+    ui.set_profile_names(ModelRc::new(VecModel::from(names)));
+    ui.set_profile(app.lib.active() as i32);
+}
+
 fn refresh_library(ui: &AppWindow, app: &App) {
+    refresh_profiles(ui, app);
     // Mod id -> names of the mods it beats / is beaten by, each once.
     let mut beats: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut beaten_by: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();

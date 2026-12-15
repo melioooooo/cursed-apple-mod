@@ -72,10 +72,13 @@ export component Sidebar inherits Rectangle {
     in property <int> update-count;
     in property <string> update-version;
     in property <image> symbol;
+    in property <image> wordmark;
+    in property <string> profile-name;
     // 0 checking, 1 ready, 2 problems, 3 no game (as on the home page)
     in property <int> home-state;
     in property <bool> running;
     callback go(int);
+    callback profiles;
     callback play;
     callback play-vanilla;
     callback open-update;
@@ -115,13 +118,10 @@ export component Sidebar inherits Rectangle {
             if root.open: VerticalLayout {
                 alignment: center;
                 spacing: 2px;
-                Text {
-                    text: "CURSED APPLE";
-                    color: Theme.cream;
-                    font-size: 17px;
-                    font-weight: 900;
-                    font-family: Theme.font-family;
-                    overflow: elide;
+                Image {
+                    width: self.source.width * 1px;
+                    height: 24px;
+                    source: root.wordmark;
                 }
                 Text {
                     text: @tr("Mods for Deadlock").to-uppercase();
@@ -189,19 +189,60 @@ export component Sidebar inherits Rectangle {
 
         Rectangle { vertical-stretch: 1; }
 
-        if root.open && root.update-version != "": Text {
-            text: @tr("Version {} is out ↗", root.update-version);
-            color: new-touch.has-hover ? Theme.cream : Theme.link;
-            font-size: 12px;
-            font-family: Theme.font-family;
-            wrap: word-wrap;
-            accessible-role: button;
-            new-touch := TouchArea {
+        // Profile selector: opens the menu over the window.
+        Rectangle {
+            height: 40px;
+            Tilt {
+                angle: profile-touch.has-hover ? 0 : Theme.tilt-button;
+                paint: profile-touch.has-hover ? Theme.smoke.brighter(0.15) : Theme.smoke;
+                animate paint { duration: 140ms; easing: ease-out; }
+            }
+            if root.open: HorizontalLayout {
+                padding-left: 12px;
+                padding-right: 10px;
+                spacing: 8px;
+                Icon {
+                    y: (parent.height - self.height) / 2;
+                    source: @image-url("icons/mods.svg");
+                    size: 16px;
+                    color: Theme.mute;
+                }
+                Text {
+                    text: @tr("Profile: {}", root.profile-name);
+                    color: Theme.cream;
+                    font-size: 12px;
+                    font-weight: 800;
+                    font-family: Theme.font-family;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Path {
+                    y: (parent.height - self.height) / 2;
+                    width: 10px;
+                    height: 5px;
+                    viewbox-width: 10;
+                    viewbox-height: 5;
+                    stroke: Theme.mute;
+                    stroke-width: 1.6px;
+                    commands: "M0 0 L5 5 L10 0";
+                }
+            }
+            if !root.open: Icon {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                source: @image-url("icons/mods.svg");
+                size: 18px;
+                color: Theme.cream;
+            }
+            profile-touch := TouchArea {
                 mouse-cursor: pointer;
-                clicked => { root.open-update(); }
+                accessible-role: button;
+                accessible-label: @tr("Profiles");
+                clicked => { root.profiles(); }
             }
         }
-        Rectangle { height: 10px; }
+        Rectangle { height: 4px; }
 
         Rectangle {
             height: root.open ? 62px : 52px;
@@ -278,6 +319,19 @@ export component Sidebar inherits Rectangle {
                         root.play-vanilla();
                     }
                 }
+            }
+        }
+
+        if root.open && root.update-version != "": Text {
+            text: @tr("Version {} is out ↗", root.update-version);
+            color: new-touch.has-hover ? Theme.cream : Theme.link;
+            font-size: 12px;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+            accessible-role: button;
+            new-touch := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.open-update(); }
             }
         }
     }

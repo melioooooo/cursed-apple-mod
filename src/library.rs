@@ -283,18 +283,15 @@ impl Library {
         &self.slots
     }
 
-    #[allow(dead_code)] // wired to the UI in a later task
     pub fn profiles(&self) -> &[Profile] {
         &self.profiles
     }
 
-    #[allow(dead_code)] // wired to the UI in a later task
     pub fn active(&self) -> usize {
         self.active
     }
 
     /// Copy the current on/off state into a new profile, named uniquely.
-    #[allow(dead_code)] // wired to the UI in a later task
     pub fn create_profile(&mut self, name: &str) -> io::Result<usize> {
         self.sync_active_profile();
         let enabled = self.current_enabled();
@@ -302,7 +299,6 @@ impl Library {
     }
 
     /// Create a profile with an explicit set of enabled ids (used by import).
-    #[allow(dead_code)] // wired to the UI in a later task
     pub fn create_profile_with(&mut self, name: &str, enabled: Vec<String>) -> io::Result<usize> {
         let base = name.trim();
         if base.is_empty() {
@@ -318,7 +314,6 @@ impl Library {
         Ok(index)
     }
 
-    #[allow(dead_code)] // wired to the sidebar menu in a later task
     pub fn rename_profile(&mut self, index: usize, name: &str) -> io::Result<()> {
         if index >= self.profiles.len() {
             return Err(profile_not_found(index));
@@ -335,7 +330,6 @@ impl Library {
         self.save()
     }
 
-    #[allow(dead_code)] // wired to the UI in a later task
     pub fn delete_profile(&mut self, index: usize, game: &GamePaths) -> io::Result<()> {
         crate::game::ensure_closed()?;
         if index >= self.profiles.len() {
@@ -361,7 +355,6 @@ impl Library {
         }
     }
 
-    #[allow(dead_code)] // wired to the UI in a later task
     pub fn switch_profile(&mut self, index: usize, game: &GamePaths) -> io::Result<()> {
         crate::game::ensure_closed()?;
         if index >= self.profiles.len() {
@@ -420,7 +413,6 @@ impl Library {
         self.sync(game)
     }
 
-    #[allow(dead_code)] // wired to the UI in a later task
     pub fn unique_name(&self, base: &str) -> String {
         self.unique_name_excluding(base, None)
     }

@@ -4,7 +4,7 @@ import { Sidebar } from "sidebar.slint";
 import { HomePage, ProblemRow } from "home.slint";
 import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
-import { Diamond, DoubleRule, NoticeBar } from "widgets.slint";
+import { ActionButton, Diamond, DoubleRule, NoticeBar } from "widgets.slint";
 import { LibraryPage, HeroTile, KindCount, ModRow } from "library.slint";
 import { StorePage, StoreCard, Category, FileRow, DownloadRow } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
@@ -13,6 +13,202 @@ import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 import { ModSheet } from "sheet.slint";
 
+
+component ProfileMenuRow inherits Rectangle {
+    in property <string> label;
+    in property <bool> current: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    height: 34px;
+    background: root.current ? Theme.blue : touch.has-hover && root.enabled ? Theme.ash : transparent;
+    Text {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.label;
+        color: root.current ? Theme.black
+            : !root.enabled ? Theme.mute
+            : root.danger ? Theme.ember : Theme.cream;
+        font-size: 13px;
+        font-weight: root.current ? 800 : 600;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if (root.enabled) {
+                root.clicked();
+            }
+        }
+    }
+}
+
+component ProfileField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback accepted(string);
+
+    height: 36px;
+    background: Theme.ash;
+    border-width: field.has-focus ? 2px : 1px;
+    border-color: field.has-focus ? Theme.blue : Theme.smoke;
+    if root.text == "": Text {
+        x: 12px;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.mute;
+        font-size: 14px;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+    }
+    field := TextInput {
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text <=> root.text;
+        color: Theme.cream;
+        font-size: 14px;
+        font-family: Theme.font-family;
+        single-line: true;
+        vertical-alignment: center;
+        selection-background-color: Theme.blue;
+        selection-foreground-color: Theme.black;
+        accepted => { root.accepted(field.text); }
+    }
+    init => { field.focus(); }
+}
+
+/// The profile menu, above the sidebar's profile selector.
+component ProfileMenu inherits Rectangle {
+    in property <[string]> names;
+    in property <int> current;
+    in-out property <string> input;
+    in property <int> mode: 0;
+    callback pick(int);
+    callback create(string);
+    callback rename(string);
+    callback erase;
+    callback set-mode(int);
+    callback close;
+
+    pure function current-name() -> string {
+        if (root.current >= 0 && root.current < root.names.length) {
+            return root.names[root.current];
+        }
+        return "";
+    }
+
+    width: 220px;
+    height: body.preferred-height;
+    background: Theme.char;
+    border-width: 1px;
+    border-color: Theme.smoke;
+
+    init => {
+        if (root.mode == 0) {
+            key.focus();
+        }
+    }
+
+    key := FocusScope {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close();
+                return accept;
+            }
+            reject
+        }
+        body := VerticalLayout {
+            width: parent.width;
+            padding: 6px;
+            spacing: 2px;
+            if root.mode == 0: VerticalLayout {
+                spacing: 2px;
+                for name[i] in root.names: ProfileMenuRow {
+                    label: name;
+                    current: i == root.current;
+                    clicked => { root.pick(i); }
+                }
+                Rectangle { height: 1px; background: Theme.smoke; }
+                ProfileMenuRow {
+                    label: @tr("New profile…");
+                    clicked => { root.set-mode(1); }
+                }
+                ProfileMenuRow {
+                    label: @tr("Rename");
+                    clicked => { root.set-mode(2); }
+                }
+                ProfileMenuRow {
+                    label: @tr("Delete");
+                    danger: true;
+                    enabled: root.names.length > 1;
+                    clicked => { root.set-mode(3); }
+                }
+            }
+            if root.mode == 1 || root.mode == 2: VerticalLayout {
+                padding: 4px;
+                spacing: 6px;
+                Text {
+                    text: root.mode == 1 ? @tr("New profile") : @tr("Rename profile");
+                    color: Theme.mute;
+                    font-size: 11px;
+                    font-weight: 800;
+                    letter-spacing: 0.8px;
+                    font-family: Theme.font-family;
+                }
+                ProfileField {
+                    text <=> root.input;
+                    placeholder: @tr("Profile name");
+                    accepted(text) => {
+                        if (root.mode == 1) {
+                            root.create(text);
+                        } else {
+                            root.rename(text);
+                        }
+                    }
+                }
+                Text {
+                    text: @tr("Press Enter to save");
+                    color: Theme.mute;
+                    font-size: 11px;
+                    font-family: Theme.font-family;
+                }
+            }
+            if root.mode == 3: VerticalLayout {
+                padding: 4px;
+                spacing: 6px;
+                Text {
+                    text: @tr("Delete the profile “{}”?", root.current-name());
+                    color: Theme.cream;
+                    font-size: 13px;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+                    ActionButton {
+                        label: @tr("Cancel");
+                        clicked => { root.set-mode(0); }
+                    }
+                    ActionButton {
+                        label: @tr("Delete");
+                        danger: true;
+                        clicked => { root.erase(); }
+                    }
+                }
+            }
+        }
+    }
+}
 
 export component AppWindow inherits Window {
     title: "Cursed Apple's Mods";
@@ -48,6 +244,15 @@ export component AppWindow inherits Window {
     in-out property <int> updates-choose: 0;
     callback update-all();
     callback set-sidebar(bool);
+    in-out property <[string]> profile-names: ["Principal"];
+    in-out property <int> profile: 0;
+    callback switch-profile(int);
+    callback new-profile(string);
+    callback rename-profile(string);
+    callback delete-profile();
+    property <bool> profile-menu: false;
+    property <int> profile-mode: 0;
+    property <string> profile-input: "";
     in-out property <[HeroTile]> lib-heroes;
     in-out property <string> lib-hero;
     in-out property <string> lib-hero-label;
@@ -198,6 +403,8 @@ export component AppWindow inherits Window {
             update-count: root.update-count;
             update-version: root.update-version;
             symbol: root.brand-symbol;
+            wordmark: root.brand-wordmark;
+            profile-name: root.profile >= 0 && root.profile < root.profile-names.length ? root.profile-names[root.profile] : "";
             home-state: root.home-state;
             running: root.game-running;
             go(i) => {
@@ -205,6 +412,11 @@ export component AppWindow inherits Window {
                 if (i == 0) {
                     root.home-refresh();
                 }
+            }
+            profiles => {
+                root.profile-menu = !root.profile-menu;
+                root.profile-mode = 0;
+                root.profile-input = "";
             }
             play => { root.play(false); }
             play-vanilla => { root.play-vanilla(); }
@@ -347,6 +559,54 @@ export component AppWindow inherits Window {
                 text: root.notice;
                 error: root.notice-error;
             }
+        }
+    }
+
+    if root.profile-menu: TouchArea {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        clicked => {
+            root.profile-menu = false;
+            root.profile-mode = 0;
+        }
+    }
+    if root.profile-menu: ProfileMenu {
+        x: 16px;
+        y: max(12px, root.height - self.height - 176px);
+        names: root.profile-names;
+        current: root.profile;
+        input <=> root.profile-input;
+        mode: root.profile-mode;
+        pick(i) => {
+            root.profile-menu = false;
+            root.switch-profile(i);
+        }
+        create(name) => {
+            root.profile-menu = false;
+            root.new-profile(name);
+        }
+        rename(name) => {
+            root.profile-menu = false;
+            root.rename-profile(name);
+        }
+        erase => {
+            root.profile-menu = false;
+            root.delete-profile();
+        }
+        set-mode(m) => {
+            root.profile-mode = m;
+            if (m == 1) {
+                root.profile-input = "";
+            }
+            if (m == 2) {
+                root.profile-input = root.profile >= 0 && root.profile < root.profile-names.length ? root.profile-names[root.profile] : "";
+            }
+        }
+        close => {
+            root.profile-menu = false;
+            root.profile-mode = 0;
         }
     }
 

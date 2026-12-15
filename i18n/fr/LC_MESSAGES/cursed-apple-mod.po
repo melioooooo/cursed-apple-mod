@@ -762,3 +762,36 @@ msgstr "{} mod(s) demandent de choisir une nouvelle version."
 
 msgid "Choose a new version"
 msgstr "Choisir la nouvelle version"
+
+msgid "Profile: {}"
+msgstr "Profil : {}"
+
+msgid "Profiles"
+msgstr "Profils"
+
+msgid "New profile…"
+msgstr "Nouveau profil…"
+
+msgid "Rename"
+msgstr "Renommer"
+
+msgid "New profile"
+msgstr "Nouveau profil"
+
+msgid "Rename profile"
+msgstr "Renommer le profil"
+
+msgid "Profile name"
+msgstr "Nom du profil"
+
+msgid "Press Enter to save"
+msgstr "Appuie sur Entrée pour valider"
+
+msgid "Delete the profile “{}”?"
+msgstr "Supprimer le profil « {} » ?"
+
+msgid "Delete"
+msgstr "Supprimer"
+
+msgid "Cancel"
+msgstr "Annuler"
