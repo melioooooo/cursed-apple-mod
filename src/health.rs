@@ -28,13 +28,20 @@ pub enum Code {
     Hidden,
     /// A mod holds no file the game reads (wrong folder inside the VPK).
     Unloadable,
+    /// A recolor whose original mod is not installed: nothing uses its textures.
+    NeedsBase,
 }
 
 impl Code {
     pub fn blocking(self) -> bool {
         !matches!(
             self,
-            Code::DmmActive | Code::Conflict | Code::Outdated | Code::Hidden | Code::Unloadable
+            Code::DmmActive
+                | Code::Conflict
+                | Code::Outdated
+                | Code::Hidden
+                | Code::Unloadable
+                | Code::NeedsBase
         )
     }
 
@@ -50,6 +57,7 @@ impl Code {
             Code::Outdated => "outdated",
             Code::Hidden => "hidden",
             Code::Unloadable => "unloadable",
+            Code::NeedsBase => "needs-base",
         }
     }
 }
@@ -136,6 +144,11 @@ pub fn check(game: &GamePaths, lib: &Library, state: &CfgState) -> Vec<Problem> 
             found.push(problem(Code::Unloadable, &m.name));
         }
     }
+    found.extend(
+        needs_base(game, lib)
+            .into_iter()
+            .map(|n| problem(Code::NeedsBase, n)),
+    );
     let old = outdated(game, lib);
     if !old.is_empty() {
         found.push(problem(Code::Outdated, old.join(", ")));
@@ -178,6 +191,54 @@ fn verified(path: &Path, cache: &mut HashMap<PathBuf, Stamp>) -> bool {
 /// packed under `citadel/` or `game/` is never loaded.
 fn loadable(file: &str) -> bool {
     file.contains('/') && !file.starts_with("citadel/") && !file.starts_with("game/")
+}
+
+/// Enabled mods made only of model textures that neither the game nor any
+/// other enabled mod has: recolors of a mod that is not installed.
+fn needs_base(game: &GamePaths, lib: &Library) -> Vec<String> {
+    let enabled: Vec<_> = lib.mods.iter().filter(|m| m.enabled).collect();
+    let recolors: Vec<_> = enabled
+        .iter()
+        .filter(|m| {
+            let files: Vec<_> = m
+                .vpks
+                .iter()
+                .flat_map(|v| &v.files)
+                .filter(|f| loadable(f))
+                .collect();
+            !model_textures(m).is_empty() && files.iter().all(|f| f.ends_with(".vtex_c"))
+        })
+        .collect();
+    if recolors.is_empty() {
+        return Vec::new();
+    }
+    // Only the models folders: the game's pak holds 158k files.
+    let Ok((entries, _)) = vpk::read_dir_where(&game.pak01(), |dir| dir.starts_with("models/"))
+    else {
+        return Vec::new();
+    };
+    let game_files: std::collections::HashSet<String> =
+        entries.into_iter().map(|e| e.path).collect();
+    recolors
+        .into_iter()
+        .filter(|m| {
+            !model_textures(m).iter().any(|t| {
+                game_files.contains(*t)
+                    || enabled
+                        .iter()
+                        .any(|o| o.id != m.id && o.vpks.iter().any(|v| v.files.contains(t)))
+            })
+        })
+        .map(|m| m.name.clone())
+        .collect()
+}
+
+fn model_textures(m: &crate::library::InstalledMod) -> Vec<&String> {
+    m.vpks
+        .iter()
+        .flat_map(|v| &v.files)
+        .filter(|f| f.starts_with("models/") && f.ends_with(".vtex_c"))
+        .collect()
 }
 
 /// "Mod (pakNN)" for each enabled mod whose files are also in a pak we did
@@ -334,6 +395,57 @@ mod tests {
             ]
         );
         assert!(found.iter().all(|p| !p.code.blocking()));
+    }
+
+    #[test]
+    fn finds_recolors_without_their_base_mod() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        std::fs::create_dir_all(game.addons()).unwrap();
+        std::fs::write(game.gameinfo(), GI).unwrap();
+        let game_pak = vpk::synthetic(&[("models/heroes/mina/skin_png_1.vtex_c", b"game")]);
+        std::fs::write(game.pak01(), game_pak).unwrap();
+        let mut lib = Library::load(&tmp.path().join("data")).unwrap();
+        let mut add = |name: &str, files: &[(&str, &[u8])]| {
+            let file = tmp.path().join(format!("{name}.vpk"));
+            std::fs::write(&file, vpk::synthetic(files)).unwrap();
+            let id = lib
+                .add(name, Kind::Skin, None, Source::Local, vec![file])
+                .unwrap();
+            lib.set_enabled(&id, true, &game).unwrap();
+            id
+        };
+        // Retextures the game's own model: fine.
+        add(
+            "portrait",
+            &[("models/heroes/mina/skin_png_1.vtex_c", b"new")],
+        );
+        let recolor = add(
+            "recolor",
+            &[("models/heroes/mina/slavic_png_2.vtex_c", b"pink")],
+        );
+        let codes = |lib: &Library| -> Vec<Problem> {
+            check(&game, lib, &CfgState::default())
+                .into_iter()
+                .filter(|p| p.code == Code::NeedsBase)
+                .collect()
+        };
+        assert_eq!(codes(&lib), vec![problem(Code::NeedsBase, "recolor")]);
+
+        let base = tmp.path().join("base.vpk");
+        let files: [(&str, &[u8]); 2] = [
+            ("models/heroes/mina/slavic.vmat_c", b"mat"),
+            ("models/heroes/mina/slavic_png_2.vtex_c", b"orig"),
+        ];
+        std::fs::write(&base, vpk::synthetic(&files)).unwrap();
+        let id = lib
+            .add("base", Kind::Other, None, Source::Local, vec![base])
+            .unwrap();
+        lib.set_enabled(&id, true, &game).unwrap();
+        assert_eq!(codes(&lib), vec![]);
+        assert!(lib.mods.iter().any(|m| m.id == recolor));
     }
 
     /// Read only: what the checks say about this machine's real setup.

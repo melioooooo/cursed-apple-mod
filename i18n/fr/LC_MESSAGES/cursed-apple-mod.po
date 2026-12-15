@@ -594,3 +594,6 @@ msgstr "{} téléchargements"
 
 msgid "{} likes"
 msgstr "{} j'aime"
+
+msgid "“{}” only recolors another mod, which is not installed. Install the original mod from its GameBanana page, and keep the recolor first."
+msgstr "« {} » ne fait que recolorer un autre mod, qui n'est pas installé. Installe le mod d'origine (voir sa page GameBanana) et garde la recoloration devant."
