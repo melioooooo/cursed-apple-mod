@@ -1,10 +1,90 @@
-import { Theme } from "theme.slint";
+import { Theme, Kinds } from "theme.slint";
 
-/// Two brass hairlines, the art-deco divider used under titles.
+/// A rectangle turned by `angle` degrees, drawn inside its box. The software
+/// renderer cannot rotate elements, so the shape is a path and whatever sits
+/// on it (text, icons) stays straight.
+export component Tilt inherits Path {
+    in property <float> angle: Theme.tilt-button;
+    in property <brush> paint: Theme.blue;
+    property <float> w: max(1, self.width / 1px);
+    property <float> h: max(1, self.height / 1px);
+    property <float> dy: min(h / 3, abs(w * tan(angle * 1deg)));
+    property <float> dx: min(w / 3, abs(h * tan(angle * 1deg)));
+    viewbox-width: w;
+    viewbox-height: h;
+    fill: paint;
+    stroke-width: 0;
+    // Point at (u, v) of the turned rectangle, u across, v down, both 0..1.
+    pure function p(u: float, v: float) -> string {
+        if (angle < 0) {
+            return (u * (w - dx) + v * dx) + " " + (dy - u * dy + v * (h - dy));
+        }
+        return (dx + u * (w - dx) - v * dx) + " " + (u * dy + v * (h - dy));
+    }
+    commands: "M " + p(0, 0) + " L " + p(1, 0) + " L " + p(1, 1) + " L " + p(0, 1) + " Z";
+}
+
+/// Cream paper label torn along the bottom, for page titles.
+export component TornTag inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size: 34px;
+    in property <color> paint: Theme.cream;
+    width: label.preferred-width + 48px;
+    height: label.preferred-height + 34px;
+
+    Path {
+        property <float> w: max(1, self.width / 1px);
+        property <float> h: max(1, self.height / 1px);
+        property <float> dy: min(h / 3, abs(w * tan(-2.5deg)));
+        property <float> dx: abs(h * tan(-2.5deg));
+        viewbox-width: w;
+        viewbox-height: h;
+        fill: root.paint;
+        pure function p(u: float, v: float) -> string {
+            return (u * (w - dx) + v * dx) + " " + (dy - u * dy + v * (h - dy));
+        }
+        commands: "M " + p(0, 0) + " L " + p(1, 0) + " L " + p(1, 0.86) + " L " + p(1.0, 1.0) + " L " + p(0.9375, 0.88) + " L " + p(0.875, 1.0) + " L " + p(0.8125, 0.88) + " L " + p(0.75, 1.0) + " L " + p(0.6875, 0.88) + " L " + p(0.625, 1.0) + " L " + p(0.5625, 0.88) + " L " + p(0.5, 1.0) + " L " + p(0.4375, 0.88) + " L " + p(0.375, 1.0) + " L " + p(0.3125, 0.88) + " L " + p(0.25, 1.0) + " L " + p(0.1875, 0.88) + " L " + p(0.125, 1.0) + " L " + p(0.0625, 0.88) + " L " + p(0.0, 1.0) + " L " + p(0, 0.89) + " Z";
+    }
+    label := Text {
+        x: 24px;
+        y: 12px;
+        text: root.text.to-uppercase();
+        color: Theme.black;
+        font-size: root.font-size;
+        font-family: Theme.font-family;
+        font-weight: 900;
+        letter-spacing: 0.5px;
+    }
+}
+
+/// A game icon tinted to `color`.
+export component Icon inherits Image {
+    in property <color> color: Theme.cream;
+    in property <length> size: 16px;
+    width: size;
+    height: size;
+    colorize: color;
+    image-fit: contain;
+}
+
+/// The coloured square that says which type a mod is.
+export component Pip inherits Rectangle {
+    in property <string> kind;
+    in property <length> size: 18px;
+    width: size;
+    height: size;
+    background: Kinds.color(kind);
+    Icon {
+        source: Kinds.icon(root.kind);
+        color: Theme.black;
+        size: root.size * 0.62;
+    }
+}
+
+/// A thin rule under titles.
 export component DoubleRule inherits Rectangle {
-    height: 4px;
-    Rectangle { y: 0; height: 1px; background: Theme.rule; }
-    Rectangle { y: 3px; height: 1px; background: Theme.rule; }
+    height: 1px;
+    background: Theme.smoke;
 }
 
 /// Small lozenge, filled when `on`.
@@ -16,74 +96,85 @@ export component Diamond inherits Path {
     viewbox-width: 8;
     viewbox-height: 8;
     commands: "M 4 0.5 L 7.5 4 L 4 7.5 L 0.5 4 Z";
-    stroke: Theme.accent;
+    stroke: Theme.blue;
     stroke-width: 1px;
-    fill: on ? Theme.accent : transparent;
+    fill: on ? Theme.blue : transparent;
 }
 
-export component PageTitle inherits VerticalLayout {
+export component PageTitle inherits HorizontalLayout {
     in property <string> text;
-    spacing: 6px;
+    alignment: start;
     horizontal-stretch: 1;
-    title := Text {
-        // Short titles never elide; long mod names do past 260px.
-        min-width: min(self.preferred-width, 260px);
+    TornTag {
         text: root.text;
-        color: Theme.ink;
-        font-size: Theme.font-title;
-        font-family: Theme.font-family;
-        font-weight: 700;
-        letter-spacing: 0.5px;
-        overflow: elide;
-        height: 34px;
-        vertical-alignment: bottom;
+        font-size: 26px;
     }
-    DoubleRule { }
 }
 
 export component SectionLabel inherits HorizontalLayout {
     in property <string> text;
-    spacing: 8px;
+    spacing: 10px;
     height: 26px;
-    Diamond {
+    Tilt {
         y: (parent.height - self.height) / 2;
-        size: 7px;
+        width: 8px;
+        height: 18px;
+        paint: Theme.blue;
     }
     Text {
-        text: root.text.to-lowercase();
-        color: Theme.accent;
-        font-size: 14px;
-        font-family: Theme.font-label;
-        letter-spacing: 1.2px;
+        text: root.text.to-uppercase();
+        color: Theme.cream;
+        font-size: 15px;
+        font-family: Theme.font-family;
+        font-weight: 800;
+        letter-spacing: 1px;
         vertical-alignment: center;
         horizontal-stretch: 1;
     }
 }
 
 export component ActionButton inherits Rectangle {
-    border-radius: self.height / 2;
-    animate background, border-color { duration: 140ms; }
     in property <string> label;
     in property <bool> primary: false;
     in property <bool> danger: false;
     in property <bool> active: true;
+    in property <image> icon;
     callback clicked;
 
-    height: 30px;
-    width: max(30px, label-text.preferred-width + Theme.space-l);
-    background: !active ? Theme.panel : (primary ? (touch.has-hover ? Theme.accent.brighter(0.1) : Theme.accent) : (touch.has-hover ? Theme.raised : transparent));
-    border-width: Theme.hairline;
-    border-color: danger ? Theme.danger : (primary || touch.has-hover ? Theme.accent : Theme.rule);
+    height: 36px;
+    width: max(36px, row.preferred-width);
 
-    label-text := Text {
-        text: root.label.to-lowercase();
-        color: primary && root.active ? Theme.background : (danger ? Theme.danger : Theme.ink);
-        font-size: 14px;
-        font-family: Theme.font-label;
-        letter-spacing: 0.8px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        opacity: root.active ? 1 : 0.5;
+    Tilt {
+        width: parent.width;
+        height: parent.height;
+        angle: touch.has-hover && root.active ? 0 : Theme.tilt-button;
+        paint: !root.active ? Theme.ash
+            : root.primary ? (touch.has-hover ? Theme.blue.brighter(0.15) : Theme.blue)
+            : (touch.has-hover ? Theme.smoke.brighter(0.2) : Theme.smoke);
+        animate paint { duration: 140ms; easing: ease-out; }
+    }
+    row := HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        spacing: 8px;
+        alignment: center;
+        if root.icon.width > 0: Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            size: 14px;
+            color: label-text.color;
+        }
+        label-text := Text {
+            text: root.label.to-uppercase();
+            color: !root.active ? Theme.mute
+                : root.primary ? Theme.black
+                : root.danger ? Theme.ember : Theme.cream;
+            font-size: 13px;
+            font-family: Theme.font-family;
+            font-weight: 800;
+            letter-spacing: 1px;
+            vertical-alignment: center;
+        }
     }
 
     touch := TouchArea {
@@ -96,26 +187,27 @@ export component ActionButton inherits Rectangle {
     }
 }
 
+/// Flat on/off switch: blue with a dark knob when on.
 export component Switch inherits Rectangle {
-    border-radius: self.height / 2;
-    animate background, border-color { duration: 160ms; }
     in property <bool> checked;
     callback toggled;
 
-    width: 36px;
-    height: 18px;
-    background: checked ? Theme.accent : transparent;
-    border-width: Theme.hairline;
-    border-color: checked ? Theme.accent : Theme.rule;
-
+    width: 54px;
+    height: 26px;
+    Tilt {
+        width: parent.width;
+        height: parent.height;
+        paint: root.checked ? Theme.blue : Theme.smoke;
+        animate paint { duration: 160ms; easing: ease-out; }
+    }
     Rectangle {
-        x: root.checked ? root.width - 15px : 3px;
-        y: 3px;
-        width: 12px;
-        height: 12px;
-        border-radius: 6px;
-        animate x { duration: 160ms; easing: ease-out; }
-        background: root.checked ? Theme.background : Theme.muted;
+        x: root.checked ? root.width - self.width - 6px : 6px;
+        y: 5px;
+        width: 20px;
+        height: 16px;
+        background: root.checked ? Theme.black : Theme.cream;
+        animate x { duration: 180ms; easing: ease-out; }
+        animate background { duration: 160ms; }
     }
 
     TouchArea {
@@ -126,27 +218,53 @@ export component Switch inherits Rectangle {
     }
 }
 
+/// A filter chip. With a `tint`, it shows that colour (mod types).
 export component Chip inherits Rectangle {
-    border-radius: self.height / 2;
-    animate background, border-color { duration: 140ms; }
     in property <string> label;
     in property <bool> current: false;
+    in property <color> tint: transparent;
+    in property <image> icon;
+    in property <string> count;
     callback clicked;
 
-    height: 24px;
-    width: chip-text.preferred-width + Theme.space-m + 4px;
-    background: current ? Theme.accent : (chip-touch.has-hover ? Theme.raised : transparent);
-    border-width: Theme.hairline;
-    border-color: current || chip-touch.has-hover ? Theme.accent : Theme.rule;
+    property <bool> tinted: tint.alpha > 0;
+    height: 28px;
+    width: row.preferred-width;
 
-    chip-text := Text {
-        text: root.label.to-lowercase();
-        color: current ? Theme.background : Theme.ink;
-        font-size: 13px;
-        font-family: Theme.font-label;
-        letter-spacing: 0.6px;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    Tilt {
+        width: parent.width;
+        height: parent.height;
+        paint: root.current ? (root.tinted ? root.tint : Theme.cream)
+            : (chip-touch.has-hover ? Theme.smoke : Theme.ash);
+        animate paint { duration: 140ms; easing: ease-out; }
+    }
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 6px;
+        if root.icon.width > 0: Icon {
+            y: (parent.height - self.height) / 2;
+            source: root.icon;
+            size: 13px;
+            color: chip-text.color;
+        }
+        chip-text := Text {
+            text: root.label.to-uppercase();
+            color: root.current ? Theme.black : (root.tinted ? root.tint : Theme.mute);
+            font-size: 11px;
+            font-family: Theme.font-family;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            vertical-alignment: center;
+        }
+        if root.count != "": Text {
+            text: root.count;
+            color: chip-text.color;
+            font-size: 11px;
+            font-family: Theme.font-family;
+            font-weight: 900;
+            vertical-alignment: center;
+        }
     }
 
     chip-touch := TouchArea {
@@ -158,41 +276,41 @@ export component Chip inherits Rectangle {
 }
 
 export component TextField inherits Rectangle {
-    border-radius: Theme.radius;
     in-out property <string> text;
     in property <string> placeholder;
+    in property <bool> light: false;
     callback text-edited(string);
     callback accepted(string);
 
-    height: 30px;
-    background: Theme.panel;
-    border-width: Theme.hairline;
-    border-color: input.has-focus ? Theme.accent : Theme.rule;
+    height: 36px;
+    background: root.light ? Theme.cream : Theme.char;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? Theme.blue : (root.light ? Theme.black : Theme.smoke);
 
     if root.text == "": Text {
-        x: Theme.space-s;
+        x: 12px;
         height: parent.height;
         text: root.placeholder;
-        color: Theme.muted;
+        color: root.light ? Theme.smoke : Theme.mute;
         font-size: Theme.font-body;
         font-family: Theme.font-family;
         vertical-alignment: center;
     }
 
     input := TextInput {
-        x: Theme.space-s;
-        width: parent.width - 2 * Theme.space-s;
+        x: 12px;
+        width: parent.width - 24px;
         height: parent.height;
         // Two-way: a one-way binding breaks once the user types, so text
         // cleared by the app (e.g. the Store search) stayed on screen.
         text <=> root.text;
-        color: Theme.ink;
+        color: root.light ? Theme.black : Theme.cream;
         font-size: Theme.font-body;
         font-family: Theme.font-family;
         single-line: true;
         vertical-alignment: center;
-        selection-background-color: Theme.accent;
-        selection-foreground-color: Theme.background;
+        selection-background-color: Theme.blue;
+        selection-foreground-color: Theme.black;
         edited => {
             root.text-edited(input.text);
         }
@@ -206,15 +324,27 @@ export component NoticeBar inherits Rectangle {
     in property <string> text;
     in property <bool> error: false;
 
-    height: text == "" ? 0px : 30px;
-    background: error ? Theme.danger : Theme.panel;
+    height: text == "" ? 0px : 38px;
+    clip: true;
+    animate height { duration: 200ms; easing: ease-out; }
 
+    Tilt {
+        angle: Theme.tilt-bar;
+        paint: Theme.char;
+    }
+    Tilt {
+        x: 12px;
+        y: (parent.height - self.height) / 2;
+        width: 10px;
+        height: 22px;
+        paint: root.error ? Theme.ember : Theme.blue;
+    }
     Text {
-        x: Theme.space-m;
-        width: parent.width - 2 * Theme.space-m;
+        x: 34px;
+        width: parent.width - 48px;
         text: root.text;
-        color: root.error ? Theme.background : Theme.ink;
-        font-size: 12px;
+        color: Theme.cream;
+        font-size: 13px;
         font-family: Theme.font-family;
         vertical-alignment: center;
         overflow: elide;

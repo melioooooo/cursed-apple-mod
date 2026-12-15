@@ -9,6 +9,7 @@ pub enum Kind {
     Audio,
     Ui,
     Qol,
+    Model,
     Map,
     Other,
 }
@@ -21,7 +22,8 @@ pub const UNMAPPED: &[&str] = &[];
 pub fn kind_from_category(name: &str) -> Option<Kind> {
     let name = name.trim();
     Some(match name.to_ascii_lowercase().as_str() {
-        "skins" | "model replacement" | "animations" => Kind::Skin,
+        "skins" | "animations" => Kind::Skin,
+        "model replacement" => Kind::Model,
         "hud" => Kind::Ui,
         "maps" => Kind::Map,
         "gameplay modifications" | "quality of life/fixes" => Kind::Qol,
@@ -163,6 +165,15 @@ mod tests {
     }
 
     #[test]
+    fn model_replacement_is_model() {
+        assert_eq!(kind_from_category("Model Replacement"), Some(Kind::Model));
+        assert_eq!(kind_from_category("Skins"), Some(Kind::Skin));
+        let old: Kind = serde_json::from_str("\"skin\"").unwrap();
+        assert_eq!(old, Kind::Skin);
+        assert_eq!(serde_json::to_string(&Kind::Model).unwrap(), "\"model\"");
+    }
+
+    #[test]
     fn skin_with_hero() {
         let p = paths(&[
             "models/heroes/haze/haze.vmdl_c",
@@ -234,7 +245,7 @@ mod tests {
         assert_eq!(kind_from_category("  hud "), Some(Kind::Ui));
         assert_eq!(kind_from_category("Maps"), Some(Kind::Map));
         assert_eq!(kind_from_category("Quality of Life/Fixes"), Some(Kind::Qol));
-        assert_eq!(kind_from_category("Model Replacement"), Some(Kind::Skin));
+        assert_eq!(kind_from_category("Model Replacement"), Some(Kind::Model));
         assert_eq!(kind_from_category("Animations"), Some(Kind::Skin));
         assert_eq!(
             kind_from_category("Gameplay Modifications"),

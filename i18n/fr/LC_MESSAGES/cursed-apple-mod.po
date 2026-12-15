@@ -618,3 +618,12 @@ msgstr "La version {} est sortie ↗"
 
 msgid "Open the log"
 msgstr "Ouvrir le journal"
+
+msgid "Models"
+msgstr "Modèles"
+
+msgid "Model"
+msgstr "Modèle"
+
+msgid "Others"
+msgstr "Autres"

@@ -1,17 +1,41 @@
-// Deadlock look: green-black, parchment ink, brass, on frosted glass. No glow.
+// « La planque »: coal flats, cream paper, blue for action. Shapes are
+// slightly tilted rectangles (see Tilt in widgets.slint), never rounded.
 export global Theme {
-    out property <color> background: #0e1210;
-    out property <color> panel: #ffffff10;
-    out property <color> solid: #1a201d;
-    out property <color> raised: #ffffff22;
-    out property <color> ink: #ece3cc;
-    out property <color> muted: #b4b09c;
-    out property <color> rule: #c9a45c45;
-    out property <color> accent: #c9a45c;
-    out property <color> accent-2: #5f7d6b;
-    out property <color> danger: #b5523b;
+    // Palette
+    out property <color> coal: #100e0e;
+    out property <color> char: #1a1715;
+    out property <color> ash: #2c2926;
+    out property <color> smoke: #3d3833;
+    out property <color> cream: #f7e9d5;
+    out property <color> mute: #b3a692;
+    out property <color> black: #070707;
+    out property <color> blue: #4d9de0;
+    out property <color> link: #6db3ee;
+    out property <color> yellow: #ffe14d;
+    out property <color> ember: #fb6c34;
+    out property <color> cyan: #60cde3;
+    out property <color> paper: #e8d9bb;
+    out property <color> paper-tile: #f3e7cf;
+    out property <color> paper-rule: #b9a983;
+
+    // Older names, kept while every page moves to the new palette.
+    out property <color> background: coal;
+    out property <color> panel: char;
+    out property <color> solid: char;
+    out property <color> raised: ash;
+    out property <color> ink: cream;
+    out property <color> muted: mute;
+    out property <color> rule: smoke;
+    out property <color> accent: blue;
+    out property <color> accent-2: cyan;
+    out property <color> danger: ember;
+
+    // Tilt of shapes, in degrees: long bars barely, small buttons a bit more.
+    out property <float> tilt-bar: -0.7;
+    out property <float> tilt-button: -2;
+
     out property <length> hairline: 1px;
-    out property <length> radius: 10px;
+    out property <length> radius: 0px;
     out property <length> space-s: 6px;
     out property <length> space-m: 12px;
     out property <length> space-l: 24px;
@@ -21,4 +45,47 @@ export global Theme {
     // when missing, Slint falls back to the system font.
     out property <string> font-family: "Reaver";
     out property <string> font-label: "VALVE Pulp";
+}
+
+/// Mod types: one colour and one game icon each, the same everywhere.
+export global Kinds {
+    pure public function color(id: string) -> color {
+        if (id == "skin") { return #f29a2e; }
+        if (id == "audio") { return #7bd84a; }
+        if (id == "ui") { return #c43ad8; }
+        if (id == "qol") { return #60cde3; }
+        if (id == "model") { return #ff6f91; }
+        if (id == "map") { return #8f9bff; }
+        return #cdbb98;
+    }
+    pure public function icon(id: string) -> image {
+        if (id == "skin") { return @image-url("icons/skin.svg"); }
+        if (id == "audio") { return @image-url("icons/audio.svg"); }
+        if (id == "ui") { return @image-url("icons/ui.svg"); }
+        if (id == "qol") { return @image-url("icons/qol.svg"); }
+        if (id == "model") { return @image-url("icons/model.svg"); }
+        if (id == "map") { return @image-url("icons/map.svg"); }
+        return @image-url("icons/other.svg");
+    }
+    /// Plural name, for filters and sections.
+    pure public function name(id: string) -> string {
+        if (id == "skin") { return @tr("Skins"); }
+        if (id == "audio") { return @tr("Audio"); }
+        if (id == "ui") { return @tr("Interface"); }
+        if (id == "qol") { return @tr("Comfort"); }
+        if (id == "model") { return @tr("Models"); }
+        if (id == "map") { return @tr("Map"); }
+        return @tr("Others");
+    }
+    /// Singular name, for one mod.
+    pure public function one(id: string) -> string {
+        if (id == "skin") { return @tr("Skin"); }
+        if (id == "audio") { return @tr("Audio"); }
+        if (id == "ui") { return @tr("UI"); }
+        if (id == "qol") { return @tr("QoL"); }
+        if (id == "model") { return @tr("Model"); }
+        if (id == "map") { return @tr("Map"); }
+        return @tr("Other");
+    }
+    out property <[string]> all: ["skin", "audio", "ui", "qol", "model", "map", "other"];
 }

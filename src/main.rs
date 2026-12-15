@@ -1913,6 +1913,7 @@ fn kind_id(kind: Kind) -> &'static str {
         Kind::Audio => "audio",
         Kind::Ui => "ui",
         Kind::Qol => "qol",
+        Kind::Model => "model",
         Kind::Map => "map",
         Kind::Other => "other",
     }
@@ -1924,6 +1925,7 @@ fn kind_from_id(id: &str) -> Option<Kind> {
         "audio" => Kind::Audio,
         "ui" => Kind::Ui,
         "qol" => Kind::Qol,
+        "model" => Kind::Model,
         "map" => Kind::Map,
         "other" => Kind::Other,
         _ => return None,
@@ -1936,8 +1938,9 @@ fn kind_rank(kind: Kind) -> u8 {
         Kind::Audio => 1,
         Kind::Ui => 2,
         Kind::Qol => 3,
-        Kind::Map => 4,
-        _ => 5,
+        Kind::Model => 4,
+        Kind::Map => 5,
+        _ => 6,
     }
 }
 
