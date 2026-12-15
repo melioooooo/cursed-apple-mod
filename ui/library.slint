@@ -1,5 +1,6 @@
 import { Theme, Kinds } from "theme.slint";
 import { ActionButton, Chip, Icon, Pip, Switch, TextField, Tilt } from "widgets.slint";
+import { Alert } from "home.slint";
 
 export struct ModRow {
     id: string,
@@ -198,7 +199,7 @@ component ModLine inherits Rectangle {
         }
         if root.entry.update: ActionButton {
             y: (parent.height - self.height) / 2;
-            label: root.entry.choose ? @tr("Choose") : "";
+            label: root.entry.choose ? @tr("Choose a new version") : @tr("Update");
             icon: @image-url("icons/refresh.svg");
             primary: true;
             clicked => {
@@ -239,6 +240,8 @@ export component LibraryPage inherits Rectangle {
     in property <[KindCount]> tags;
     in property <int> on;
     in property <int> total;
+    in property <int> updates-auto;
+    in property <int> updates-choose;
     in property <bool> has-game: true;
     in property <bool> busy;
     in-out property <string> import-path;
@@ -250,6 +253,7 @@ export component LibraryPage inherits Rectangle {
     callback toggle(string);
     callback open(string);
     callback find-more;
+    callback update-all;
 
     property <bool> picked-hero: root.hero != "" && root.hero != "misc";
     property <string> hero-name: root.hero == "" ? @tr("All my mods")
@@ -463,6 +467,19 @@ export component LibraryPage inherits Rectangle {
                         }
                     }
                 }
+            }
+
+            if root.updates-auto > 0: Alert {
+                text: @tr("{} mod(s) have an update.", root.updates-auto);
+                tone: Theme.yellow;
+                action: @tr("Update all");
+                act => { root.update-all(); }
+            }
+            if root.updates-choose > 0: Alert {
+                text: @tr("{} mod(s) need you to choose a new version.", root.updates-choose);
+                tone: Theme.yellow;
+                action: "";
+                act => { }
             }
 
             VerticalLayout {

@@ -4,7 +4,7 @@
 //! thread through `crate::on_ui`, which hands over the window and the app state.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::fs;
@@ -50,8 +50,13 @@ pub struct StoreState {
     one_click: Option<(u64, u64)>,
     /// Stop flags of the running downloads, by row name.
     cancels: HashMap<String, Arc<AtomicBool>>,
-    /// GameBanana mod ids with a newer file than the installed one.
-    pub updates: HashMap<u64, UpdateNeed>,
+    /// GameBanana mod ids whose installed files left the mod page, with the
+    /// page profile fetched for them.
+    pub updates: HashMap<u64, (ModProfile, UpdateNeed)>,
+    /// Mods waiting for their turn (one after another for "Update all").
+    queue: VecDeque<(ModProfile, Vec<GbFile>)>,
+    /// Downloads currently running on background threads.
+    active_downloads: usize,
     /// Sound preview being played, and the watch for its end.
     player: Option<std::process::Child>,
     watch: slint::Timer,
@@ -217,9 +222,17 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             if let Some(flag) = app.store.cancels.remove(name.as_str()) {
                 flag.store(true, Ordering::Relaxed);
             }
+            // A mod still waiting in the "Update all" queue leaves it too.
+            app.store
+                .queue
+                .retain(|(p, _)| p.summary.name.as_str() != name.as_str());
             app.store.downloads.retain(|d| d.name != name);
             show_downloads(&weak.unwrap(), &app);
         }
+    });
+    ui.on_update_all({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move || update_all(&weak.unwrap(), &mut state.borrow_mut())
     });
 }
 
@@ -709,14 +722,28 @@ fn install(ui: &AppWindow, app: &mut App) {
     }
     ui.set_detail_installed(true);
     ui.set_detail_updatable(false);
+    start_download(ui, app, profile, files);
+}
 
+/// Download and install `files` of `profile` (new install or update).
+fn start_download(ui: &AppWindow, app: &mut App, profile: ModProfile, files: Vec<GbFile>) {
+    if app.game.is_none() {
+        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        return crate::show_notice(ui, app);
+    }
+    app.store.active_downloads += 1;
     let key = profile.summary.name.clone();
-    app.store.downloads.retain(|d| d.name != key.as_str());
-    app.store.downloads.push(DownloadRow {
-        name: key.as_str().into(),
-        done: 0.0,
-        error: "".into(),
-    });
+    match app.store.downloads.iter_mut().find(|d| d.name == key.as_str()) {
+        Some(row) => {
+            row.done = 0.0;
+            row.error = "".into();
+        }
+        None => app.store.downloads.push(DownloadRow {
+            name: key.as_str().into(),
+            done: 0.0,
+            error: "".into(),
+        }),
+    }
     let cancel = Arc::new(AtomicBool::new(false));
     app.store.cancels.insert(key.clone(), cancel.clone());
     show_downloads(ui, app);
@@ -759,8 +786,10 @@ fn install(ui: &AppWindow, app: &mut App) {
             // Stopped (possibly while extracting): nothing is installed.
             if cancel.load(Ordering::Relaxed) {
                 let _ = fs::remove_dir_all(&work);
+                app.store.active_downloads = app.store.active_downloads.saturating_sub(1);
                 ui.set_detail_installed(installed_ids(app).contains(&profile.summary.id));
                 show_cards(ui, app);
+                pump_queue(ui, app);
                 return;
             }
             app.store.cancels.remove(&key);
@@ -783,12 +812,84 @@ fn install(ui: &AppWindow, app: &mut App) {
                     ui.set_detail_installed(false);
                 }
             }
+            app.store.active_downloads = app.store.active_downloads.saturating_sub(1);
             show_downloads(ui, app);
             show_cards(ui, app);
             crate::refresh_library(ui, app);
             crate::show_notice(ui, app);
+            pump_queue(ui, app);
         });
     });
+}
+
+/// Start the next queued download once no download is running.
+fn pump_queue(ui: &AppWindow, app: &mut App) {
+    if app.store.active_downloads > 0 {
+        return;
+    }
+    if let Some((profile, files)) = app.store.queue.pop_front() {
+        start_download(ui, app, profile, files);
+    }
+}
+
+/// Update one installed mod whose new file is known (single-file mod page).
+pub fn update_one(ui: &AppWindow, app: &mut App, mod_id: u64) {
+    let Some((profile, need)) = app.store.updates.get(&mod_id).cloned() else {
+        return;
+    };
+    match need {
+        UpdateNeed::Auto(file) => start_download(ui, app, profile, vec![file]),
+        UpdateNeed::Choose => open(ui, app, mod_id),
+    }
+}
+
+/// Queue every automatic update, one after another; "choose" mods are left
+/// for the player to pick on their page.
+pub fn update_all(ui: &AppWindow, app: &mut App) {
+    if app.game.is_none() {
+        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        return crate::show_notice(ui, app);
+    }
+    let mods: Vec<u64> = app
+        .lib
+        .mods
+        .iter()
+        .filter_map(|m| match m.source {
+            Source::GameBanana { mod_id, .. } => Some(mod_id),
+            Source::Local => None,
+        })
+        .collect();
+    for mod_id in mods {
+        let Some((profile, need)) = app.store.updates.get(&mod_id).cloned() else {
+            continue;
+        };
+        let UpdateNeed::Auto(file) = need else {
+            continue;
+        };
+        let queued = app
+            .store
+            .queue
+            .iter()
+            .any(|(p, _)| p.summary.id == mod_id);
+        let running = app.store.cancels.contains_key(profile.summary.name.as_str());
+        if !queued && !running {
+            let key = profile.summary.name.clone();
+            match app.store.downloads.iter_mut().find(|d| d.name == key.as_str()) {
+                Some(row) => {
+                    row.done = 0.0;
+                    row.error = "".into();
+                }
+                None => app.store.downloads.push(DownloadRow {
+                    name: key.as_str().into(),
+                    done: 0.0,
+                    error: "".into(),
+                }),
+            }
+            app.store.queue.push_back((profile, vec![file]));
+        }
+    }
+    show_downloads(ui, app);
+    pump_queue(ui, app);
 }
 
 pub(crate) struct Prepared {
@@ -911,11 +1012,12 @@ fn check_updates(ui: &AppWindow, app: &App) {
     }
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let updates: HashMap<u64, UpdateNeed> = mods
+        let updates: HashMap<u64, (ModProfile, UpdateNeed)> = mods
             .into_iter()
             .filter_map(|(id, files)| {
-                let page = gamebanana::profile(id).ok()?.files;
-                Some((id, update_need(&files, &page)?))
+                let profile = gamebanana::profile(id).ok()?;
+                let need = update_need(&files, &profile.files)?;
+                Some((id, (profile, need)))
             })
             .collect();
         on_ui(&weak, move |ui, app| {

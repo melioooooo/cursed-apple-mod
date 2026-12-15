@@ -44,6 +44,9 @@ export component AppWindow inherits Window {
     in-out property <int> page: 0;
     in-out property <bool> sidebar-open: true;
     in-out property <int> update-count: 0;
+    in-out property <int> updates-auto: 0;
+    in-out property <int> updates-choose: 0;
+    callback update-all();
     callback set-sidebar(bool);
     in-out property <[HeroTile]> lib-heroes;
     in-out property <string> lib-hero;
@@ -217,12 +220,14 @@ export component AppWindow inherits Window {
                 running: root.game-running;
                 mod-count: root.home-mod-count;
                 problems: root.home-problems;
-                update-count: root.update-count;
+                updates-auto: root.updates-auto;
+                updates-choose: root.updates-choose;
                 loadout: root.home-loadout;
                 open(id) => { root.open-mod(id); }
                 play(force) => { root.play(force); }
                 repair => { root.repair(); }
                 go(i) => { root.page = i; }
+                update-all => { root.update-all(); }
             }
             if root.page != 0: Rectangle {
                 VerticalLayout {
@@ -267,6 +272,8 @@ export component AppWindow inherits Window {
                 tags: root.lib-tags;
                 on: root.lib-on;
                 total: root.mod-total;
+                updates-auto: root.updates-auto;
+                updates-choose: root.updates-choose;
                 has-game: root.has-game;
                 import-path <=> root.import-path;
                 busy: root.import-busy;
@@ -278,6 +285,7 @@ export component AppWindow inherits Window {
                 toggle(id) => { root.toggle(id); }
                 find-more => { root.page = 2; }
                 open(id) => { root.open-mod(id); }
+                update-all => { root.update-all(); }
             } }
 
             if root.page == 3: Reveal { CfgPage {

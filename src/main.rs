@@ -629,7 +629,8 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         move |id| {
             let Some(ui) = weak.upgrade() else { return };
             let mut app = state.borrow_mut();
-            // The mod's page shows what is new and lets the user pick files.
+            // One file on the page: update right away. Several: open the mod
+            // page so the player picks which new file to take.
             if let Some(library::Source::GameBanana { mod_id, .. }) = app
                 .lib
                 .mods
@@ -637,7 +638,14 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 .find(|m| m.id == id.as_str())
                 .map(|m| m.source.clone())
             {
-                store::open(&ui, &mut app, mod_id);
+                if matches!(
+                    app.store.updates.get(&mod_id),
+                    Some((_, store::UpdateNeed::Auto(_)))
+                ) {
+                    store::update_one(&ui, &mut app, mod_id);
+                } else {
+                    store::open(&ui, &mut app, mod_id);
+                }
             }
         }
     });
@@ -1550,7 +1558,19 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         (kind_rank(a.kind), &a.hero, a.order).cmp(&(kind_rank(b.kind), &b.hero, b.order))
     });
     let check = |m: &InstalledMod| mod_row_update(app, m) || beaten_by.contains_key(&m.id);
-    ui.set_update_count(mods.iter().filter(|m| mod_row_update(app, m)).count() as i32);
+    let (mut updates_auto, mut updates_choose) = (0, 0);
+    for m in &app.lib.mods {
+        if let library::Source::GameBanana { mod_id, .. } = &m.source {
+            match app.store.updates.get(mod_id) {
+                Some((_, store::UpdateNeed::Auto(_))) => updates_auto += 1,
+                Some((_, store::UpdateNeed::Choose)) => updates_choose += 1,
+                None => {}
+            }
+        }
+    }
+    ui.set_updates_auto(updates_auto);
+    ui.set_updates_choose(updates_choose);
+    ui.set_update_count(updates_auto + updates_choose);
 
     let view = &app.lib_view;
     let kinds = |list: &[&InstalledMod]| -> ModelRc<slint::SharedString> {
@@ -1853,7 +1873,10 @@ fn mod_row(
         choose: matches!(
             installed.source,
             library::Source::GameBanana { mod_id, .. }
-                if matches!(app.store.updates.get(&mod_id), Some(store::UpdateNeed::Choose))
+                if matches!(
+                    app.store.updates.get(&mod_id),
+                    Some((_, store::UpdateNeed::Choose))
+                )
         ),
         portrait: installed
             .hero

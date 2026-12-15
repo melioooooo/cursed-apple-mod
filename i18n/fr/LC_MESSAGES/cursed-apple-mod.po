@@ -750,3 +750,15 @@ msgstr "Le comptoir"
 
 msgid "New files on GameBanana: pick yours."
 msgstr "Nouveaux fichiers sur GameBanana : choisis le tien."
+
+msgid "Update all"
+msgstr "Tout mettre à jour"
+
+msgid "{} mod(s) have an update."
+msgstr "{} mod(s) ont une mise à jour."
+
+msgid "{} mod(s) need you to choose a new version."
+msgstr "{} mod(s) demandent de choisir une nouvelle version."
+
+msgid "Choose a new version"
+msgstr "Choisir la nouvelle version"

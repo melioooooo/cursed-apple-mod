@@ -11,7 +11,7 @@ export struct ProblemRow {
 
 /// One line that needs the player's attention: a coloured mark, a sentence,
 /// and the button that deals with it.
-component Alert inherits Rectangle {
+export component Alert inherits Rectangle {
     in property <string> text;
     in property <color> tone;
     in property <string> action;
@@ -155,13 +155,15 @@ export component HomePage inherits Rectangle {
     in property <int> state;
     in property <bool> running;
     in property <int> mod-count;
-    in property <int> update-count;
+    in property <int> updates-auto;
+    in property <int> updates-choose;
     in property <[ProblemRow]> problems;
     in property <[PicTile]> loadout;
     callback open(string);
     callback play(bool);
     callback repair;
     callback go(int);
+    callback update-all;
 
     property <bool> blocked: state == 2;
     // As many snapshots as the width allows, next to the "+N" box.
@@ -241,8 +243,14 @@ export component HomePage inherits Rectangle {
             VerticalLayout {
                 padding-top: 22px;
                 spacing: 8px;
-                if root.update-count > 0: Alert {
-                    text: @tr("{} mod(s) have a new version on GameBanana.", root.update-count);
+                if root.updates-auto > 0: Alert {
+                    text: @tr("{} mod(s) have an update.", root.updates-auto);
+                    tone: Theme.yellow;
+                    action: @tr("Update all");
+                    act => { root.update-all(); }
+                }
+                if root.updates-choose > 0: Alert {
+                    text: @tr("{} mod(s) need you to choose a new version.", root.updates-choose);
                     tone: Theme.yellow;
                     action: @tr("See");
                     act => { root.go(1); }
