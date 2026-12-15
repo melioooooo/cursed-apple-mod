@@ -18,6 +18,9 @@ pub struct Settings {
     pub language: Option<String>,
     #[serde(default)]
     pub cfg: CfgState,
+    /// The sidebar shows icons only.
+    #[serde(default)]
+    pub sidebar_folded: bool,
 }
 
 impl Settings {
@@ -87,6 +90,7 @@ mod tests {
                 custom: vec!["fps_max 144".into()],
                 community: None,
             },
+            sidebar_folded: true,
         };
         settings.save(tmp.path()).unwrap();
         assert_eq!(Settings::load(tmp.path()).unwrap(), Some(settings));

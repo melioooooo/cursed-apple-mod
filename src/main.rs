@@ -509,54 +509,12 @@ fn add_local(app: &mut App, found: local::Prepared) -> Result<String, String> {
     Ok(found.name)
 }
 
-thread_local! {
-    /// Window size the backdrop was drawn for, and the pending redraw.
-    static BACKDROP: (std::cell::Cell<(u32, u32)>, slint::Timer) = Default::default();
-}
-
-/// Logo now, and the backdrop whenever the window changes size.
+/// The logo, drawn at its exact on-screen size.
 fn draw_brand(ui: &AppWindow) {
-    let weak = ui.as_weak();
-    ui.on_window_resized(move || {
-        let weak = weak.clone();
-        // Wait for the resize to settle before resampling.
-        BACKDROP.with(|(_, timer)| {
-            timer.start(
-                slint::TimerMode::SingleShot,
-                std::time::Duration::from_millis(150),
-                move || draw_backdrop(&weak),
-            );
-        });
-    });
-    ui.invoke_window_resized();
-}
-
-fn draw_backdrop(weak: &slint::Weak<AppWindow>) {
-    let Some(ui) = weak.upgrade() else { return };
     let scale = ui.window().scale_factor();
-    let (symbol, wordmark) = assets::logo((62.0 * scale) as u32, (24.0 * scale) as u32);
+    let (symbol, wordmark) = assets::logo((34.0 * scale) as u32, (24.0 * scale) as u32);
     ui.set_brand_symbol(symbol);
     ui.set_brand_wordmark(wordmark);
-    let size = ui.window().size();
-    let size = (size.width, size.height);
-    if BACKDROP.with(|(drawn, _)| drawn.replace(size) == size) {
-        return;
-    }
-    let weak = weak.clone();
-    std::thread::spawn(move || {
-        let Some((sharp, blurred)) = assets::backdrop(size.0, size.1) else {
-            return;
-        };
-        on_ui(&weak, move |ui, _| {
-            // A newer size may have been asked for meanwhile.
-            if BACKDROP.with(|(drawn, _)| drawn.get() != size) {
-                return;
-            }
-            let backdrop = ui.global::<Backdrop>();
-            backdrop.set_sharp(Image::from_rgb8(sharp));
-            backdrop.set_blurred(Image::from_rgb8(blurred));
-        });
-    });
 }
 
 /// Check the mods off the UI thread, then show the result on the home page.
@@ -977,6 +935,15 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             }
             save_settings(&mut app);
             show_settings(&weak, &app);
+        }
+    });
+
+    ui.on_set_sidebar({
+        let state = state.clone();
+        move |open| {
+            let mut app = state.borrow_mut();
+            app.settings.sidebar_folded = !open;
+            save_settings(&mut app);
         }
     });
 
@@ -1541,6 +1508,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
     mods.sort_by(|a, b| {
         (kind_rank(a.kind), &a.hero, a.order).cmp(&(kind_rank(b.kind), &b.hero, b.order))
     });
+    ui.set_update_count(mods.iter().filter(|m| mod_row_update(app, m)).count() as i32);
     let sections: Vec<ModSection> = mods
         .chunk_by(|a, b| a.kind == b.kind)
         .map(|group| {
@@ -1649,6 +1617,10 @@ fn portrait_for(app: &App, hero: &str) -> Image {
         .unwrap_or_default()
 }
 
+fn mod_row_update(app: &App, installed: &InstalledMod) -> bool {
+    matches!(installed.source, library::Source::GameBanana { mod_id, .. } if app.store.updates.contains(&mod_id))
+}
+
 fn mod_row(
     app: &App,
     installed: &InstalledMod,
@@ -1674,7 +1646,7 @@ fn mod_row(
         enabled: installed.enabled,
         beats: names(beats),
         beaten_by: names(beaten_by),
-        update: matches!(installed.source, library::Source::GameBanana { mod_id, .. } if app.store.updates.contains(&mod_id)),
+        update: mod_row_update(app, installed),
         portrait: installed
             .hero
             .as_deref()
@@ -1876,6 +1848,7 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
         .map(|p| p.display().to_string())
         .unwrap_or_default();
     ui.set_game_path(path.into());
+    ui.set_sidebar_open(!app.settings.sidebar_folded);
     ui.set_language(
         app.settings
             .language

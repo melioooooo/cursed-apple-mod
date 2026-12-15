@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
-import { Backdrop, Glass, Reveal } from "glass.slint";
+import { Reveal } from "glass.slint";
+import { Sidebar } from "sidebar.slint";
 import { HomePage, ProblemRow } from "home.slint";
 import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
@@ -11,43 +12,6 @@ import { SharePage } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 
-component NavItem inherits Rectangle {
-    in property <string> label;
-    in property <bool> active;
-    callback clicked;
-
-    height: 38px;
-    background: touch.has-hover && !active ? Theme.raised : transparent;
-
-    HorizontalLayout {
-        padding-left: Theme.space-l;
-        spacing: 10px;
-        Diamond {
-            y: (parent.height - self.height) / 2;
-            size: 8px;
-            on: root.active;
-            opacity: root.active || touch.has-hover ? 1 : 0;
-        }
-        Text {
-            text: root.label.to-lowercase();
-            color: root.active ? Theme.accent : Theme.ink;
-            font-size: 17px;
-            font-family: Theme.font-label;
-            letter-spacing: 1.2px;
-            vertical-alignment: center;
-        }
-    }
-
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
-
-export { Backdrop }
 
 export component AppWindow inherits Window {
     title: "Cursed Apple's Mods";
@@ -58,9 +22,6 @@ export component AppWindow inherits Window {
     preferred-height: 680px;
     background: Theme.background;
 
-    changed width => { Backdrop.width = self.width; root.window-resized(); }
-    changed height => { Backdrop.height = self.height; root.window-resized(); }
-    callback window-resized();
     in-out property <image> brand-symbol;
     in-out property <image> brand-wordmark;
 
@@ -77,13 +38,14 @@ export component AppWindow inherits Window {
     callback repair();
 
     init => {
-        Backdrop.width = self.width;
-        Backdrop.height = self.height;
         // The text editor comes from std-widgets: keep it dark to match the app.
         Palette.color-scheme = ColorScheme.dark;
     }
 
     in-out property <int> page: 0;
+    in-out property <bool> sidebar-open: true;
+    in-out property <int> update-count: 0;
+    callback set-sidebar(bool);
     in-out property <[ModSection]> sections;
     in-out property <int> mod-total;
     in-out property <bool> has-game: true;
@@ -185,88 +147,43 @@ export component AppWindow inherits Window {
     callback onboard-takeover();
     callback onboard-finish();
 
-    Image {
-        x: 0;
-        y: 0;
-        width: root.width;
-        height: root.height;
-        source: Backdrop.sharp;
-        image-fit: cover;
+    // Speed lines behind the pages, drawn once.
+    Path {
+        x: root.width - 1100px;
+        y: -80px;
+        width: 1220px;
+        height: 880px;
+        viewbox-width: 1100;
+        viewbox-height: 800;
+        stroke: Theme.smoke;
+        stroke-width: 1.5px;
+        opacity: 0.5;
+        commands: "M700 380L1100 40M700 380L1100 160M700 380L1100 300M700 380L1100 460M700 380L1100 620M700 380L960 900M700 380L760 900M700 380L560 900M700 380L300 900M700 380L60 820M700 380L0 600M700 380L0 360M700 380L40 120M700 380L260 0M700 380L480 0M700 380L700 0M700 380L900 0";
     }
 
     HorizontalLayout {
-        padding: 12px;
-        spacing: 12px;
-        Glass {
-            width: 200px;
-
-            VerticalLayout {
-                padding-top: Theme.space-l;
-                spacing: 2px;
-                VerticalLayout {
-                    vertical-stretch: 0;
-                    padding-left: Theme.space-l;
-                    padding-right: Theme.space-m;
-                    padding-bottom: Theme.space-l;
-                    spacing: 8px;
-                    // Drawn at their exact size by the app: no scaling here.
-                    HorizontalLayout {
-                        alignment: start;
-                        Image {
-                            width: self.source.width * 1px;
-                            height: 62px;
-                            source: root.brand-symbol;
-                        }
-                    }
-                    HorizontalLayout {
-                        alignment: start;
-                        Image {
-                            width: self.source.width * 1px;
-                            height: 24px;
-                            source: root.brand-wordmark;
-                        }
-                    }
-                    Text {
-                        text: @tr("Mods for Deadlock").to-lowercase();
-                        color: Theme.muted;
-                        font-size: 12px;
-                        font-family: Theme.font-label;
-                        letter-spacing: 1.2px;
-                    }
-                    DoubleRule { }
-                }
-                for name[i] in [@tr("Home"), @tr("My mods"), @tr("Store"), @tr("FPS"), @tr("Share"), @tr("Settings")]: NavItem {
-                    label: name;
-                    active: root.page == i;
-                    clicked => {
-                        root.page = i;
-                        if (i == 0) {
-                            root.home-refresh();
-                        }
-                    }
-                }
-                Rectangle { vertical-stretch: 1; }
-                if root.update-version != "": HorizontalLayout {
-                    padding-left: Theme.space-l;
-                    padding-bottom: Theme.space-l;
-                    Text {
-                        text: @tr("Version {} is out ↗", root.update-version);
-                        color: update-touch.has-hover ? Theme.ink : Theme.accent;
-                        font-size: 12px;
-                        font-family: Theme.font-family;
-                        wrap: word-wrap;
-                        accessible-role: button;
-                        update-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.open-update(); }
-                        }
-                    }
+        Sidebar {
+            open <=> root.sidebar-open;
+            page: root.page;
+            update-count: root.update-count;
+            update-version: root.update-version;
+            symbol: root.brand-symbol;
+            home-state: root.home-state;
+            running: root.game-running;
+            go(i) => {
+                root.page = i;
+                if (i == 0) {
+                    root.home-refresh();
                 }
             }
-
+            play => { root.play(false); }
+            play-vanilla => { root.play-vanilla(); }
+            open-update => { root.open-update(); }
+            folded(open) => { root.set-sidebar(open); }
         }
 
         VerticalLayout {
+            padding: 12px;
             spacing: 8px;
             if root.page == 0: HomePage {
                 state: root.home-state;
@@ -282,8 +199,7 @@ export component AppWindow inherits Window {
                 repair => { root.repair(); }
                 go(i) => { root.page = i; }
             }
-            if root.page != 0: Glass {
-                tint: #0e1210c4;
+            if root.page != 0: Rectangle {
                 VerticalLayout {
             if root.page == 2: Reveal { StorePage {
                 cards: root.store-cards;

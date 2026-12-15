@@ -24,14 +24,11 @@ const FONTS: &[&str] = &[
 const CARDS: &str = "panorama/images/heroes";
 /// `VTEX_FORMAT_BGRA8888`.
 const BGRA: u8 = 28;
-/// The brand's hanging city and logo: our own artwork, embedded in the app.
-const CITY: &[u8] = include_bytes!("../ui/brand/city.jpg");
+/// The brand's logo: our own artwork, embedded in the app.
 const SYMBOL: &[u8] = include_bytes!("../ui/brand/symbol.png");
 const WORDMARK: &[u8] = include_bytes!("../ui/brand/wordmark.png");
-const BRASS: [u8; 3] = [201, 164, 92];
+const CREAM: [u8; 3] = [247, 233, 213];
 const INK: [u8; 3] = [236, 227, 204];
-/// How much of the artwork's light is kept behind the interface.
-const DIM: u16 = 55;
 /// Twice the size shown in the library, for HiDPI screens.
 const THUMB: (u32, u32) = (60, 84);
 
@@ -154,34 +151,6 @@ fn pixels(image: &image::RgbaImage) -> Pixels {
     Pixels::clone_from_slice(image.as_raw(), image.width(), image.height())
 }
 
-pub type Rgb = SharedPixelBuffer<slint::Rgb8Pixel>;
-
-fn rgb(image: &image::RgbImage) -> Rgb {
-    Rgb::clone_from_slice(image.as_raw(), image.width(), image.height())
-}
-
-/// The backdrop for a `width`×`height` window: (sharp, blurred). The software
-/// renderer scales with no smoothing, so we resample here, to the exact size.
-/// Anchored at the top: the city hangs from the ceiling.
-pub fn backdrop(width: u32, height: u32) -> Option<(Rgb, Rgb)> {
-    let (width, height) = (width.clamp(64, 3840), height.clamp(64, 2160));
-    let city = image::load_from_memory(CITY).ok()?.to_rgb8();
-    let scale = (width as f32 / city.width() as f32).max(height as f32 / city.height() as f32);
-    let crop_w = ((width as f32 / scale) as u32).min(city.width());
-    let crop_h = ((height as f32 / scale) as u32).min(city.height());
-    let left = (city.width() - crop_w) / 2;
-    let crop = image::imageops::crop_imm(&city, left, 0, crop_w, crop_h).to_image();
-    let mut sharp = image::imageops::resize(&crop, width, height, FilterType::CatmullRom);
-    for channel in sharp.iter_mut() {
-        *channel = (u16::from(*channel) * DIM / 100) as u8;
-    }
-    // Half size is plenty for a blur, and cheap to draw.
-    let small = image::imageops::thumbnail(&sharp, width / 8, height / 8);
-    let soft = image::imageops::blur(&small, 3.0);
-    let soft = image::imageops::resize(&soft, width / 2, height / 2, FilterType::Triangle);
-    Some((rgb(&sharp), rgb(&soft)))
-}
-
 /// The symbol and wordmark drawn at their exact on-screen height, one flat
 /// colour each so edges stay clean.
 pub fn logo(symbol_height: u32, wordmark_height: u32) -> (Image, Image) {
@@ -195,7 +164,7 @@ pub fn logo(symbol_height: u32, wordmark_height: u32) -> (Image, Image) {
         Some(Image::from_rgba8(pixels(&out)))
     };
     (
-        draw(SYMBOL, symbol_height, BRASS).unwrap_or_default(),
+        draw(SYMBOL, symbol_height, CREAM).unwrap_or_default(),
         draw(WORDMARK, wordmark_height, INK).unwrap_or_default(),
     )
 }
@@ -314,9 +283,6 @@ mod tests {
 
     #[test]
     fn brand_art_is_drawn_at_the_asked_size() {
-        let (sharp, soft) = backdrop(1920, 1040).unwrap();
-        assert_eq!((sharp.width(), sharp.height()), (1920, 1040));
-        assert_eq!((soft.width(), soft.height()), (960, 520));
         let (symbol, wordmark) = logo(62, 24);
         assert_eq!((symbol.size().height, wordmark.size().height), (62, 24));
     }

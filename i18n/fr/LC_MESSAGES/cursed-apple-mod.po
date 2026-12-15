@@ -627,3 +627,18 @@ msgstr "Modèle"
 
 msgid "Others"
 msgstr "Autres"
+
+msgid "Play"
+msgstr "Jouer"
+
+msgid "No mods"
+msgstr "Sans mods"
+
+msgid "Checking…"
+msgstr "Vérification…"
+
+msgid "In game"
+msgstr "En jeu"
+
+msgid "Collapse"
+msgstr "Replier"
