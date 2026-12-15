@@ -20,6 +20,7 @@ mod images;
 mod library;
 mod local;
 mod share;
+mod single;
 mod store;
 #[allow(dead_code)] // used by library and archive
 mod vpk;
@@ -93,6 +94,17 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let data = config::data_dir();
     let cache = config::cache_dir();
+
+    // A second launch brings the open window forward instead. Debug builds
+    // skip it so headless captures can run next to the app.
+    let instance = if cfg!(debug_assertions) {
+        None
+    } else {
+        match single::claim(&data) {
+            Some(listener) => Some(listener),
+            None => return Ok(()),
+        }
+    };
 
     let mut notice = None;
     let (settings, first_run) = match config::Settings::load(&data) {
@@ -184,6 +196,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let _ = desktop::install(&share, &exe);
     }
     let ui = AppWindow::new()?;
+    if let Some(listener) = instance {
+        let weak = ui.as_weak();
+        single::listen(listener, move || {
+            let _ = weak.upgrade_in_event_loop(|ui| bring_forward(&ui));
+        });
+    }
     // The translation must be selected after the first component exists.
     let _ = slint::select_bundled_translation(&language);
     // Dev aid for screenshots: open on a given page (0 Store … 4 Settings).
@@ -306,6 +324,21 @@ fn main() -> Result<(), slint::PlatformError> {
     let result = ui.run();
     state.borrow_mut().store.stop_audio();
     result
+}
+
+/// Un-minimise and raise the window. Wayland may only flash it in the
+/// taskbar: compositors decide who gets focus.
+fn bring_forward(ui: &AppWindow) {
+    use slint::winit_030::{WinitWindowAccessor, winit::window::UserAttentionType};
+    let window = ui.window();
+    window.set_minimized(false);
+    let _ = window.show();
+    window.with_winit_window(|w| {
+        w.focus_window();
+        if !w.has_focus() {
+            w.request_user_attention(Some(UserAttentionType::Informational));
+        }
+    });
 }
 
 fn resolve_game(settings: &config::Settings) -> (Option<game::GamePaths>, Option<(String, bool)>) {
