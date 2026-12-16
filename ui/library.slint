@@ -125,6 +125,8 @@ component GroupButton inherits Rectangle {
 component ModLine inherits Rectangle {
     in property <ModRow> entry;
     in property <bool> show-hero;
+    // Narrow window: square picture, no kind word (the pip says it).
+    in property <bool> compact;
     callback toggle;
     callback update;
     callback put-first;
@@ -148,7 +150,7 @@ component ModLine inherits Rectangle {
         spacing: 16px;
         Rectangle {
             y: (parent.height - self.height) / 2;
-            width: 96px;
+            width: root.compact ? 54px : 96px;
             height: 54px;
             background: Kinds.color(root.entry.kind).darker(0.5);
             clip: true;
@@ -190,7 +192,7 @@ component ModLine inherits Rectangle {
                     overflow: elide;
                     animate color { duration: 200ms; easing: ease-out; }
                 }
-                Text {
+                if !root.compact: Text {
                     text: Kinds.one(root.entry.kind).to-uppercase();
                     color: Kinds.color(root.entry.kind);
                     font-size: 10px;
@@ -284,8 +286,8 @@ export component LibraryPage inherits Rectangle {
     property <string> hero-name: root.hero == "" ? @tr("All my mods")
         : root.hero == "misc" ? @tr("No hero")
         : root.hero-label;
-    property <length> panel: clamp(root.width * 0.36, 300px, 452px);
-    property <int> cols: clamp(floor((root.panel - 40px + 4px) / 52px), 5, 8);
+    property <length> panel: clamp(root.width * 0.36, 248px, 452px);
+    property <int> cols: clamp(floor((root.panel - 40px + 4px) / 52px), 4, 8);
     // Type chips drop their names when the list column is narrow.
     property <bool> compact: root.width - root.panel < 760px;
 
@@ -598,6 +600,7 @@ export component LibraryPage inherits Rectangle {
                     for row in root.rows: ModLine {
                         entry: row;
                         show-hero: !root.picked-hero;
+                        compact: root.compact;
                         toggle => { root.toggle(row.id); }
                         update => { root.update(row.id); }
                         put-first => { root.put-first(row.id); }

@@ -221,7 +221,8 @@ export component SmoothFlick inherits Flickable {
     property <bool> gliding: false;
     TouchArea {
         width: root.width;
-        height: max(root.height, root.content-height);
+        // The content's own height, as the viewport gave it before.
+        height: root.content-height;
         scroll-event(e) => {
             if (e.delta-y == 0) {
                 return reject;
