@@ -79,7 +79,7 @@ export component ModSheet inherits Rectangle {
     property <int> current: 0;
     property <bool> confirm: false;
     property <float> shown: 0;
-    animate shown { duration: 220ms; easing: ease-out; }
+    animate shown { duration: 300ms; easing: cubic-bezier(0.2, 0.9, 0.3, 1); }
     init => {
         shown = 1;
         focus.focus();
@@ -131,7 +131,7 @@ export component ModSheet inherits Rectangle {
         width: min(parent.width - 64px, 980px);
         height: min(parent.height - 56px, 620px);
         x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2 + (1 - root.shown) * 18px;
+        y: (parent.height - self.height) / 2 + (1 - root.shown) * 48px;
         opacity: root.shown;
         background: Theme.char;
         border-width: 1px;

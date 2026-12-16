@@ -38,17 +38,32 @@ export struct DownloadRow {
 /// A mod on the counter: picture, type pip, downloads, "Installed".
 component Tile inherits Rectangle {
     in property <StoreCard> card;
+    // Rank in its page: tiles arrive one after another.
+    in property <int> order: 0;
     callback clicked;
 
+    property <float> enter: 0;
+    animate enter { duration: 280ms; delay: root.order * 28ms; easing: ease-out; }
+    init => { self.enter = 1; }
+
+    // Hover lifts the paper off a hard black shadow, as the app's titles.
+    Rectangle {
+        y: (1 - root.enter) * 16px;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.black;
+        opacity: root.enter;
+    }
     surface := Rectangle {
-        x: 0;
-        y: touch.has-hover ? -3px : 0px;
+        x: touch.has-hover ? -4px : 0px;
+        y: (touch.has-hover ? -5px : 0px) + (1 - root.enter) * 16px;
+        opacity: root.enter;
         width: parent.width;
         height: parent.height;
         background: Theme.paper-tile;
         border-width: 1px;
         border-color: touch.has-hover ? Theme.black : Theme.paper-rule;
-        animate y { duration: 160ms; easing: ease-out; }
+        animate x, y { duration: 160ms; easing: ease-out; }
         animate border-color { duration: 140ms; easing: ease-out; }
 
         VerticalLayout {
@@ -505,6 +520,7 @@ export component StorePage inherits Rectangle {
                         width: grid.card-w;
                         height: grid.card-h;
                         card: c;
+                        order: min(mod(i, 50), 16);
                         clicked => {
                             root.open(c.id);
                         }
