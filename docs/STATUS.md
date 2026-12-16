@@ -26,6 +26,7 @@ Documents complets :
 
 - **Refonte UI/UX : tâches 1 à 11 faites et commitées**, tout est dans `master` au commit `c0de2af` (dernier commit de code `b834bde`, puis `1347c6e` pour les docs, `c0de2af` pour les ajustements). Ajustements du 2026-12-16 : import automatique des portraits et polices dans `data/assets/`, rails de la Boutique en papier froissé. `cargo test` et `cargo clippy --all-targets` propres.
 - **Release v0.2.0 : publiée le 2026-12-16.** Le commit de version `chore: v0.2.0` (`6f644d5`) est dans l'historique ; le tag `v0.2.0` pointe sur `c0de2af`. La CI (run `49693946114`) est verte sur Linux et Windows et la release GitHub est en ligne (https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.2.0) avec `cursed-apple-mod-linux-x86_64` (18 513 000 octets) et `cursed-apple-mod-windows-x86_64.exe` (14 179 840 octets).
+- **v0.2.1 (2026-12-16)** : écarts avec la maquette corrigés, Boutique sans cache disque (pages de 50, miniatures 6 par 6, compteur « affichés / total », « Réessayer »), tenue aux mises à jour du jeu (FPS remis par « Jouer », avertissements `gameinfo-unknown`, `steam-updating`, `quick-exit`, notice de nouveau build), icônes animées. Détails dans le handoff.
 - Deadlock est installé sur la machine de dev : les portraits et polices réels sont importés et vérifiés ; les vérifications restantes dans le vrai jeu sont listées plus bas.
 
 ### Ce que la refonte a livré (plan `2026-12-15-ui-ux-revamp.md`)
@@ -55,6 +56,8 @@ Binaire release, Fedora X11, rendu logiciel, fenêtre **1200×800**, `smaps_roll
 | Boutique, à 5 min | ~41–43 Mo RSS en fenêtre | **39,0 Mo RSS** (39980 kB ; 30,7 Mo PSS) |
 | Profil changé (Mes mods) | non mesuré | **37,8 → 38,0 Mo RSS** (38732 → 38864 kB ; 30,8 → 30,9 Mo PSS), « Principal » → « Fun », paks resynchronisés |
 | Plein écran 1080p | ~56–61 Mo RSS (ancienne interface) | non remesuré après la refonte |
+
+v0.2.1, build release local, fenêtre 1280×800, à 20 s : **Accueil 47,6–48,0 Mo RSS, Boutique 49,1 Mo**. Le même protocole donne 43–45 Mo pour `feacf9c` (avant la Boutique rapide) ; l'écart vient surtout des 6 fils de miniatures (réserves malloc par fil). Un build local mesure ~4 Mo de plus que le binaire de la CI (v0.2.0 : 38,8 Mo en CI, ~43 Mo en local).
 
 La cible **≤ ~50 Mo RSS** est tenue en fenêtre, avec ~11 Mo de marge. Le rendu GPU (`SLINT_BACKEND=winit-femtovg`, ~109 Mo en 2026-12-09) reste hors cible et hors défaut. Les pics pendant les animations n'ont pas été mesurés séparément (seules les positions au repos le sont) ; les animations ajoutées ne créent pas de nouvelle allocation d'image.
 

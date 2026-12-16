@@ -52,7 +52,7 @@ cités plus bas.
   côté git : PR #3 fusionnée, `master` poussé, tag poussé, release publiée.
   Les binaires publiés n'ont pas encore été lancés après téléchargement.
 
-## Après v0.2.0 (2026-12-16, non publié)
+## v0.2.1, partie 1 : écarts avec la maquette (2026-12-16)
 
 Binaire Linux de la release lancé après téléchargement : OK (6 pages,
 38,8 Mo RSS). Puis écarts avec la maquette « La planque » corrigés sur
@@ -72,6 +72,37 @@ Binaire Linux de la release lancé après téléchargement : OK (6 pages,
 Écarts laissés : filtres de Mes mods à droite (ne tiennent pas dans la
 colonne de gauche à 1280 px), champ de recherche de la Boutique sans icône,
 phrase de conflit de l'Accueil encore longue, tailles de fichiers en « MB ».
+
+## v0.2.1, partie 2 : Boutique, mises à jour du jeu, animations (2026-12-16)
+
+- **Boutique sans rien sur le disque** (`d6f5800`) : miniatures et images
+  des fiches restent en mémoire (`images::thumb`/`full` passent par
+  `fetch`, plus de `cached_bytes`). Seules les images des mods installés
+  sont gardées, dans `cache/pictures`, triées au lancement par
+  `images::prune`. Les anciens `cache/thumbs` (19 Mo chez Elio) et
+  `cache/previews` sont supprimés au lancement.
+- **Boutique plus rapide** : pages de 50 (`gamebanana::PER_PAGE` ; la
+  recherche reste à 15, GameBanana ignore la taille), miniatures 6 par 6
+  (`THUMB_WORKERS`, une page en ~3 s au lieu de ~8 s), page suivante
+  demandée 3 rangées avant la fin. Compteur « 250 / 7 831 » à côté de
+  l'étiquette de catégorie (`_aMetadata._nRecordCount`, `parse_total`),
+  message après 5 s d'attente, bouton « Réessayer » sur erreur.
+- **Mises à jour du jeu** (`835a3ca`) : « Jouer » remet aussi les convars
+  FPS (plus besoin de « Réparer »). Nouveaux avertissements de l'Accueil :
+  `gameinfo-unknown` (gameinfo.gi sans `SearchPaths` lisible : avant, les
+  mods étaient coupés sans rien dire), `steam-updating` (`StateFlags` ≠ 4
+  dans `appmanifest_1422450.acf`), `quick-exit` (le jeu s'est fermé moins
+  d'une minute après le lancement avec des mods). Le `buildid` Steam est
+  gardé dans `settings.last_build` : à un nouveau build, notice « Deadlock
+  a été mis à jour… ». Les mises à jour GameBanana des mods étaient déjà
+  vérifiées à chaque lancement.
+- **Icônes animées** (`3a1eb69`) : barre latérale et rail de la Boutique,
+  survol = icône soulevée (+ rangée décalée / papier sorti), clic = icône
+  écrasée, sélection = petit rebond (`cubic-bezier(0.34, 1.56, 0.64, 1)`).
+  Le survol n'apparaît pas dans les captures `CURSED_INPUT` (le pointeur
+  réel du compositeur l'annule) : à vérifier à la main.
+- Pas testé dans le vrai jeu : la notice de nouveau build, `quick-exit`,
+  `steam-updating` (pas d'install Steam dans le dossier de test isolé).
 
 ## Dernière vérification (2026-12-16)
 
