@@ -21,6 +21,9 @@ pub struct Settings {
     /// The sidebar shows icons only.
     #[serde(default)]
     pub sidebar_folded: bool,
+    /// Version of the app last launched, for the "What's new" window.
+    #[serde(default)]
+    pub last_seen: Option<String>,
 }
 
 impl Settings {
@@ -91,6 +94,7 @@ mod tests {
                 community: None,
             },
             sidebar_folded: true,
+            last_seen: Some("0.2.0".into()),
         };
         settings.save(tmp.path()).unwrap();
         assert_eq!(Settings::load(tmp.path()).unwrap(), Some(settings));

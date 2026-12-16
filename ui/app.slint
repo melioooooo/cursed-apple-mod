@@ -12,6 +12,7 @@ import { SharePage } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 import { ModSheet } from "sheet.slint";
+import { ScrollView } from "std-widgets.slint";
 
 
 component ProfileMenuRow inherits Rectangle {
@@ -316,6 +317,8 @@ export component AppWindow inherits Window {
     in-out property <bool> first-run: false;
     in-out property <bool> onboarding-has-game: false;
     in-out property <string> onboarding-path: "";
+    in-out property <string> whats-new: "";
+    callback whats-new-done();
     in-out property <int> onboarding-dmm: 0;
     in-out property <bool> onboarding-busy: false;
     in-out property <string> onboarding-status: "";
@@ -425,6 +428,11 @@ export component AppWindow inherits Window {
                 return reject;
             }
             if (event.text == Key.Escape) {
+                if (root.whats-new != "") {
+                    root.whats-new-done();
+                    keys.focus();
+                    return accept;
+                }
                 if (root.profile-menu) {
                     root.profile-menu = false;
                     root.profile-mode = 0;
@@ -832,6 +840,68 @@ export component AppWindow inherits Window {
         trash => { root.remove(root.detail-mod); }
         set-kind(k) => { root.set-kind(root.detail-mod, k); }
         web => { root.store-web(); }
+    }
+
+    if root.whats-new != "": Rectangle {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        background: #000000aa;
+    }
+    if root.whats-new != "": Rectangle {
+        x: (root.width - self.width) / 2;
+        y: max(36px, (root.height - self.height) / 2);
+        width: min(600px, root.width - 80px);
+        height: notes-body.preferred-height;
+        background: Theme.char;
+        border-width: 1px;
+        border-color: Theme.smoke;
+
+        notes-body := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+
+            Text {
+                text: @tr("What's new");
+                color: Theme.cream;
+                font-size: 24px;
+                font-weight: 900;
+                font-family: Theme.font-family;
+            }
+
+            notes-view := ScrollView {
+                height: min(340px, max(120px, root.height - 280px));
+
+                VerticalLayout {
+                    width: notes-view.visible-width;
+                    padding-right: 12px;
+                    alignment: start;
+
+                    Text {
+                        text: root.whats-new;
+                        color: Theme.cream;
+                        font-size: 14px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: end;
+
+                ActionButton {
+                    label: @tr("Got it");
+                    primary: true;
+                    clicked => {
+                        root.whats-new-done();
+                        keys.focus();
+                    }
+                }
+            }
+        }
     }
 
     if root.first-run: OnboardingOverlay {

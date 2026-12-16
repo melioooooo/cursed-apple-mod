@@ -176,6 +176,8 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     };
 
+    let version = env!("CARGO_PKG_VERSION").to_string();
+    let show_notes = update::should_show(settings.last_seen.as_deref(), &version, first_run);
     let (game, game_notice) = resolve_game(&settings);
     log::line(&format!(
         "game folder: {}",
@@ -223,7 +225,7 @@ fn main() -> Result<(), slint::PlatformError> {
         .as_ref()
         .and_then(|g| dmm::read(&g.addons()))
         .filter(|mods| !mods.is_empty());
-    let app = App {
+    let mut app = App {
         data,
         cache,
         settings,
@@ -245,6 +247,11 @@ fn main() -> Result<(), slint::PlatformError> {
         check_run: 0,
         lib_view: Default::default(),
     };
+    // Remember this launch, so the next app update knows to show its notes.
+    app.settings.last_seen = Some(version);
+    if let Err(e) = app.settings.save(&app.data) {
+        app.notice = Some((format!("Could not save settings: {e}"), true));
+    }
     let language = app
         .settings
         .language
@@ -440,10 +447,36 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     watch_game(&ui);
     check_app_update(&ui);
+    check_whats_new(&ui, show_notes);
 
     let result = ui.run();
     state.borrow_mut().store.stop_audio();
     result
+}
+
+/// Show the release notes window when the app was just updated.
+fn check_whats_new(ui: &AppWindow, show: bool) {
+    ui.on_whats_new_done({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_whats_new("".into());
+            }
+        }
+    });
+    if !show {
+        return;
+    }
+    let version = env!("CARGO_PKG_VERSION").to_string();
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let Some(text) = update::notes(&version) else {
+            return;
+        };
+        on_ui(&weak, move |ui, _| {
+            ui.set_whats_new(text.into());
+        });
+    });
 }
 
 /// Look for a newer release once per launch and show it in the sidebar.

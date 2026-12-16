@@ -843,3 +843,9 @@ msgstr "Restaurer"
 
 msgid "Removed mods stay here for 7 days."
 msgstr "Les mods supprimés restent ici 7 jours."
+
+msgid "What's new"
+msgstr "Quoi de neuf"
+
+msgid "Got it"
+msgstr "Compris"
