@@ -374,7 +374,7 @@ fn fetch(ui: &AppWindow, app: &mut App) {
         let result = if query.is_empty() {
             gamebanana::list(page, sort, category, audio)
         } else {
-            gamebanana::search(&query, page, audio)
+            gamebanana::search(&query, page, sort, category, audio)
         };
         on_ui(&weak, move |ui, app| {
             if app.store.generation != generation {
@@ -1285,7 +1285,7 @@ mod tests {
         let prepared = fetch_and_extract(&profile, files, tmp.path(), &mut |_| true).unwrap();
         assert_eq!(prepared.kind, Kind::Audio);
         assert!(!prepared.vpks.is_empty());
-        assert!(!gamebanana::search("haze", 1, true).unwrap().0.is_empty());
+        assert!(!gamebanana::search("haze", 1, Sort::Popular, None, true).unwrap().0.is_empty());
     }
 
     #[test]

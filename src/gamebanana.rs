@@ -107,6 +107,10 @@ pub type Page = (Vec<ModSummary>, u64);
 
 /// `sounds` lists the audio section, which has its own categories.
 pub fn list(page: u32, sort: Sort, category: Option<u64>, sounds: bool) -> GbResult<Page> {
+    page_of(&get_text(&list_url(page, sort, category, sounds))?)
+}
+
+fn list_url(page: u32, sort: Sort, category: Option<u64>, sounds: bool) -> String {
     let kind = if sounds { "Sound" } else { "Mod" };
     let mut url = format!(
         "{API}{kind}/Index?_nPerpage={PER_PAGE}&_aFilters%5BGeneric_Game%5D={GAME}&_nPage={page}&_sSort={}",
@@ -115,7 +119,7 @@ pub fn list(page: u32, sort: Sort, category: Option<u64>, sounds: bool) -> GbRes
     if let Some(id) = category {
         url.push_str(&format!("&_aFilters%5BGeneric_Category%5D={id}"));
     }
-    page_of(&get_text(&url)?)
+    url
 }
 
 fn page_of(text: &str) -> GbResult<Page> {
@@ -163,7 +167,14 @@ fn parse_downloads(text: &str) -> Vec<u64> {
         .collect()
 }
 
-pub fn search(query: &str, page: u32, sounds: bool) -> GbResult<Page> {
+/// Inside a category (a hero's skins, say) the search stays in it: names
+/// that contain `query`, in the chosen order.
+pub fn search(query: &str, page: u32, sort: Sort, category: Option<u64>, sounds: bool) -> GbResult<Page> {
+    if category.is_some() {
+        let url = list_url(page, sort, category, sounds)
+            + &format!("&_aFilters%5BGeneric_Name%5D=contains,{}", encode(query));
+        return page_of(&get_text(&url)?);
+    }
     let kind = if sounds { "Sound" } else { "Mod" };
     let url = format!(
         "{API}Util/Search/Results?_sModelName={kind}&_idGameRow={GAME}&_sSearchString={}&_nPage={page}",
@@ -650,5 +661,16 @@ mod tests {
         let text = r#"[{"downloads": 474272}, {"downloads": null}, {"downloads": 3025}]"#;
         assert_eq!(parse_downloads(text), vec![474272, 0, 3025]);
         assert!(parse_downloads("error").is_empty());
+    }
+
+    #[test]
+    #[ignore = "network"]
+    fn search_stays_in_a_heros_skins() {
+        let find = |list: &[(u64, String)], name: &str| list.iter().find(|c| c.1 == name).unwrap().0;
+        let skins = find(&categories().unwrap(), "Skins");
+        let haze = find(&subcategories(skins).unwrap(), "Haze");
+        let (found, total) = search("hair", 1, Sort::Popular, Some(haze), false).unwrap();
+        assert!(total > 0 && total < 30, "{total}");
+        assert!(found.iter().all(|m| m.name.to_lowercase().contains("hair")));
     }
 }
