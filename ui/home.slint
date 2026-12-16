@@ -6,6 +6,8 @@ import { Card, PicTile } from "cards.slint";
 export struct ProblemRow {
     code: string,
     subject: string,
+    // For "conflict", the mod that loses to `subject`.
+    other: string,
     blocking: bool,
 }
 
@@ -181,7 +183,7 @@ export component HomePage inherits Rectangle {
         if (p.code == "dmm-overlay") { return @tr("A leftover of Deadlock Mod Manager hides some of your skins."); }
         if (p.code == "fps-missing") { return @tr("A game update erased your FPS settings."); }
         if (p.code == "dmm-active") { return @tr("Deadlock Mod Manager still manages this folder: keep it closed."); }
-        if (p.code == "conflict") { return @tr("Two mods change the same files, the first one wins: {}", p.subject); }
+        if (p.code == "conflict") { return @tr("“{}” goes before “{}”: same files.", p.subject, p.other); }
         if (p.code == "hidden") { return @tr("Another program's file overrides these mods, remove it from the addons folder: {}", p.subject); }
         if (p.code == "needs-base") { return @tr("“{}” only recolors another mod, which is not installed. Install the original mod from its GameBanana page, and keep the recolor first.", p.subject); }
         if (p.code == "unloadable") { return @tr("“{}” holds no file the game reads: its VPK is packed in the wrong folder.", p.subject); }

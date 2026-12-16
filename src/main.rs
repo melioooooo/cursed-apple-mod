@@ -685,6 +685,7 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
                 found.push(health::Problem {
                     code: health::Code::QuickExit,
                     subject: String::new(),
+                    other: String::new(),
                     id: String::new(),
                 });
             }
@@ -693,6 +694,7 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
                 .map(|p| ProblemRow {
                     code: p.code.id().into(),
                     subject: p.subject.as_str().into(),
+                    other: p.other.as_str().into(),
                     blocking: p.code.blocking(),
                 })
                 .collect();

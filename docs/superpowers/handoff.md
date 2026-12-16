@@ -69,9 +69,14 @@ Binaire Linux de la release lancé après téléchargement : OK (6 pages,
 - Boutique et fiche : « par auteur » (`ModSummary.author`), description
   sous la galerie avec ses paragraphes (`strip_html` garde les retours),
   stats à droite, avertissement « en partie masqué par » dans la fiche.
-Écarts laissés : filtres de Mes mods à droite (ne tiennent pas dans la
-colonne de gauche à 1280 px), champ de recherche de la Boutique sans icône,
-phrase de conflit de l'Accueil encore longue, tailles de fichiers en « MB ».
+Écart laissé : filtres de Mes mods à droite (ne tiennent pas dans la
+colonne de gauche à 1280 px). Corrigés ensuite (`104e949` et suivant) :
+loupe dans les champs de recherche, tailles en Ko/Mo, page Partage,
+phrase de conflit « « A » passe devant « B » : mêmes fichiers. »
+(`Problem.other` porte le perdant). Finitions : images en fondu
+(`FadeImage`), molette fluide (`SmoothFlick`), pages en fondu, tuiles en
+cascade et soulevées au survol, fiche qui monte, tuiles fantômes pendant
+le chargement d'une catégorie.
 
 ## v0.2.1, partie 2 : Boutique, mises à jour du jeu, animations (2026-12-16)
 

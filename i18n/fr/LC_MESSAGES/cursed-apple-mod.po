@@ -892,3 +892,6 @@ msgstr "{} Ko"
 
 msgid "{} MB"
 msgstr "{} Mo"
+
+msgid "“{}” goes before “{}”: same files."
+msgstr "« {} » passe devant « {} » : mêmes fichiers."

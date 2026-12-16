@@ -82,6 +82,8 @@ pub struct Problem {
     /// Mod name(s) concerned, empty when it is about the game folder; for
     /// `Outdated`, how many mods.
     pub subject: String,
+    /// For `Conflict`, the mod that loses to `subject`.
+    pub other: String,
     /// Library id, for `Damaged`.
     pub id: String,
 }
@@ -90,6 +92,7 @@ fn problem(code: Code, subject: impl Into<String>) -> Problem {
     Problem {
         code,
         subject: subject.into(),
+        other: String::new(),
         id: String::new(),
     }
 }
@@ -148,16 +151,19 @@ pub fn check(game: &GamePaths, lib: &Library, state: &CfgState) -> Vec<Problem> 
             .map_or(id, |m| m.name.as_str())
             .to_string()
     };
-    let mut pairs: Vec<String> = Vec::new();
+    let mut pairs = Vec::new();
     for conflict in lib.conflicts() {
         for loser in &conflict.losers {
-            let pair = format!("{} / {}", name(&conflict.winner), name(loser));
+            let pair = (name(&conflict.winner), name(loser));
             if !pairs.contains(&pair) {
                 pairs.push(pair);
             }
         }
     }
-    found.extend(pairs.into_iter().map(|p| problem(Code::Conflict, p)));
+    found.extend(pairs.into_iter().map(|(winner, loser)| Problem {
+        other: loser.to_string(),
+        ..problem(Code::Conflict, winner)
+    }));
     found.extend(
         hidden(game, lib)
             .into_iter()
