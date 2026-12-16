@@ -178,14 +178,28 @@ component ModLine inherits Rectangle {
             alignment: center;
             spacing: 3px;
             horizontal-stretch: 1;
-            Text {
-                text: root.entry.name.to-uppercase();
-                color: root.entry.enabled ? Theme.cream : Theme.mute;
-                font-size: 16px;
-                font-weight: 900;
-                font-family: Theme.font-family;
-                overflow: elide;
-                animate color { duration: 200ms; easing: ease-out; }
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: root.entry.name.to-uppercase();
+                    color: root.entry.enabled ? Theme.cream : Theme.mute;
+                    font-size: 16px;
+                    font-weight: 900;
+                    font-family: Theme.font-family;
+                    overflow: elide;
+                    animate color { duration: 200ms; easing: ease-out; }
+                }
+                Text {
+                    text: Kinds.one(root.entry.kind).to-uppercase();
+                    color: Kinds.color(root.entry.kind);
+                    font-size: 10px;
+                    font-weight: 800;
+                    letter-spacing: 1px;
+                    font-family: Theme.font-family;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                Rectangle { horizontal-stretch: 1; }
             }
             Text {
                 property <string> where: root.entry.hero != "" ? root.entry.hero : @tr("No hero");
