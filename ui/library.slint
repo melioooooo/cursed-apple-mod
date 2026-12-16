@@ -468,9 +468,10 @@ export component LibraryPage inherits Rectangle {
                             text: name.text;
                             color: Theme.black;
                             font-size: name.font-size;
-                            font-weight: 900;
-                            font-italic: true;
-                            font-family: Theme.font-family;
+                            font-weight: name.font-weight;
+                            font-italic: name.font-italic;
+                            font-family: name.font-family;
+                            letter-spacing: name.letter-spacing;
                             overflow: elide;
                             width: parent.width - 4px;
                         }
@@ -480,10 +481,13 @@ export component LibraryPage inherits Rectangle {
                             width: parent.width - 4px;
                             text: root.hero-name.to-uppercase();
                             color: Theme.cream;
-                            font-size: 52px;
-                            font-weight: 900;
-                            font-italic: true;
-                            font-family: Theme.font-family;
+                            // A hero the game has no lettering for yet (Raven):
+                            // its poster font, as tall as the lettering.
+                            font-size: root.picked-hero ? 96px : 52px;
+                            font-weight: root.picked-hero ? 700 : 900;
+                            font-italic: !root.picked-hero;
+                            font-family: root.picked-hero ? "VALVE Pulp" : Theme.font-family;
+                            letter-spacing: root.picked-hero ? -1px : 0px;
                             overflow: elide;
                         }
                     }
