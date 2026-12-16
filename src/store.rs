@@ -408,7 +408,7 @@ fn fetch(ui: &AppWindow, app: &mut App) {
 
 /// Which cards keep a decoded thumbnail, given the block on screen.
 fn thumb_range(block: usize, len: usize) -> std::ops::Range<usize> {
-    (block.saturating_sub(1) * BLOCK).min(len)..((block + 3) * BLOCK).min(len)
+    (block.saturating_sub(1) * BLOCK).min(len)..((block + 2) * BLOCK).min(len)
 }
 
 /// Drop thumbnails far from the screen and load the missing nearby ones, so
@@ -1250,8 +1250,8 @@ mod tests {
 
     #[test]
     fn thumbnails_kept_near_the_screen_only() {
-        assert_eq!(thumb_range(0, 500), 0..60);
-        assert_eq!(thumb_range(5, 500), 80..160);
+        assert_eq!(thumb_range(0, 500), 0..40);
+        assert_eq!(thumb_range(5, 500), 80..140);
         assert_eq!(thumb_range(9, 40), 40..40);
     }
 
