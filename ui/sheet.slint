@@ -320,7 +320,7 @@ export component ModSheet inherits Rectangle {
                                         horizontal-stretch: 1;
                                     }
                                     Text {
-                                        text: file.size;
+                                        text: file.size-kb < 1024 ? @tr("{} KB", ceil(file.size-kb)) : @tr("{} MB", round(file.size-kb / 102.4) / 10);
                                         color: Theme.mute;
                                         font-size: 12px;
                                         font-family: Theme.font-family;

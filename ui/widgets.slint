@@ -479,6 +479,8 @@ export component TextField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     in property <bool> light: false;
+    // Optional icon on the left (a magnifier on search fields).
+    in property <image> icon;
     // Bump this to put the text cursor in the field (keyboard shortcut).
     in property <int> focus-token: 0;
     callback text-edited(string);
@@ -493,8 +495,17 @@ export component TextField inherits Rectangle {
     border-width: input.has-focus ? 2px : 1px;
     border-color: input.has-focus ? Theme.blue : (root.light ? Theme.black : Theme.smoke);
 
-    if root.text == "": Text {
+    property <length> inset: root.icon.width > 0 ? 38px : 12px;
+    if root.icon.width > 0: Icon {
         x: 12px;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        size: 16px;
+        color: input.has-focus ? Theme.blue : (root.light ? Theme.smoke : Theme.mute);
+        animate color { duration: 140ms; easing: ease-out; }
+    }
+    if root.text == "": Text {
+        x: root.inset;
         height: parent.height;
         text: root.placeholder;
         color: root.light ? Theme.smoke : Theme.mute;
@@ -504,8 +515,8 @@ export component TextField inherits Rectangle {
     }
 
     input := TextInput {
-        x: 12px;
-        width: parent.width - 24px;
+        x: root.inset;
+        width: parent.width - root.inset - 12px;
         height: parent.height;
         // Two-way: a one-way binding breaks once the user types, so text
         // cleared by the app (e.g. the Store search) stayed on screen.

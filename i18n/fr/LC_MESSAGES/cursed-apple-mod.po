@@ -886,3 +886,9 @@ msgstr "Steam met Deadlock à jour : attends la fin, les mods seront remis en pl
 
 msgid "Deadlock closed less than a minute after starting. If it crashed, try “No mods”, then switch your mods back on a few at a time to find the culprit."
 msgstr "Deadlock s'est fermé moins d'une minute après le lancement. S'il a planté, essaie « Sans mods », puis rallume tes mods quelques-uns à la fois pour trouver le coupable."
+
+msgid "{} KB"
+msgstr "{} Ko"
+
+msgid "{} MB"
+msgstr "{} Mo"

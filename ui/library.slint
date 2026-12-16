@@ -378,6 +378,7 @@ export component LibraryPage inherits Rectangle {
                     focus-token: root.focus-search;
                     text <=> root.query;
                     placeholder: @tr("Search my mods");
+                    icon: @image-url("icons/search.svg");
                     text-edited(text) => {
                         root.search(text);
                     }

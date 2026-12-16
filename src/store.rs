@@ -754,7 +754,7 @@ fn show_files(ui: &AppWindow, app: &App) {
         .map(|(f, checked)| FileRow {
             id: f.id as i32,
             name: readable_name(&f.name).into(),
-            size: size(f.size).into(),
+            size_kb: f.size as f32 / 1024.0,
             checked: *checked,
         })
         .collect();
@@ -1168,13 +1168,6 @@ fn day(unix: i64) -> String {
     format!("{y}-{m:02}-{d:02}")
 }
 
-fn size(bytes: u64) -> String {
-    match bytes {
-        0..1_048_576 => format!("{} KB", bytes.div_ceil(1024)),
-        _ => format!("{:.1} MB", bytes as f64 / 1_048_576.0),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #[test]
@@ -1325,11 +1318,9 @@ mod tests {
     }
 
     #[test]
-    fn formats_counts_and_sizes() {
+    fn formats_counts() {
         assert_eq!(count(999), "999");
         assert_eq!(count(12_345), "12.3k");
-        assert_eq!(size(2048), "2 KB");
-        assert_eq!(size(5 * 1_048_576), "5.0 MB");
     }
 
     #[test]

@@ -25,7 +25,8 @@ export struct Category {
 export struct FileRow {
     id: int,
     name: string,
-    size: string,
+    // Kilobytes; the sheet writes KB or MB in the player's language.
+    size-kb: float,
     checked: bool,
 }
 
@@ -330,6 +331,7 @@ export component StorePage inherits Rectangle {
                         focus-token: root.focus-search;
                         text <=> root.query;
                         placeholder: @tr("Search a mod");
+                        icon: @image-url("icons/search.svg");
                         accepted(text) => {
                             root.search(text);
                         }
