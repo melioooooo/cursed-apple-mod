@@ -1858,11 +1858,25 @@ fn show_notice(ui: &AppWindow, app: &App) {
         log::line(&format!("notice: {code} {arg}"));
     }
     let action = coded && app.notice_action.is_some();
+    let showing = !text.is_empty() || !code.is_empty();
     ui.set_notice(text.into());
     ui.set_notice_error(error);
     ui.set_notice_code(code.into());
     ui.set_notice_arg(arg.into());
     ui.set_notice_action(action);
+    // Plain information goes away by itself; errors and "Undo" stay.
+    if !error && !action && showing {
+        let shown = (app.notice.clone(), app.notice_code.clone());
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_secs(6), move || {
+            on_ui(&weak, move |ui, app| {
+                if (app.notice.clone(), app.notice_code.clone()) == shown {
+                    app.clear_notice();
+                    show_notice(ui, app);
+                }
+            });
+        });
+    }
 }
 
 fn refresh_all(ui: &AppWindow, app: &App) {
