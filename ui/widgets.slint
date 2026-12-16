@@ -307,8 +307,14 @@ export component TextField inherits Rectangle {
     in-out property <string> text;
     in property <string> placeholder;
     in property <bool> light: false;
+    // Bump this to put the text cursor in the field (keyboard shortcut).
+    in property <int> focus-token: 0;
     callback text-edited(string);
     callback accepted(string);
+
+    changed focus-token => {
+        input.focus();
+    }
 
     height: 36px;
     background: root.light ? Theme.cream : Theme.char;

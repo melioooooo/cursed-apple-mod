@@ -337,9 +337,10 @@ fn main() -> Result<(), slint::PlatformError> {
                 let at = std::time::Duration::from_secs_f32(at.parse().unwrap_or(1.0));
                 let n: Vec<f32> = args.split(',').filter_map(|v| v.parse().ok()).collect();
                 let (weak, click) = (ui.as_weak(), kind == "c");
-                let (text, words) = (kind == "t", args.to_string());
+                let text = kind == "t";
+                let (key, combo, words) = (kind == "k", args.to_string(), args.to_string());
                 slint::Timer::single_shot(at, move || {
-                    use slint::platform::{PointerEventButton, WindowEvent};
+                    use slint::platform::{Key, PointerEventButton, WindowEvent};
                     let Some(ui) = weak.upgrade() else { return };
                     let at = |i: usize| n.get(i).copied().unwrap_or_default();
                     let position = slint::LogicalPosition::new(at(0), at(1));
@@ -349,6 +350,40 @@ fn main() -> Result<(), slint::PlatformError> {
                             let text = slint::SharedString::from(c);
                             send(WindowEvent::KeyPressed { text: text.clone() });
                             send(WindowEvent::KeyReleased { text });
+                        }
+                        return;
+                    }
+                    if key {
+                        // "ctrl+2", "Escape", "ctrl+f": modifier keys first, then the key.
+                        let parts: Vec<&str> = combo.split('+').collect();
+                        let mut mods: Vec<slint::SharedString> = Vec::new();
+                        for token in &parts[..parts.len().saturating_sub(1)] {
+                            match *token {
+                                "ctrl" | "control" => mods.push(Key::Control.into()),
+                                "shift" => mods.push(Key::Shift.into()),
+                                "alt" => mods.push(Key::Alt.into()),
+                                _ => {}
+                            }
+                        }
+                        let main: slint::SharedString = match parts.last().copied().unwrap_or("") {
+                            "Escape" | "Esc" => Key::Escape.into(),
+                            "Enter" => Key::Return.into(),
+                            "Tab" => Key::Tab.into(),
+                            "Left" => Key::LeftArrow.into(),
+                            "Right" => Key::RightArrow.into(),
+                            other => other
+                                .chars()
+                                .next()
+                                .map(slint::SharedString::from)
+                                .unwrap_or_default(),
+                        };
+                        for m in &mods {
+                            send(WindowEvent::KeyPressed { text: m.clone() });
+                        }
+                        send(WindowEvent::KeyPressed { text: main.clone() });
+                        send(WindowEvent::KeyReleased { text: main });
+                        for m in mods.iter().rev() {
+                            send(WindowEvent::KeyReleased { text: m.clone() });
                         }
                         return;
                     }

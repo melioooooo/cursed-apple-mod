@@ -251,6 +251,7 @@ export component LibraryPage inherits Rectangle {
     in property <bool> busy;
     in property <[TrashRow]> trash;
     in-out property <string> query;
+    in property <int> focus-search: 0;
     callback filter(string, string);
     callback search(string);
     callback browse-file;
@@ -357,6 +358,7 @@ export component LibraryPage inherits Rectangle {
                 spacing: 10px;
                 TextField {
                     horizontal-stretch: 1;
+                    focus-token: root.focus-search;
                     text <=> root.query;
                     placeholder: @tr("Search my mods");
                     text-edited(text) => {

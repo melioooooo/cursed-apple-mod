@@ -178,6 +178,7 @@ export component StorePage inherits Rectangle {
     in property <string> error;
     in property <[DownloadRow]> downloads;
     in-out property <string> query;
+    in property <int> focus-search: 0;
 
     callback search(string);
     callback set-sort(int);
@@ -280,6 +281,7 @@ export component StorePage inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                         width: min(280px, root.width * 0.28);
                         light: true;
+                        focus-token: root.focus-search;
                         text <=> root.query;
                         placeholder: @tr("Search a mod");
                         accepted(text) => {

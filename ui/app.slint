@@ -403,8 +403,65 @@ export component AppWindow inherits Window {
     callback onboard-takeover();
     callback onboard-finish();
 
-    // Speed lines behind the pages, drawn once.
-    Path {
+    property <int> search-focus-token: 0;
+
+    function go-page(i: int) {
+        root.page = i;
+        if (i == 0) {
+            root.home-refresh();
+        }
+    }
+
+    keys := FocusScope {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+
+        init => { keys.focus(); }
+
+        key-pressed(event) => {
+            if (root.first-run) {
+                return reject;
+            }
+            if (event.text == Key.Escape) {
+                if (root.profile-menu) {
+                    root.profile-menu = false;
+                    root.profile-mode = 0;
+                    keys.focus();
+                    return accept;
+                }
+                if (root.trash-open) {
+                    root.trash-open = false;
+                    keys.focus();
+                    return accept;
+                }
+                if (root.detail-open) {
+                    root.store-close-detail();
+                    keys.focus();
+                    return accept;
+                }
+                return reject;
+            }
+            if (event.modifiers.control) {
+                if (event.text == "1") { root.go-page(0); return accept; }
+                if (event.text == "2") { root.go-page(1); return accept; }
+                if (event.text == "3") { root.go-page(2); return accept; }
+                if (event.text == "4") { root.go-page(3); return accept; }
+                if (event.text == "5") { root.go-page(4); return accept; }
+                if (event.text == "6") { root.go-page(5); return accept; }
+                if (event.text == "f" || event.text == "F") {
+                    if (root.page == 1 || root.page == 2) {
+                        root.search-focus-token += 1;
+                    }
+                    return accept;
+                }
+            }
+            reject
+        }
+
+        // Speed lines behind the pages, drawn once.
+        Path {
         x: root.width - 1100px;
         y: -80px;
         width: 1220px;
@@ -429,10 +486,7 @@ export component AppWindow inherits Window {
             home-state: root.home-state;
             running: root.game-running;
             go(i) => {
-                root.page = i;
-                if (i == 0) {
-                    root.home-refresh();
-                }
+                root.go-page(i);
             }
             profiles => {
                 root.profile-menu = !root.profile-menu;
@@ -481,6 +535,7 @@ export component AppWindow inherits Window {
                 error: root.store-error;
                 downloads: root.downloads;
                 query <=> root.store-query;
+                focus-search: root.search-focus-token;
                 search(q) => { root.store-search(q); }
                 set-sort(i) => { root.store-set-sort(i); }
                 set-category(i) => { root.store-set-category(i); }
@@ -510,6 +565,7 @@ export component AppWindow inherits Window {
                 has-game: root.has-game;
                 trash: root.trash;
                 query <=> root.library-query;
+                focus-search: root.search-focus-token;
                 busy: root.import-busy;
                 filter(what, value) => { root.lib-filter(what, value); }
                 search(q) => { root.library-search(q); }
@@ -601,6 +657,7 @@ export component AppWindow inherits Window {
         clicked => {
             root.profile-menu = false;
             root.profile-mode = 0;
+            keys.focus();
         }
     }
     if root.profile-menu: ProfileMenu {
@@ -612,18 +669,22 @@ export component AppWindow inherits Window {
         mode: root.profile-mode;
         pick(i) => {
             root.profile-menu = false;
+            keys.focus();
             root.switch-profile(i);
         }
         create(name) => {
             root.profile-menu = false;
+            keys.focus();
             root.new-profile(name);
         }
         rename(name) => {
             root.profile-menu = false;
+            keys.focus();
             root.rename-profile(name);
         }
         erase => {
             root.profile-menu = false;
+            keys.focus();
             root.delete-profile();
         }
         set-mode(m) => {
@@ -638,6 +699,7 @@ export component AppWindow inherits Window {
         close => {
             root.profile-menu = false;
             root.profile-mode = 0;
+            keys.focus();
         }
     }
 
@@ -650,6 +712,7 @@ export component AppWindow inherits Window {
         TouchArea {
             clicked => {
                 root.trash-open = false;
+                keys.focus();
             }
         }
     }
@@ -679,6 +742,7 @@ export component AppWindow inherits Window {
                     label: @tr("Close");
                     clicked => {
                         root.trash-open = false;
+                        keys.focus();
                     }
                 }
             }
@@ -756,7 +820,10 @@ export component AppWindow inherits Window {
         mod-id: root.detail-mod;
         enabled: root.detail-enabled;
         kind: root.detail-kind;
-        close => { root.store-close-detail(); }
+        close => {
+            root.store-close-detail();
+            keys.focus();
+        }
         zoom(i) => { root.store-zoom(i); }
         toggle-file(i) => { root.store-toggle-file(i); }
         install => { root.store-install(); }
@@ -802,5 +869,6 @@ export component AppWindow inherits Window {
                 root.page = 2;
             }
         }
+    }
     }
 }
