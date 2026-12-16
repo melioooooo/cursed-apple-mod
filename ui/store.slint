@@ -37,14 +37,21 @@ export struct DownloadRow {
 component Tile inherits Rectangle {
     in property <StoreCard> card;
     callback clicked;
-    background: Theme.paper-tile;
-    border-width: 1px;
-    border-color: touch.has-hover ? Theme.black : Theme.paper-rule;
-    animate border-color { duration: 140ms; easing: ease-out; }
 
-    VerticalLayout {
-        padding: 6px;
-        spacing: 4px;
+    surface := Rectangle {
+        x: 0;
+        y: touch.has-hover ? -3px : 0px;
+        width: parent.width;
+        height: parent.height;
+        background: Theme.paper-tile;
+        border-width: 1px;
+        border-color: touch.has-hover ? Theme.black : Theme.paper-rule;
+        animate y { duration: 160ms; easing: ease-out; }
+        animate border-color { duration: 140ms; easing: ease-out; }
+
+        VerticalLayout {
+            padding: 6px;
+            spacing: 4px;
         Rectangle {
             height: (root.width - 12px) * 9 / 16;
             background: Kinds.color(root.card.kind).darker(0.4);
@@ -123,6 +130,7 @@ component Tile inherits Rectangle {
             font-size: 12px;
             font-family: Theme.font-family;
             overflow: elide;
+        }
         }
     }
 

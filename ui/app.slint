@@ -510,7 +510,7 @@ export component AppWindow inherits Window {
         VerticalLayout {
             padding: 12px;
             spacing: 8px;
-            if root.page == 0: HomePage {
+            if root.page == 0: Reveal { HomePage {
                 state: root.home-state;
                 running: root.game-running;
                 mod-count: root.home-mod-count;
@@ -523,7 +523,7 @@ export component AppWindow inherits Window {
                 repair => { root.repair(); }
                 go(i) => { root.page = i; }
                 update-all => { root.update-all(); }
-            }
+            } }
             if root.page != 0: Rectangle {
                 VerticalLayout {
             if root.page == 2: Reveal { StorePage {
