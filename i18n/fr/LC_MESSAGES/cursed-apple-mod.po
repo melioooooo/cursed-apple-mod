@@ -874,3 +874,15 @@ msgstr "Réessayer"
 
 msgid "GameBanana is slow to answer, still waiting…"
 msgstr "GameBanana met du temps à répondre, on attend encore…"
+
+msgid "Deadlock was updated: your mods and FPS settings were put back."
+msgstr "Deadlock a été mis à jour : tes mods et tes réglages FPS ont été remis en place."
+
+msgid "A game update changed gameinfo.gi in a way this version cannot patch: mods are off for now. Look for an app update."
+msgstr "Une mise à jour du jeu a changé gameinfo.gi d'une façon que cette version ne sait pas corriger : les mods sont coupés pour l'instant. Cherche une mise à jour de l'appli."
+
+msgid "Steam is updating Deadlock: wait for it to finish, mods are put back when you play."
+msgstr "Steam met Deadlock à jour : attends la fin, les mods seront remis en place quand tu joueras."
+
+msgid "Deadlock closed less than a minute after starting. If it crashed, try “No mods”, then switch your mods back on a few at a time to find the culprit."
+msgstr "Deadlock s'est fermé moins d'une minute après le lancement. S'il a planté, essaie « Sans mods », puis rallume tes mods quelques-uns à la fois pour trouver le coupable."

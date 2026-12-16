@@ -30,6 +30,14 @@ pub enum Code {
     Unloadable,
     /// A recolor whose original mod is not installed: nothing uses its textures.
     NeedsBase,
+    /// `gameinfo.gi` is missing or laid out in a way we cannot patch (a game
+    /// update changed it): mods are not loaded and Repair cannot help.
+    GameinfoUnknown,
+    /// Steam is downloading or applying a Deadlock update: it will rewrite
+    /// `gameinfo.gi` when it finishes.
+    SteamUpdating,
+    /// Deadlock closed soon after Play with mods on: maybe one makes it crash.
+    QuickExit,
 }
 
 impl Code {
@@ -42,6 +50,9 @@ impl Code {
                 | Code::Hidden
                 | Code::Unloadable
                 | Code::NeedsBase
+                | Code::GameinfoUnknown
+                | Code::SteamUpdating
+                | Code::QuickExit
         )
     }
 
@@ -58,6 +69,9 @@ impl Code {
             Code::Hidden => "hidden",
             Code::Unloadable => "unloadable",
             Code::NeedsBase => "needs-base",
+            Code::GameinfoUnknown => "gameinfo-unknown",
+            Code::SteamUpdating => "steam-updating",
+            Code::QuickExit => "quick-exit",
         }
     }
 }
@@ -103,7 +117,16 @@ pub fn check(game: &GamePaths, lib: &Library, state: &CfgState) -> Vec<Problem> 
     if !lib.synced(game) {
         found.push(problem(Code::OutOfSync, ""));
     }
-    if let Ok(text) = std::fs::read_to_string(game.gameinfo()) {
+    if crate::game::steam_state(game).is_some_and(|s| !s.ready) {
+        found.push(problem(Code::SteamUpdating, ""));
+    }
+    let text = std::fs::read_to_string(game.gameinfo());
+    if text.as_deref().map_or(true, |t| {
+        gameinfo::ensure_addons(t).is_none() && !gameinfo::mounts_addons(t)
+    }) {
+        found.push(problem(Code::GameinfoUnknown, ""));
+    }
+    if let Ok(text) = text {
         if gameinfo::ensure_addons(&text).is_some() {
             found.push(problem(Code::NotMounted, ""));
         } else if gameinfo::patched(game, &text) != text {

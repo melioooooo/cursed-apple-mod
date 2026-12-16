@@ -68,6 +68,8 @@ struct App {
     problems: Vec<health::Problem>,
     check_run: u64,
     lib_view: LibView,
+    /// Deadlock closed within a minute of starting with mods on.
+    quick_exit: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -253,7 +255,18 @@ fn main() -> Result<(), slint::PlatformError> {
         problems: Vec::new(),
         check_run: 0,
         lib_view: Default::default(),
+        quick_exit: false,
     };
+    // A new game build: the launch repairs above already ran, say so once.
+    if let Some(steam) = app.game.as_ref().and_then(game::steam_state)
+        && steam.ready
+        && app.settings.last_build.as_ref() != Some(&steam.build)
+    {
+        if app.settings.last_build.is_some() && app.notice.is_none() {
+            app.say_code("game-updated", "");
+        }
+        app.settings.last_build = Some(steam.build);
+    }
     // Remember this launch, so the next app update knows to show its notes.
     app.settings.last_seen = Some(version);
     if let Err(e) = app.settings.save(&app.data) {
@@ -514,14 +527,21 @@ fn watch_game(ui: &AppWindow) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let mut was = false;
+        let mut started = std::time::Instant::now();
         loop {
             let now = game::running();
             if now != was {
                 was = now;
                 log::line(if now { "Deadlock started" } else { "Deadlock closed" });
+                // Under a minute is a crash or a quit at the menu: worth a hint.
+                let quick = !now && started.elapsed() < std::time::Duration::from_secs(60);
+                if now {
+                    started = std::time::Instant::now();
+                }
                 on_ui(&weak, move |ui, app| {
                     ui.set_game_running(now);
                     if !now {
+                        app.quick_exit = quick && app.lib.mods.iter().any(|m| m.enabled);
                         run_check(ui, app, false);
                     }
                 });
@@ -660,6 +680,14 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             if app.check_run != run {
                 return;
             }
+            let mut found = found;
+            if app.quick_exit {
+                found.push(health::Problem {
+                    code: health::Code::QuickExit,
+                    subject: String::new(),
+                    id: String::new(),
+                });
+            }
             let rows: Vec<ProblemRow> = found
                 .iter()
                 .map(|p| ProblemRow {
@@ -791,12 +819,19 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             if force {
                 launch_game(&ui, &mut app);
             } else {
-                // Put back the paks "Play without mods" took out.
-                if let Some(game) = app.game.clone()
-                    && let Err(e) = app.lib.sync(&game)
-                {
-                    app.notice = Some((format!("Could not update the addons folder: {e}"), true));
-                    show_notice(&ui, &app);
+                app.quick_exit = false;
+                // Put back the paks "Play without mods" took out, and what a
+                // game update may have dropped: the mount and the FPS convars.
+                if let Some(game) = app.game.clone() {
+                    if let Err(e) = app.lib.sync(&game) {
+                        app.notice = Some((format!("Could not update the addons folder: {e}"), true));
+                        show_notice(&ui, &app);
+                    } else if app.settings.cfg != cfg::CfgState::default()
+                        && let Err(e) = cfg::write(&game, &app.settings.cfg)
+                    {
+                        app.notice = Some((format!("Could not write the FPS settings: {e}"), true));
+                        show_notice(&ui, &app);
+                    }
                 }
                 run_check(&ui, &mut app, true);
             }

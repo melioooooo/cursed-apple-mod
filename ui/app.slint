@@ -307,6 +307,7 @@ export component AppWindow inherits Window {
         : root.notice-code == "updated" ? @tr("{} updated", root.notice-arg)
         : root.notice-code == "shared" ? @tr("{} mod(s) shared", root.notice-arg)
         : root.notice-code == "imported" ? @tr("Imported {}", root.notice-arg)
+        : root.notice-code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
         : root.notice-code == "import-cancelled" ? @tr("Import cancelled: {} downloaded mod(s) kept", root.notice-arg)
         : root.notice;
     in-out property <bool> game-running: false;

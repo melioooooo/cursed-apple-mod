@@ -75,6 +75,31 @@ pub fn ensure_addons(text: &str) -> Option<String> {
     changed.then(|| lines.join(nl))
 }
 
+/// True when the `SearchPaths` block mounts `citadel/addons`. False also when
+/// there is no block we understand: a game update changed the file's layout
+/// and mods can no longer be plugged in.
+pub fn mounts_addons(text: &str) -> bool {
+    let lines: Vec<String> = text
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
+        .collect();
+    let Some(search_paths) = lines
+        .iter()
+        .position(|l| l.trim().eq_ignore_ascii_case("SearchPaths"))
+    else {
+        return false;
+    };
+    let Some(open) = (search_paths + 1..lines.len()).find(|&i| lines[i].trim() == "{") else {
+        return false;
+    };
+    let Some(close) = matching_brace(&lines, open) else {
+        return false;
+    };
+    lines[open + 1..close]
+        .iter()
+        .any(|l| is_entry(l, "Game", "citadel/addons"))
+}
+
 /// What `gameinfo.gi` should read: addons mounted and, once we have taken
 /// over from DMM, its overlay off (its repaired copies of old mods' models
 /// are mounted first and would hide whatever is in `addons/`).
@@ -170,6 +195,17 @@ fn matching_brace(lines: &[String], open: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_an_unknown_layout_from_a_mounted_one() {
+        let mounted = ensure_addons(VANILLA).unwrap();
+        assert!(mounts_addons(&mounted));
+        assert!(!mounts_addons(VANILLA));
+        // A layout without SearchPaths: nothing to patch, and not mounted.
+        let changed = "\"GameInfo\"\n{\n\tFileSystem\n\t{\n\t\tPaths\n\t\t{\n\t\t}\n\t}\n}\n";
+        assert_eq!(ensure_addons(changed), None);
+        assert!(!mounts_addons(changed));
+    }
 
     /// Checkout line endings depend on the platform; tests work on LF.
     fn vanilla() -> String {

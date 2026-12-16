@@ -38,6 +38,33 @@ impl GamePaths {
 
 /// Candidate Steam roots, most common first. Paths are not checked for
 /// existence: callers run this before Steam is installed or on another disk.
+/// What Steam's `appmanifest_1422450.acf` says about the install: the
+/// build number, and whether the game is fully up to date (`StateFlags` 4).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SteamState {
+    pub build: String,
+    pub ready: bool,
+}
+
+/// `None` when the game is not in a Steam library (copied folder, tests).
+pub fn steam_state(game: &GamePaths) -> Option<SteamState> {
+    let steamapps = game.root.parent()?.parent()?;
+    parse_manifest(&std::fs::read_to_string(steamapps.join("appmanifest_1422450.acf")).ok()?)
+}
+
+fn parse_manifest(text: &str) -> Option<SteamState> {
+    let value = |key: &str| {
+        text.lines().find_map(|line| {
+            let mut parts = line.split('"').filter(|p| !p.trim().is_empty());
+            (parts.next()? == key).then(|| parts.next().map(str::to_string))?
+        })
+    };
+    Some(SteamState {
+        build: value("buildid")?,
+        ready: value("StateFlags").as_deref() == Some("4"),
+    })
+}
+
 #[cfg(unix)]
 pub fn steam_roots() -> Vec<PathBuf> {
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
@@ -216,6 +243,18 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn reads_steam_manifest() {
+        let acf = "\"AppState\"\n{\n\t\"appid\"\t\t\"1422450\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"buildid\"\t\t\"27334807\"\n}\n";
+        assert_eq!(
+            parse_manifest(acf),
+            Some(SteamState { build: "27334807".into(), ready: true })
+        );
+        let updating = acf.replace("\"4\"", "\"1026\"");
+        assert!(!parse_manifest(&updating).unwrap().ready);
+        assert_eq!(parse_manifest("nothing"), None);
+    }
     use std::fs;
 
     fn fake_game(lib: &std::path::Path) -> std::path::PathBuf {

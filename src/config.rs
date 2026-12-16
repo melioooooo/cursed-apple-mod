@@ -24,6 +24,9 @@ pub struct Settings {
     /// Version of the app last launched, for the "What's new" window.
     #[serde(default)]
     pub last_seen: Option<String>,
+    /// Deadlock's Steam build last seen, to tell the player after a game update.
+    #[serde(default)]
+    pub last_build: Option<String>,
 }
 
 impl Settings {
@@ -95,6 +98,7 @@ mod tests {
             },
             sidebar_folded: true,
             last_seen: Some("0.2.0".into()),
+            last_build: Some("27334807".into()),
         };
         settings.save(tmp.path()).unwrap();
         assert_eq!(Settings::load(tmp.path()).unwrap(), Some(settings));
