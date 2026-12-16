@@ -7,3 +7,4 @@ Exec=cursed-apple-mod
 Icon=cursed-apple-mod
 Categories=Game;
 StartupWMClass=cursed-apple-mod
+MimeType=x-scheme-handler/cursed-apple-mod;

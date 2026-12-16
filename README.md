@@ -29,6 +29,10 @@ English and French.
 
   Runs on any x86_64 distro with glibc 2.35 or newer (Debian 12, Ubuntu 22.04, Fedora, Arch/CachyOS, SteamOS…), X11 or Wayland. Steam can be native, Flatpak or Snap. Listening to sound previews needs `ffplay`, `mpv` or `pw-play`; the file picker uses `kdialog` or `zenity`. After the first launch the app appears in your applications menu; if you move the binary, launch it once from its new place to update the entry.
 
+## 1-click install from GameBanana
+
+The app opens `cursed-apple-mod:` links: it registers itself for them on its first launch (Linux: the menu entry; Windows: your user's registry). A link of GameBanana's 1-click shape, `cursed-apple-mod:https://gamebanana.com/mmdl/<file>,Mod,<mod>`, opens the mod in the Store and installs that file, in the window already open if there is one. GameBanana shows the button once the app is registered as a Deadlock mod manager there.
+
 ## What it touches
 
 - `game/citadel/addons/pakNN_dir.vpk` — your enabled mods. Files the app did not place are left alone.
