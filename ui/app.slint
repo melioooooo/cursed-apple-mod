@@ -225,6 +225,7 @@ export component AppWindow inherits Window {
 
     in-out property <int> home-state: 0;
     in-out property <int> home-mod-count: 0;
+    in-out property <string> home-fps-name;
     in-out property <[ProblemRow]> home-problems;
     in-out property <[PicTile]> home-loadout;
     callback open-mod(string);
@@ -515,6 +516,8 @@ export component AppWindow inherits Window {
                 state: root.home-state;
                 running: root.game-running;
                 mod-count: root.home-mod-count;
+                profile-name: root.profile >= 0 && root.profile < root.profile-names.length ? root.profile-names[root.profile] : "";
+                fps-name: root.home-fps-name;
                 problems: root.home-problems;
                 updates-auto: root.updates-auto;
                 updates-choose: root.updates-choose;

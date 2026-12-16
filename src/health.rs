@@ -65,7 +65,8 @@ impl Code {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Problem {
     pub code: Code,
-    /// Mod name(s) concerned, empty when it is about the game folder.
+    /// Mod name(s) concerned, empty when it is about the game folder; for
+    /// `Outdated`, how many mods.
     pub subject: String,
     /// Library id, for `Damaged`.
     pub id: String,
@@ -151,7 +152,7 @@ pub fn check(game: &GamePaths, lib: &Library, state: &CfgState) -> Vec<Problem> 
     );
     let old = outdated(game, lib);
     if !old.is_empty() {
-        found.push(problem(Code::Outdated, old.join(", ")));
+        found.push(problem(Code::Outdated, old.len().to_string()));
     }
     found
 }

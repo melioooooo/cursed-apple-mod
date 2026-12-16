@@ -155,6 +155,9 @@ export component HomePage inherits Rectangle {
     in property <int> state;
     in property <bool> running;
     in property <int> mod-count;
+    in property <string> profile-name;
+    // Name of the active FPS stop; empty when the game's own settings run.
+    in property <string> fps-name;
     in property <int> updates-auto;
     in property <int> updates-choose;
     in property <[ProblemRow]> problems;
@@ -167,7 +170,9 @@ export component HomePage inherits Rectangle {
 
     property <bool> blocked: state == 2;
     // As many snapshots as the width allows, next to the "+N" box.
-    property <int> shown: min(root.loadout.length, max(1, floor((root.width - 104px - 150px) / (Card.width + 44px))));
+    // Each slot is a Card.width + 20px snapshot plus a 20px gap; the side
+    // paddings take 80px and the "+N" box 124px.
+    property <int> shown: min(root.loadout.length, max(1, floor((root.width - 80px - 124px) / (Card.width + 40px))));
 
     pure function describe(p: ProblemRow) -> string {
         if (p.code == "damaged") { return @tr("The file of “{}” is damaged or missing. Repair switches the mod off.", p.subject); }
@@ -180,7 +185,8 @@ export component HomePage inherits Rectangle {
         if (p.code == "hidden") { return @tr("Another program's file overrides these mods, remove it from the addons folder: {}", p.subject); }
         if (p.code == "needs-base") { return @tr("“{}” only recolors another mod, which is not installed. Install the original mod from its GameBanana page, and keep the recolor first.", p.subject); }
         if (p.code == "unloadable") { return @tr("“{}” holds no file the game reads: its VPK is packed in the wrong folder.", p.subject); }
-        return @tr("Older than the last game update, check them in game: {}", p.subject);
+        // "outdated": the subject is how many mods.
+        return @tr("{n} mod is older than the last game update: check it in game." | "{n} mods are older than the last game update: check them in game." % p.subject.to-float());
     }
 
     Flickable {
@@ -213,7 +219,8 @@ export component HomePage inherits Rectangle {
                         text: root.running ? @tr("Have a good game. Close it to change your mods.")
                             : root.state == 3 ? @tr("Point me to the game folder in Settings.")
                             : root.blocked ? @tr("Something needs fixing first. Repair never deletes your files.")
-                            : @tr("{} active mod(s).", root.mod-count);
+                            : @tr("{n} active mod in the {} profile." | "{n} active mods in the {} profile." % root.mod-count, root.profile-name)
+                                + " " + (root.fps-name == "" ? @tr("FPS settings are the game's own.") : @tr("FPS are set to {}.", root.fps-name));
                         color: Theme.mute;
                         font-family: Theme.font-family;
                         font-size: 18px;
@@ -292,14 +299,19 @@ export component HomePage inherits Rectangle {
                 }
                 HorizontalLayout {
                     alignment: start;
-                    spacing: 24px;
                     padding-top: 10px;
-                    for tile[i] in root.loadout: Snap {
+                    // The gap lives in each slot: hidden snapshots take no room.
+                    for tile[i] in root.loadout: Rectangle {
                         visible: i < root.shown;
-                        width: i < root.shown ? Card.width + 20px : 0px;
-                        tile: tile;
-                        angle: mod(i, 2) == 0 ? -1.4 : 1.1;
-                        clicked => { root.open(tile.id); }
+                        width: i < root.shown ? Card.width + 40px : 0px;
+                        height: Card.picture + 70px;
+                        Snap {
+                            x: 0;
+                            width: Card.width + 20px;
+                            tile: tile;
+                            angle: mod(i, 2) == 0 ? -1.4 : 1.1;
+                            clicked => { root.open(tile.id); }
+                        }
                     }
                     if root.mod-count > root.shown: Rectangle {
                         y: parent.height - self.height;

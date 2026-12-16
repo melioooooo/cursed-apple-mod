@@ -262,8 +262,10 @@ msgstr "Recliquer pour supprimer"
 msgid "Put first"
 msgstr "Passer devant"
 
-msgid "Older than the last game update, check them in game: {}"
-msgstr "Plus anciens que la dernière mise à jour du jeu, vérifie-les en jeu : {}"
+msgid "{n} mod is older than the last game update: check it in game."
+msgid_plural "{n} mods are older than the last game update: check them in game."
+msgstr[0] "{n} mod est plus ancien que la dernière mise à jour du jeu : vérifie-le en jeu."
+msgstr[1] "{n} mods sont plus anciens que la dernière mise à jour du jeu : vérifie-les en jeu."
 
 msgid "Checking your mods…"
 msgstr "Je vérifie tes mods…"
@@ -283,8 +285,16 @@ msgstr "Indique-moi le dossier du jeu dans les Réglages."
 msgid "Something needs fixing first. Repair never deletes your files."
 msgstr "Il y a quelque chose à régler d'abord. Réparer ne supprime jamais tes fichiers."
 
-msgid "{} active mod(s)."
-msgstr "{} mod(s) actif(s)."
+msgid "{n} active mod in the {} profile."
+msgid_plural "{n} active mods in the {} profile."
+msgstr[0] "{n} mod actif dans le profil {}."
+msgstr[1] "{n} mods actifs dans le profil {}."
+
+msgid "FPS settings are the game's own."
+msgstr "Les réglages FPS sont ceux du jeu."
+
+msgid "FPS are set to {}."
+msgstr "Les FPS sont réglés sur {}."
 
 msgid "Open Settings"
 msgstr "Ouvrir les réglages"

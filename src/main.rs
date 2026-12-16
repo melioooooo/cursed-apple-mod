@@ -2443,6 +2443,7 @@ fn refresh_cfg(ui: &AppWindow, app: &App) {
     let state = &app.settings.cfg;
     let active = active_stop(state);
     ui.set_cfg_active(active.as_str().into());
+    ui.set_home_fps_name(stop_name(&active).into());
     ui.set_custom_text(state.custom.join("\n").into());
     let steps = cfg::TIERS.len() as f32;
     let off = CfgStop {
