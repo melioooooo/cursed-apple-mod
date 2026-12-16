@@ -22,6 +22,8 @@ const SKINS: &str = "Skins";
 const DETAIL_IMAGES: usize = 8;
 /// Cards per block; thumbnails are kept for the blocks around the screen.
 const BLOCK: usize = 20;
+/// Thumbnails fetched at the same time.
+const THUMB_WORKERS: usize = 6;
 
 #[derive(Default)]
 pub struct StoreState {
@@ -144,6 +146,16 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             app.store.hero = index.max(0) as usize;
             reload(&weak.unwrap(), &mut app);
+        }
+    });
+    ui.on_store_retry({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move || {
+            let ui = weak.unwrap();
+            if !ui.get_store_loading() {
+                ui.set_store_ended(false);
+                fetch(&ui, &mut state.borrow_mut());
+            }
         }
     });
     ui.on_store_load_more({
@@ -328,6 +340,7 @@ fn reload(ui: &AppWindow, app: &mut App) {
     app.store.summaries.clear();
     show_filters(ui, app);
     ui.set_store_cards(ModelRc::default());
+    ui.set_store_total(0);
     ui.set_store_ended(false);
     fetch(ui, app);
 }
@@ -365,7 +378,8 @@ fn fetch(ui: &AppWindow, app: &mut App) {
             }
             ui.set_store_loading(false);
             match result {
-                Ok(found) => {
+                Ok((found, total)) => {
+                    ui.set_store_total(total.min(i32::MAX as u64) as i32);
                     let ended = found.is_empty();
                     // Popularity shifts between pages: skip what we have.
                     let mut have: HashSet<u64> = app.store.summaries.iter().map(|s| s.id).collect();
@@ -383,7 +397,7 @@ fn fetch(ui: &AppWindow, app: &mut App) {
                     show_thumbs(ui, app);
                 }
                 Err(e) => {
-                    // Stop asking until the filters change.
+                    // Stop asking until "Retry" or the filters change.
                     ui.set_store_ended(true);
                     ui.set_store_error(format!("GameBanana: {e}").into());
                 }
@@ -418,25 +432,33 @@ fn show_thumbs(ui: &AppWindow, app: &App) {
             missing.push((index, card.id, url));
         }
     }
-    let thumbs = app.cache.join("thumbs");
-    let weak = ui.as_weak();
-    std::thread::spawn(move || {
-        for (index, id, url) in missing {
-            let Ok(pixels) = images::thumb(&url, &thumbs) else {
-                continue;
-            };
-            on_ui(&weak, move |ui, app| {
-                let cards = ui.get_store_cards();
-                if thumb_range(app.store.block, cards.row_count()).contains(&index)
-                    && let Some(mut card) = cards.row_data(index)
-                    && card.id == id
-                {
-                    card.thumb = slint::Image::from_rgba8(pixels);
-                    cards.set_row_data(index, card);
-                }
-            });
-        }
-    });
+    if missing.is_empty() {
+        return;
+    }
+    // A few at a time: one by one, a page of thumbnails took ~8 s.
+    let queue = Arc::new(std::sync::Mutex::new(missing.into_iter()));
+    for _ in 0..THUMB_WORKERS {
+        let (queue, weak) = (queue.clone(), ui.as_weak());
+        std::thread::spawn(move || {
+            loop {
+                let next = queue.lock().ok().and_then(|mut q| q.next());
+                let Some((index, id, url)) = next else { break };
+                let Ok(pixels) = images::thumb(&url) else {
+                    continue;
+                };
+                on_ui(&weak, move |ui, app| {
+                    let cards = ui.get_store_cards();
+                    if thumb_range(app.store.block, cards.row_count()).contains(&index)
+                        && let Some(mut card) = cards.row_data(index)
+                        && card.id == id
+                    {
+                        card.thumb = slint::Image::from_rgba8(pixels);
+                        cards.set_row_data(index, card);
+                    }
+                });
+            }
+        });
+    }
 }
 
 /// Load one preview at full size for the enlarged view.
@@ -451,10 +473,9 @@ fn zoom(ui: &AppWindow, app: &App, index: usize) {
         return;
     };
     let detail = app.store.detail;
-    let cache = app.cache.join("thumbs");
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let Ok(pixels) = images::full(&url, &cache) else {
+        let Ok(pixels) = images::full(&url) else {
             return;
         };
         on_ui(&weak, move |ui, app| {
@@ -508,6 +529,26 @@ fn show_cards(ui: &AppWindow, app: &App) {
         })
         .collect();
     ui.set_store_cards(ModelRc::new(VecModel::from(cards)));
+    let total = ui.get_store_total().max(0) as usize;
+    let listed = app.store.summaries.len();
+    ui.set_store_progress(if total > 0 {
+        format!("{} / {}", grouped(listed.min(total)), grouped(total)).into()
+    } else {
+        Default::default()
+    });
+}
+
+/// `7831` → `7 831` (thin space), readable in both languages.
+fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('\u{202f}');
+        }
+        out.push(c);
+    }
+    out
 }
 
 /// Play or stop the preview clip of the sound mod on screen.
@@ -607,7 +648,6 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     crate::sheet_mod(ui, app, installed);
     ui.set_detail_open(true);
 
-    let thumbs = app.cache.join("thumbs");
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let profile = match gamebanana::profile(id) {
@@ -657,7 +697,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
             zoom(ui, app, 0);
         });
         for url in urls {
-            let Ok(pixels) = images::thumb(&url, &thumbs) else {
+            let Ok(pixels) = images::thumb(&url) else {
                 continue;
             };
             on_ui(&weak, move |ui, app| {
@@ -1143,6 +1183,14 @@ mod tests {
     }
     use super::*;
 
+    #[test]
+    fn grouped_counts() {
+        assert_eq!(grouped(0), "0");
+        assert_eq!(grouped(160), "160");
+        assert_eq!(grouped(7831), "7\u{202f}831");
+        assert_eq!(grouped(1234567), "1\u{202f}234\u{202f}567");
+    }
+
     /// Real network: smallest file of a popular HUD mod, through to `addons/`.
     #[test]
     #[ignore = "needs network"]
@@ -1157,7 +1205,7 @@ mod tests {
         .unwrap();
         let game = crate::game::validate(&root).unwrap();
 
-        let list = gamebanana::list(1, Sort::Popular, Some(31713), false).unwrap();
+        let list = gamebanana::list(1, Sort::Popular, Some(31713), false).unwrap().0;
         let profile = list
             .iter()
             .filter_map(|s| gamebanana::profile(s.id).ok())
@@ -1210,7 +1258,7 @@ mod tests {
     #[test]
     #[ignore = "needs network"]
     fn installs_a_real_sound() {
-        let list = gamebanana::list(1, Sort::Popular, None, true).unwrap();
+        let list = gamebanana::list(1, Sort::Popular, None, true).unwrap().0;
         assert!(list.iter().all(|s| s.id >= gamebanana::SOUND_BASE));
         let profile = list
             .iter()
@@ -1223,13 +1271,13 @@ mod tests {
         let prepared = fetch_and_extract(&profile, files, tmp.path(), &mut |_| true).unwrap();
         assert_eq!(prepared.kind, Kind::Audio);
         assert!(!prepared.vpks.is_empty());
-        assert!(!gamebanana::search("haze", 1, true).unwrap().is_empty());
+        assert!(!gamebanana::search("haze", 1, true).unwrap().0.is_empty());
     }
 
     #[test]
     #[ignore = "needs network and ffprobe"]
     fn a_real_preview_is_a_playable_file() {
-        let list = gamebanana::list(1, Sort::Popular, None, true).unwrap();
+        let list = gamebanana::list(1, Sort::Popular, None, true).unwrap().0;
         let url = list
             .iter()
             .filter_map(|s| gamebanana::profile(s.id).ok())

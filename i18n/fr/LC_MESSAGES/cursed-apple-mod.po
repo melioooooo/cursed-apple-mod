@@ -868,3 +868,9 @@ msgstr "À propos"
 
 msgid "Original description, as published on GameBanana."
 msgstr "Description d'origine, telle que publiée sur GameBanana."
+
+msgid "Retry"
+msgstr "Réessayer"
+
+msgid "GameBanana is slow to answer, still waiting…"
+msgstr "GameBanana met du temps à répondre, on attend encore…"

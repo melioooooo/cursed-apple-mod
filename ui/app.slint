@@ -354,6 +354,9 @@ export component AppWindow inherits Window {
     callback put-first(string);
     in-out property <bool> store-loading;
     in-out property <string> store-error;
+    in-out property <string> store-progress;
+    in-out property <int> store-total;
+    callback store-retry();
     in-out property <string> store-query;
     in-out property <[DownloadRow]> downloads;
     in-out property <bool> detail-open;
@@ -547,6 +550,8 @@ export component AppWindow inherits Window {
                 ended: root.store-ended;
                 loading: root.store-loading;
                 error: root.store-error;
+                progress: root.store-progress;
+                retry => { root.store-retry(); }
                 downloads: root.downloads;
                 query <=> root.store-query;
                 focus-search: root.search-focus-token;

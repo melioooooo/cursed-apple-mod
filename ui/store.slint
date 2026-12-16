@@ -185,6 +185,15 @@ export component StorePage inherits Rectangle {
     in property <bool> hide-installed;
     in property <bool> ended;
     in property <bool> loading;
+    // "160 / 7 831": what is listed out of what GameBanana has for the filters.
+    in property <string> progress;
+    callback retry();
+    property <bool> slow: false;
+    changed loading => {
+        if !self.loading {
+            self.slow = false;
+        }
+    }
     in property <string> error;
     in property <[DownloadRow]> downloads;
     in-out property <string> query;
@@ -335,6 +344,14 @@ export component StorePage inherits Rectangle {
                                 font-family: Theme.font-family;
                                 vertical-alignment: center;
                             }
+                            if root.progress != "": Text {
+                                text: root.progress;
+                                color: Theme.mute;
+                                font-size: 12px;
+                                font-weight: 800;
+                                font-family: Theme.font-family;
+                                vertical-alignment: center;
+                            }
                         }
                     }
                     for c in root.categories: PaperChip {
@@ -426,12 +443,33 @@ export component StorePage inherits Rectangle {
                     }
                 }
 
-                if root.error != "": Text {
-                    text: root.error;
-                    color: Theme.ember.darker(0.3);
+                if root.error != "": HorizontalLayout {
+                    spacing: 12px;
+                    Text {
+                        text: root.error;
+                        color: Theme.ember.darker(0.3);
+                        font-size: 13px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    ActionButton {
+                        label: @tr("Retry");
+                        clicked => { root.retry(); }
+                    }
+                }
+                // Only runs while a page is on its way: no timer at rest.
+                Timer {
+                    interval: 5s;
+                    running: root.loading && !root.slow;
+                    triggered => { root.slow = true; }
+                }
+                if root.loading && root.slow: Text {
+                    text: @tr("GameBanana is slow to answer, still waiting…");
+                    color: Theme.smoke;
                     font-size: 13px;
                     font-family: Theme.font-family;
-                    wrap: word-wrap;
                 }
 
                 grid := Flickable {
@@ -440,8 +478,8 @@ export component StorePage inherits Rectangle {
                     property <length> card-w: (self.width - (cols - 1) * gap) / cols;
                     property <length> card-h: (card-w - 12px) * 9 / 16 + 58px;
                     content-height: ceil(root.cards.length / cols) * (card-h + gap) + 28px;
-                    // Ask for the next batch when the end is about to show.
-                    property <bool> near-end: self.height - self.content-y >= self.content-height - card-h;
+                    // Ask for the next batch three rows before the end shows.
+                    property <bool> near-end: self.height - self.content-y >= self.content-height - 3 * (card-h + gap);
                     // A timer, not `changed`: on a big window the list can already be
                     // too short when the page appears, with nothing to "change".
                     Timer {

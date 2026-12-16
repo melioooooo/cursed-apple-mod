@@ -99,22 +99,35 @@ fn get_text(url: &str) -> GbResult<String> {
         .map_err(|e| e.to_string())
 }
 
+/// Mods per list page (GameBanana's maximum). Search pages hold 15.
+pub const PER_PAGE: u32 = 50;
+
+/// One page of results and how many the whole query has.
+pub type Page = (Vec<ModSummary>, u64);
+
 /// `sounds` lists the audio section, which has its own categories.
-pub fn list(
-    page: u32,
-    sort: Sort,
-    category: Option<u64>,
-    sounds: bool,
-) -> GbResult<Vec<ModSummary>> {
+pub fn list(page: u32, sort: Sort, category: Option<u64>, sounds: bool) -> GbResult<Page> {
     let kind = if sounds { "Sound" } else { "Mod" };
     let mut url = format!(
-        "{API}{kind}/Index?_nPerpage=20&_aFilters%5BGeneric_Game%5D={GAME}&_nPage={page}&_sSort={}",
+        "{API}{kind}/Index?_nPerpage={PER_PAGE}&_aFilters%5BGeneric_Game%5D={GAME}&_nPage={page}&_sSort={}",
         sort.alias()
     );
     if let Some(id) = category {
         url.push_str(&format!("&_aFilters%5BGeneric_Category%5D={id}"));
     }
-    with_downloads(parse_list(&get_text(&url)?)?)
+    page_of(&get_text(&url)?)
+}
+
+fn page_of(text: &str) -> GbResult<Page> {
+    Ok((with_downloads(parse_list(text)?)?, parse_total(text)))
+}
+
+/// `_aMetadata._nRecordCount`: how many results the query has in all.
+pub fn parse_total(text: &str) -> u64 {
+    serde_json::from_str::<Value>(text)
+        .ok()
+        .and_then(|root| root.get("_aMetadata")?.get("_nRecordCount")?.as_u64())
+        .unwrap_or(0)
 }
 
 /// The list endpoints have no download count: fetch it for the whole page
@@ -150,13 +163,13 @@ fn parse_downloads(text: &str) -> Vec<u64> {
         .collect()
 }
 
-pub fn search(query: &str, page: u32, sounds: bool) -> GbResult<Vec<ModSummary>> {
+pub fn search(query: &str, page: u32, sounds: bool) -> GbResult<Page> {
     let kind = if sounds { "Sound" } else { "Mod" };
     let url = format!(
         "{API}Util/Search/Results?_sModelName={kind}&_idGameRow={GAME}&_sSearchString={}&_nPage={page}",
         encode(query)
     );
-    with_downloads(parse_list(&get_text(&url)?)?)
+    page_of(&get_text(&url)?)
 }
 
 pub fn profile(id: u64) -> GbResult<ModProfile> {
@@ -512,6 +525,8 @@ mod tests {
         assert!(list.iter().any(|s| s.thumb.is_some()));
         assert!(list.iter().any(|s| !s.category.is_empty()));
         assert!(list.iter().any(|s| s.author == "civo"));
+        assert_eq!(parse_total(include_str!("../tests/fixtures/gb_list.json")), 7451);
+        assert_eq!(parse_total("[]"), 0);
     }
 
     #[test]

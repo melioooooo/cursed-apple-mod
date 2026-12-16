@@ -200,6 +200,12 @@ fn main() -> Result<(), slint::PlatformError> {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     lib.purge_trash(now);
+    // Store images are not kept on disk any more (older versions cached every
+    // thumbnail, and audio previews piled up): only installed mods' pictures stay.
+    let _ = std::fs::remove_dir_all(cache.join("thumbs"));
+    let _ = std::fs::remove_dir_all(cache.join("previews"));
+    let keep: Vec<&str> = lib.mods.iter().filter_map(|m| m.image.as_deref()).collect();
+    images::prune(&cache.join("pictures"), &keep);
 
     // Deadlock updates and other managers may rewrite gameinfo.gi: repair at
     // every launch, and re-place our paks if a slot was removed.
@@ -2232,7 +2238,7 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
     if wanted.is_empty() {
         return;
     }
-    let cache = app.cache.join("thumbs");
+    let cache = app.cache.join("pictures");
     let scale = ui.window().scale_factor();
     let size = ((232.0 * scale) as u32, (130.0 * scale) as u32);
     let weak = ui.as_weak();

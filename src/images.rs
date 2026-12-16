@@ -1,4 +1,5 @@
-//! Thumbnail fetch with an on-disk cache, decoded and bounded in memory.
+//! Images from GameBanana. Store thumbnails and previews live in memory
+//! only; just the pictures of installed mods are kept on disk.
 
 use std::fs;
 use std::path::Path;
@@ -9,11 +10,10 @@ use slint::{Rgba8Pixel, SharedPixelBuffer};
 const MAX_WIDTH: u32 = 320;
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
 
-/// Fetch `url` (once per URL, cached by content hash of the URL) and decode
-/// it into a pixel buffer no wider than 320 px, preserving aspect ratio.
-pub fn thumb(url: &str, cache: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
-    let bytes = cached_bytes(url, cache)?;
-    decode_bounded(&bytes, MAX_WIDTH)
+/// Fetch `url` and decode it no wider than 320 px, keeping the aspect ratio.
+/// Nothing is written to disk.
+pub fn thumb(url: &str) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    decode_bounded(&fetch(url)?, MAX_WIDTH)
 }
 
 /// A preview cropped and smoothly resized to exactly `width`×`height`.
@@ -34,10 +34,22 @@ pub fn cover(
     ))
 }
 
-/// The enlarged view of one preview image.
-pub fn full(url: &str, cache: &Path) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
-    let bytes = cached_bytes(url, cache)?;
-    decode_bounded(&bytes, 1280)
+/// The enlarged view of one preview image, not kept on disk.
+pub fn full(url: &str) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    decode_bounded(&fetch(url)?, 1280)
+}
+
+/// Delete the cached files of `cache` whose URL is not in `keep`.
+pub fn prune(cache: &Path, keep: &[&str]) {
+    let keep: std::collections::HashSet<String> = keep.iter().map(|u| cache_name(u)).collect();
+    let Ok(entries) = fs::read_dir(cache) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if !keep.contains(entry.file_name().to_string_lossy().as_ref()) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
 }
 
 /// Download `url` into the cache (once) and return it as a file that keeps
@@ -70,22 +82,26 @@ fn cached_bytes(url: &str, cache: &Path) -> Result<Vec<u8>, String> {
         Ok(bytes) => Ok(bytes),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             fs::create_dir_all(cache).map_err(|e| e.to_string())?;
-            let mut response = crate::gamebanana::agent()
-                .get(url)
-                .call()
-                .map_err(|e| e.to_string())?;
-            let bytes = response
-                .body_mut()
-                .read_to_vec()
-                .map_err(|e| e.to_string())?;
-            if bytes.len() as u64 > MAX_BYTES {
-                return Err("thumbnail too large".into());
-            }
+            let bytes = fetch(url)?;
             fs::write(&file, &bytes).map_err(|e| e.to_string())?;
             Ok(bytes)
         }
         Err(e) => Err(e.to_string()),
     }
+}
+
+fn fetch(url: &str) -> Result<Vec<u8>, String> {
+    let mut response = crate::gamebanana::agent()
+        .get(url)
+        .call()
+        .map_err(|e| e.to_string())?;
+    let bytes = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_BYTES)
+        .read_to_vec()
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
 }
 
 /// Decode image bytes and downscale to at most `max_width` px wide.
@@ -137,6 +153,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn prune_keeps_only_listed_urls() {
+        let tmp = tempfile::tempdir().unwrap();
+        for url in ["https://a/1.jpg", "https://a/2.jpg"] {
+            fs::write(tmp.path().join(cache_name(url)), b"x").unwrap();
+        }
+        prune(tmp.path(), &["https://a/2.jpg"]);
+        assert!(!tmp.path().join(cache_name("https://a/1.jpg")).exists());
+        assert!(tmp.path().join(cache_name("https://a/2.jpg")).exists());
+        prune(&tmp.path().join("missing"), &[]);
+    }
+
+    #[test]
     fn blur_shrinks_and_darkens() {
         let shot = image::RgbaImage::from_fn(64, 40, |x, _| {
             if x % 2 == 0 { image::Rgba([240, 230, 210, 255]) } else { image::Rgba([40, 40, 40, 255]) }
@@ -185,20 +213,21 @@ mod tests {
     }
 
     #[test]
-    fn thumb_is_bounded() {
+    fn thumb_is_bounded_and_not_written() {
         let url = serve_once(png_bytes(2000, 100));
-        let tmp = tempfile::tempdir().unwrap();
-        let cache = tmp.path().join("thumbs");
-
-        let buffer = thumb(&url, &cache).unwrap();
+        let buffer = thumb(&url).unwrap();
         assert_eq!(buffer.width(), 320);
-        assert!(buffer.height() <= 320);
         assert_eq!(buffer.height(), 16);
+    }
 
-        // Second call must succeed from the cache alone (server is gone).
-        let cached = thumb(&url, &cache).unwrap();
-        assert_eq!(cached.width(), 320);
-        assert_eq!(cached.height(), 16);
+    #[test]
+    fn cover_keeps_its_copy() {
+        let url = serve_once(png_bytes(200, 100));
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("pictures");
+        assert_eq!(cover(&url, &cache, 40, 30).unwrap().width(), 40);
+        // Second call from the disk alone (the server is gone).
+        assert_eq!(cover(&url, &cache, 40, 30).unwrap().height(), 30);
     }
 
     #[test]
