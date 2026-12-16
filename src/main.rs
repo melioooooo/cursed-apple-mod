@@ -32,6 +32,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use slint::{Image, ModelRc, VecModel};
 
@@ -54,6 +56,8 @@ struct App {
     dmm: Option<Vec<dmm::DmmMod>>,
     /// One import or DMM takeover at a time.
     busy: bool,
+    /// Set by the Share page's cancel button during a friend's setup import.
+    import_cancel: Option<Arc<AtomicBool>>,
     portraits: RefCell<assets::Portraits>,
     /// Mod preview pictures by URL, and the mods already asked for one.
     pictures: RefCell<std::collections::HashMap<String, Image>>,
@@ -232,6 +236,7 @@ fn main() -> Result<(), slint::PlatformError> {
         first_run,
         dmm,
         busy: false,
+        import_cancel: None,
         portraits: Default::default(),
         pictures: Default::default(),
         asked: Default::default(),
@@ -301,9 +306,6 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.window().set_size(slint::LogicalSize::new(w, h));
     }
     refresh_all(&ui, &app);
-    if ui.get_share_export_path().is_empty() {
-        ui.set_share_export_path(default_export_path().display().to_string().into());
-    }
 
     let state = Rc::new(RefCell::new(app));
     STATE.with(|s| s.set(state.clone()).ok());
@@ -314,12 +316,10 @@ fn main() -> Result<(), slint::PlatformError> {
     #[cfg(debug_assertions)]
     {
         if let Ok(path) = std::env::var("CURSED_EXPORT") {
-            ui.set_share_export_path(path.into());
-            export_share(&ui, &mut state.borrow_mut());
+            export_share(&ui, &mut state.borrow_mut(), PathBuf::from(path));
         }
         if let Ok(path) = std::env::var("CURSED_IMPORT") {
-            ui.set_share_import_path(path.into());
-            import_share(&ui, &mut state.borrow_mut());
+            import_share(&ui, &mut state.borrow_mut(), path);
         }
         // Saves an image of our own window only, then quits.
         if let Ok(path) = std::env::var("CURSED_SNAPSHOT") {
@@ -1154,9 +1154,26 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let state = state.clone();
         let weak = ui.as_weak();
         move || {
-            let mut app = state.borrow_mut();
             let Some(ui) = weak.upgrade() else { return };
-            export_share(&ui, &mut app);
+            {
+                let mut app = state.borrow_mut();
+                if app.busy {
+                    return;
+                }
+                app.clear_notice();
+                ui.set_share_export_done(false);
+                ui.set_share_export_summary("".into());
+                show_notice(&ui, &app);
+            }
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let picked = local::save_file("cursed-apple-mods.cursed");
+                on_ui(&weak, move |ui, app| {
+                    if let Some(path) = picked {
+                        export_share(ui, app, PathBuf::from(path));
+                    }
+                });
+            });
         }
     });
 
@@ -1164,9 +1181,35 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let state = state.clone();
         let weak = ui.as_weak();
         move || {
-            let mut app = state.borrow_mut();
             let Some(ui) = weak.upgrade() else { return };
-            import_share(&ui, &mut app);
+            {
+                let mut app = state.borrow_mut();
+                if app.busy {
+                    return;
+                }
+                app.clear_notice();
+                ui.set_share_import_summary("".into());
+                show_notice(&ui, &app);
+            }
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let picked = local::pick_file_with(&["cursed"]);
+                on_ui(&weak, move |ui, app| {
+                    if let Some(path) = picked {
+                        import_share(ui, app, path);
+                    }
+                });
+            });
+        }
+    });
+
+    ui.on_share_cancel({
+        let state = state.clone();
+        move || {
+            let flag = state.borrow().import_cancel.clone();
+            if let Some(flag) = flag {
+                flag.store(true, Ordering::Relaxed);
+            }
         }
     });
 
@@ -1307,25 +1350,28 @@ fn takeover_dmm(weak: &slint::Weak<AppWindow>, state: &Rc<RefCell<App>>) {
     });
 }
 
-fn default_export_path() -> PathBuf {
-    dirs::download_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("cursed-apple-mods.cursed")
+/// "Config de max" for /x/max.cursed: the imported setup's profile name.
+fn import_profile_name(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "config".into());
+    format!("Config de {stem}")
 }
 
-fn export_share(ui: &AppWindow, app: &mut App) {
+fn export_share(ui: &AppWindow, app: &mut App, mut path: PathBuf) {
     app.clear_notice();
-    let input = ui.get_share_export_path().trim().to_string();
-    let mut path = if input.is_empty() {
-        default_export_path()
-    } else {
-        PathBuf::from(input)
-    };
     if !path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("cursed"))
     {
-        path.set_extension("cursed");
+        let mut name = path
+            .file_name()
+            .map(|n| n.to_os_string())
+            .unwrap_or_default();
+        name.push(".cursed");
+        path.set_file_name(name);
     }
     match share::write(&path, &app.lib, &app.settings.cfg) {
         Ok(skipped) => {
@@ -1335,15 +1381,13 @@ fn export_share(ui: &AppWindow, app: &mut App) {
                 .iter()
                 .filter(|m| matches!(m.source, library::Source::GameBanana { .. }))
                 .count();
-            let mut summary = format!("{exported} mod(s) written to\n{}", path.display());
-            if skipped > 0 {
-                summary.push_str(&format!("\n{skipped} local mod(s) not included."));
-            }
-            ui.set_share_export_summary(summary.into());
-            ui.set_share_export_path(path.display().to_string().into());
+            ui.set_share_export_done(true);
+            ui.set_share_exported(exported as i32);
+            ui.set_share_skipped(skipped as i32);
             app.say_code("shared", exported.to_string());
         }
         Err(e) => {
+            ui.set_share_export_done(false);
             ui.set_share_export_summary(format!("Could not write the file: {e}").into());
             app.notice = Some((format!("Could not write the .cursed file: {e}"), true));
         }
@@ -1351,14 +1395,9 @@ fn export_share(ui: &AppWindow, app: &mut App) {
     show_notice(ui, app);
 }
 
-fn import_share(ui: &AppWindow, app: &mut App) {
+fn import_share(ui: &AppWindow, app: &mut App, input: String) {
     app.clear_notice();
     if app.busy {
-        return;
-    }
-    let input = ui.get_share_import_path().trim().to_string();
-    if input.is_empty() {
-        ui.set_share_import_summary("Choose a .cursed file first.".into());
         return;
     }
     if app.game.is_none() {
@@ -1381,12 +1420,6 @@ fn import_share(ui: &AppWindow, app: &mut App) {
         }
     };
     let plan = share::plan(&file, &app.lib);
-    let summary = format!(
-        "{} mod(s) to download, {} already installed.",
-        plan.download.len(),
-        plan.already.len()
-    );
-    ui.set_share_import_summary(summary.into());
 
     let cfg_state = file.cfg.clone();
     let mut jobs: Vec<PendingImport> = plan
@@ -1397,19 +1430,26 @@ fn import_share(ui: &AppWindow, app: &mut App) {
     let to_download = plan.download;
     let total = to_download.len();
     let work_root = app.cache.join("import");
+    let cancel = Arc::new(AtomicBool::new(false));
     app.busy = true;
+    app.import_cancel = Some(cancel.clone());
     ui.set_share_busy(true);
+    ui.set_share_total(total as i32);
+    ui.set_share_step(0);
+    ui.set_share_import_summary("".into());
 
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let mut errors = Vec::new();
+        let mut cancelled = false;
         for (index, shared) in to_download.into_iter().enumerate() {
-            let label = shared.name.clone();
+            if cancel.load(Ordering::Relaxed) {
+                cancelled = true;
+                break;
+            }
             let position = index + 1;
             on_ui(&weak, move |ui, _| {
-                ui.set_share_import_summary(
-                    format!("Downloading {label} ({position} of {total})…").into(),
-                );
+                ui.set_share_step(position as i32);
             });
             match fetch_shared_mod(&shared, &work_root) {
                 Ok((profile, files, prepared)) => {
@@ -1423,8 +1463,11 @@ fn import_share(ui: &AppWindow, app: &mut App) {
                 Err(e) => errors.push(e),
             }
         }
+        if cancel.load(Ordering::Relaxed) {
+            cancelled = true;
+        }
         on_ui(&weak, move |ui, app| {
-            finish_import(ui, app, jobs, cfg_state, errors, &input);
+            finish_import(ui, app, jobs, cfg_state, errors, &input, cancelled);
         });
     });
 }
@@ -1487,8 +1530,10 @@ fn finish_import(
     cfg_state: cfg::CfgState,
     mut errors: Vec<String>,
     source: &str,
+    cancelled: bool,
 ) {
     app.busy = false;
+    app.import_cancel = None;
     ui.set_share_busy(false);
     let Some(game) = app.game.clone() else {
         app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
@@ -1496,19 +1541,12 @@ fn finish_import(
     };
 
     jobs.sort_by_key(PendingImport::order);
-    let mut installed = 0usize;
-    let mut toggled = 0usize;
+    let mut downloaded = 0usize;
+    // (library id, shared entry) in the shared file's order.
+    let mut resolved: Vec<(String, share::SharedMod)> = Vec::new();
     for job in jobs {
         match job {
-            PendingImport::Existing(id, shared) => {
-                if let Some(installed) = app.lib.mods.iter_mut().find(|m| m.id == id) {
-                    installed.order = shared.order;
-                }
-                match app.lib.set_enabled(&id, shared.enabled, &game) {
-                    Ok(()) => toggled += 1,
-                    Err(e) => errors.push(format!("{}: {e}", shared.name)),
-                }
-            }
+            PendingImport::Existing(id, shared) => resolved.push((id, shared)),
             PendingImport::Downloaded(profile, files, prepared, shared) => {
                 let source = library::Source::GameBanana {
                     mod_id: profile.summary.id,
@@ -1538,20 +1576,45 @@ fn finish_import(
                     }
                 };
                 if let Some(id) = id {
-                    if let Some(installed) = app.lib.mods.iter_mut().find(|m| m.id == id) {
-                        installed.order = shared.order;
-                    }
-                    match app.lib.set_enabled(&id, shared.enabled, &game) {
-                        Ok(()) => installed += 1,
-                        Err(e) => errors.push(format!("{}: {e}", profile.summary.name)),
-                    }
+                    downloaded += 1;
+                    resolved.push((id, shared));
                 }
             }
         }
     }
-    let _ = app.lib.sync(&game);
     // Extracted VPKs have been moved into the store; drop the temp tree.
     let _ = std::fs::remove_dir_all(app.cache.join("import"));
+
+    if cancelled {
+        // Keep what was already downloaded (installed in the library, off),
+        // leave the current profile, add-ons folder and FPS settings alone.
+        let _ = app.lib.sync(&game);
+        refresh_library(ui, app);
+        show_notice(ui, app);
+        ui.set_share_import_summary("".into());
+        app.say_code("import-cancelled", downloaded.to_string());
+        return show_notice(ui, app);
+    }
+
+    let name = app.lib.unique_name(&import_profile_name(Path::new(source)));
+    let enabled: Vec<String> = resolved
+        .iter()
+        .filter(|(_, shared)| shared.enabled)
+        .map(|(id, _)| id.clone())
+        .collect();
+    let mut activated = None;
+    match app.lib.create_profile_with(&name, enabled) {
+        Ok(index) => {
+            let created = app.lib.profiles()[index].name.clone();
+            match app.lib.switch_profile(index, &game) {
+                Ok(()) => {
+                    activated = Some(created);
+                }
+                Err(e) => errors.push(e.to_string()),
+            }
+        }
+        Err(e) => errors.push(e.to_string()),
+    }
 
     app.settings.cfg = cfg_state;
     if let Err(e) = cfg::write(&game, &app.settings.cfg) {
@@ -1559,26 +1622,16 @@ fn finish_import(
     }
     save_settings(app);
 
-    let mut summary = format!(
-        "Imported {installed} new mod(s), updated {toggled} installed mod(s), FPS settings applied."
-    );
-    // `installed` and `toggled` count attempted rows; say so when it is empty.
-    if installed == 0 && toggled == 0 && errors.is_empty() {
-        summary = "Nothing to install: the file is empty or its mods are already gone.".into();
-    }
-    if !errors.is_empty() {
-        summary.push_str(&format!(
-            "\n{} problem(s): {}",
-            errors.len(),
-            errors.join(" · ")
-        ));
-    }
-    ui.set_share_import_summary(summary.clone().into());
-    app.notice = if errors.is_empty() {
-        Some((format!("Imported {}", source), false))
+    if errors.is_empty() {
+        ui.set_share_import_summary("".into());
+        if let Some(created) = activated {
+            app.say_code("profile-on", created);
+        }
     } else {
-        Some((summary, true))
-    };
+        let summary = format!("{} problem(s): {}", errors.len(), errors.join(" · "));
+        ui.set_share_import_summary(summary.clone().into());
+        app.notice = Some((summary, true));
+    }
     refresh_library(ui, app);
     refresh_cfg(ui, app);
     show_notice(ui, app);
@@ -2518,6 +2571,26 @@ mod tests {
             assert!(matches(m, ""));
             assert!(matches(m, "   "));
         }
+    }
+
+    #[test]
+    fn import_profile_names() {
+        assert_eq!(
+            import_profile_name(Path::new("/x/max.cursed")),
+            "Config de max"
+        );
+        assert_eq!(
+            import_profile_name(Path::new("/x/fun setup.cursed")),
+            "Config de fun setup"
+        );
+        let tmp = tempfile::tempdir().unwrap();
+        let mut lib = Library::load(tmp.path()).unwrap();
+        let first = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed")));
+        assert_eq!(first, "Config de max");
+        let index = lib.create_profile_with(&first, Vec::new()).unwrap();
+        assert_eq!(lib.profiles()[index].name, "Config de max");
+        let second = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed")));
+        assert_eq!(second, "Config de max (2)");
     }
 
     /// Real network and game file, read only: every published config parses.

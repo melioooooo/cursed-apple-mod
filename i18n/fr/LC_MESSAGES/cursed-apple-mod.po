@@ -145,35 +145,35 @@ msgstr "Données : {}"
 msgid "Cache: {}"
 msgstr "Cache : {}"
 
-msgid "A .cursed file keeps your GameBanana mods and FPS settings. Send it to a friend: their app downloads the mods again and restores the same list. Local mods stay on your disk and are not included."
-msgstr "Un fichier .cursed garde tes mods GameBanana et tes réglages FPS. Envoie-le à un ami : son appli retélécharge les mods et remet la même liste. Les mods locaux restent sur ton disque et ne sont pas inclus."
+msgid "Your GameBanana mods and your FPS setting in one small file. Send it to a friend: their app downloads the mods again and adds your setup as a new profile. Mods from your PC stay on your disk and are not included."
+msgstr "Tes mods GameBanana et ton réglage FPS dans un petit fichier. Envoie-le à un ami : son appli retélécharge les mods et ajoute ta config comme nouveau profil. Les mods de ton PC restent sur ton disque et ne sont pas inclus."
 
-msgid "EXPORT"
-msgstr "EXPORTER"
+msgid "SEND MY SETUP"
+msgstr "ENVOYER MA CONFIG"
 
-msgid "Write a file from the current library and FPS tier."
-msgstr "Écrire un fichier depuis la bibliothèque et le cran FPS actuels."
+msgid "Your current profile is saved to a file of your choice."
+msgstr "Ton profil actuel est enregistré dans le fichier de ton choix."
 
-msgid "Path to the .cursed file"
-msgstr "Chemin du fichier .cursed"
+msgid "Send my setup"
+msgstr "Envoyer ma config"
 
-msgid "Write file"
-msgstr "Écrire"
+msgid "{} mod(s) on your PC are not included"
+msgstr "{} mod(s) de ton PC ne sont pas inclus"
 
-msgid "IMPORT"
-msgstr "IMPORTER"
+msgid "LOAD A FRIEND'S SETUP"
+msgstr "CHARGER LA CONFIG D'UN POTE"
 
-msgid "Choose a .cursed file: missing mods are downloaded, installed mods are toggled, and the FPS tier is written."
-msgstr "Choisis un fichier .cursed : les mods manquants sont téléchargés, les mods installés sont activés ou désactivés, et le cran FPS est écrit."
+msgid "Pick a file a friend sent you. Missing mods are downloaded and the setup is added as a new profile; your own profiles stay as they are."
+msgstr "Choisis un fichier qu'un pote t'a envoyé. Les mods manquants sont téléchargés et la config est ajoutée comme nouveau profil ; tes propres profils restent tels quels."
 
-msgid "Importing…"
-msgstr "Import en cours…"
+msgid "Load a friend's setup"
+msgstr "Charger la config d'un pote"
 
-msgid "Import"
-msgstr "Importer"
+msgid "mod {} on {}"
+msgstr "mod {} sur {}"
 
-msgid "The file is plain JSON: mod ids, file ids and the cfg block. Nothing from the game is copied."
-msgstr "Le fichier est du JSON simple : ids de mods, ids de fichiers et bloc cfg. Rien du jeu n'est copié."
+msgid "Mods are downloaded again from GameBanana on the other PC. Nothing from the game is copied."
+msgstr "Les mods sont retéléchargés depuis GameBanana sur l'autre PC. Rien du jeu n'est copié."
 
 msgid "Installed"
 msgstr "Installé"
@@ -816,6 +816,9 @@ msgstr "{} mod(s) partagés"
 
 msgid "Imported {}"
 msgstr "Importé : {}"
+
+msgid "Import cancelled: {} downloaded mod(s) kept"
+msgstr "Import annulé : {} mod(s) téléchargé(s) conservé(s)"
 
 msgid "Search my mods"
 msgstr "Chercher dans mes mods"

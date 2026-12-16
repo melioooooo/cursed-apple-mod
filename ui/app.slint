@@ -304,6 +304,7 @@ export component AppWindow inherits Window {
         : root.notice-code == "updated" ? @tr("{} updated", root.notice-arg)
         : root.notice-code == "shared" ? @tr("{} mod(s) shared", root.notice-arg)
         : root.notice-code == "imported" ? @tr("Imported {}", root.notice-arg)
+        : root.notice-code == "import-cancelled" ? @tr("Import cancelled: {} downloaded mod(s) kept", root.notice-arg)
         : root.notice;
     in-out property <bool> game-running: false;
     in-out property <string> update-version: "";
@@ -319,11 +320,14 @@ export component AppWindow inherits Window {
     in-out property <bool> onboarding-busy: false;
     in-out property <string> onboarding-status: "";
 
-    in-out property <string> share-export-path: "";
-    in-out property <string> share-import-path: "";
     in-out property <string> share-export-summary: "";
     in-out property <string> share-import-summary: "";
     in-out property <bool> share-busy: false;
+    in-out property <bool> share-export-done: false;
+    in-out property <int> share-exported: 0;
+    in-out property <int> share-skipped: 0;
+    in-out property <int> share-step: 0;
+    in-out property <int> share-total: 0;
 
     in-out property <[StoreCard]> store-cards;
     in-out property <[Category]> store-categories;
@@ -392,6 +396,7 @@ export component AppWindow inherits Window {
 
     callback share-export();
     callback share-import();
+    callback share-cancel();
 
     callback onboard-detect();
     callback onboard-use-path(string);
@@ -536,16 +541,22 @@ export component AppWindow inherits Window {
             } }
 
             if root.page == 4: Reveal { SharePage {
-                export-path <=> root.share-export-path;
-                import-path <=> root.share-import-path;
-                export-summary: root.share-export-summary;
-                import-summary: root.share-import-summary;
+                export-error: root.share-export-summary;
+                import-error: root.share-import-summary;
+                export-done: root.share-export-done;
+                exported: root.share-exported;
+                skipped: root.share-skipped;
                 busy: root.share-busy;
+                step: root.share-step;
+                total: root.share-total;
                 export => {
                     root.share-export();
                 }
                 import => {
                     root.share-import();
+                }
+                cancel => {
+                    root.share-cancel();
                 }
             } }
 

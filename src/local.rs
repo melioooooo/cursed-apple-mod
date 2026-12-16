@@ -73,24 +73,70 @@ pub fn helper(program: &str) -> Command {
 /// The system's own file dialog, run as a separate program so it costs the
 /// app no memory. `None` when cancelled or when there is no dialog tool.
 pub fn pick_file() -> Option<String> {
+    pick_file_with(&["vpk", "zip", "7z", "rar"])
+}
+
+/// Open dialog restricted to the given extensions (no leading dot).
+pub fn pick_file_with(filter: &[&str]) -> Option<String> {
+    let run = |program: &str, args: &[&str]| {
+        let out = helper(program).args(args).output().ok()?;
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        Some((out.status.success() && !path.is_empty()).then_some(path))
+    };
+    let patterns: Vec<String> = filter.iter().map(|ext| format!("*.{ext}")).collect();
+    if cfg!(windows) {
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+            $d = New-Object System.Windows.Forms.OpenFileDialog; \
+            $d.Filter = 'Files|{}'; \
+            if ($d.ShowDialog() -eq 'OK') {{ $d.FileName }}",
+            patterns.join(";")
+        );
+        return run("powershell", &["-NoProfile", "-STA", "-Command", &script])?;
+    }
+    let kdialog_filter = patterns.join(" ");
+    let zenity_filter = patterns.join(" ");
+    // The first dialog tool that exists answers, cancel included.
+    run("kdialog", &["--getopenfilename", ".", &kdialog_filter])
+        .or_else(|| run("zenity", &["--file-selection", "--file-filter", &zenity_filter]))?
+}
+
+/// "Save as" dialog, started at `default_name` in the Downloads folder.
+/// `None` when cancelled or when there is no dialog tool.
+pub fn save_file(default_name: &str) -> Option<String> {
     let run = |program: &str, args: &[&str]| {
         let out = helper(program).args(args).output().ok()?;
         let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
         Some((out.status.success() && !path.is_empty()).then_some(path))
     };
     if cfg!(windows) {
-        let script = "Add-Type -AssemblyName System.Windows.Forms; \
-            $d = New-Object System.Windows.Forms.OpenFileDialog; \
-            $d.Filter = 'Mods|*.vpk;*.zip;*.7z;*.rar'; \
-            if ($d.ShowDialog() -eq 'OK') { $d.FileName }";
-        return run("powershell", &["-NoProfile", "-STA", "-Command", script])?;
+        let escaped = default_name.replace('\'', "''");
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+            $d = New-Object System.Windows.Forms.SaveFileDialog; \
+            $d.FileName = '{escaped}'; \
+            $d.Filter = 'Cursed Apple setup|*.cursed'; \
+            if ($d.ShowDialog() -eq 'OK') {{ $d.FileName }}"
+        );
+        return run("powershell", &["-NoProfile", "-STA", "-Command", &script])?;
     }
-    // The first dialog tool that exists answers, cancel included.
-    run(
-        "kdialog",
-        &["--getopenfilename", ".", "*.vpk *.zip *.7z *.rar"],
-    )
-    .or_else(|| run("zenity", &["--file-selection"]))?
+    let folder = dirs::download_dir().unwrap_or_else(|| PathBuf::from("."));
+    let start = folder.join(default_name).display().to_string();
+    let filter = format!("--filename={start}");
+    run("kdialog", &["--getsavefilename", &start, "*.cursed"])
+        .or_else(|| {
+            run(
+                "zenity",
+                &[
+                    "--file-selection",
+                    "--save",
+                    "--confirm-overwrite",
+                    "--file-filter",
+                    "*.cursed",
+                    &filter,
+                ],
+            )
+        })?
 }
 
 #[cfg(test)]
