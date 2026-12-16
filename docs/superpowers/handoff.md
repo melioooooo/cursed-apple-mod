@@ -32,6 +32,10 @@ cités plus bas.
   - 11 : animations (Accueil aussi en `Reveal`, survol des cartes de la
     Boutique avec bord + soulèvement 3 px), mesure RAM, `README.md`,
     `docs/STATUS.md`, ce handoff.
+- **Ajustements du 2026-12-16** : import automatique des polices et des
+  portraits dans `data/assets/` (`assets::load_fonts`, `Portraits::new`),
+  rails de la Boutique en papier froissé (`CrumpledPaper` dans
+  `ui/widgets.slint`, utilisé par `ui/store.slint`).
 - **DA « La planque »** (plan `docs/superpowers/plans/2026-12-15-da-planque.md`,
   D1 à D6) : faite et commitée avant la refonte.
 - **Release v0.2.0 : préparée, pas publiée.** Le commit `chore: v0.2.0`
@@ -46,7 +50,11 @@ cités plus bas.
   propre.
 - Captures debug `CURSED_PAGE=0,1,2` conformes (Accueil, Mes mods, Boutique),
   menu des profils ouvert, survol d'une tuile de la Boutique : bord noir et
-  tuile soulevée de 3 px.
+  tuile soulevée de 3 px. Avec le vrai dossier Deadlock : 44 cartes de héros et
+  4 polices importées dans `assets/` (test ignoré `assets::tests::real` et
+  captures Mes mods / Boutique avec les vrais visuels et les rails en papier
+  froissé). `Portraits` relit ses PNG sans dossier de jeu ; `load_fonts` retombe
+  sur le dossier du jeu si la copie échoue.
 - Bascule de profil réelle sur binaire release (fixture à 2 profils, clic
   XTEST) : « Principal » → « Fun », `active` passe à 1, mods 3–4 activés,
   paks resynchronisés.
@@ -57,11 +65,13 @@ cités plus bas.
 
 ## À vérifier avant la release
 
-Pas d'install de Deadlock sur la machine de dev : jamais vu en vrai les
-portraits de héros (grille de Mes mods, carte du héros, choix du héros en
-boutique), les polices du jeu, ni le flou derrière la fiche. À tester sur une
-machine avec le jeu. Windows n'a jamais été utilisé par une personne. Le plein
-écran 1080p n'a pas été remesuré après la refonte.
+Deadlock est installé sur la machine de dev
+(`/home/elio/.steam/steam/steamapps/common/Deadlock`) : les 44 portraits et les
+4 polices ont été importés et vérifiés. Restent à tester sur une machine avec
+le jeu : le flou derrière la fiche, les crans et configs FPS en jeu, la
+comparaison du `gameinfo.gi` réel, la bascule FR sur session déverrouillée et
+les binaires de release Linux/Windows. Windows n'a jamais été utilisé par une
+personne. Le plein écran 1080p n'a pas été remesuré après la refonte.
 
 ## Outils de vérification sans le jeu
 
@@ -78,6 +88,12 @@ env XDG_DATA_HOME=$O/share XDG_CACHE_HOME=$O/cache XDG_CONFIG_HOME=$O/config \
   CURSED_GAME_DIR=$O/Deadlock CURSED_PAGE=1 CURSED_SIZE=1200x800 \
   CURSED_SNAPSHOT=/tmp/shot.png LANG=fr_FR.UTF-8 LANGUAGE=fr cargo run
 ```
+
+Un faux dossier de jeu ne fournit ni polices ni cartes : pour voir les vrais
+visuels sans toucher à l'installation réelle, fabriquer un dossier avec
+`game/citadel/addons/`, `gameinfo.gi`, `panorama/fonts` et `pak01_*.vpk` liés
+en symbolique vers le vrai Deadlock, et le passer à `CURSED_GAME_DIR` avec des
+XDG séparés (le cache d'images est dans `data/assets/heroes/`).
 
 Pour piloter le **binaire release** (sans `CURSED_INPUT`) sur X11
 (`env -u WAYLAND_DISPLAY`) : le lancement release est unique par dossier de

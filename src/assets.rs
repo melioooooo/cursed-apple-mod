@@ -1,11 +1,13 @@
-//! Deadlock fonts and hero portraits, read from the player's install at launch
-//! (never shipped).
+//! Deadlock fonts and hero portraits, imported once from the player's install
+//! into the app's data folder and then read from there (never shipped).
 //!
 //! Fonts sit as plain files in `game/citadel/panorama/fonts/`. Hero cards are
-//! uncompressed BGRA textures in `pak01_dir.vpk`, named by codename.
+//! uncompressed BGRA textures in `pak01_dir.vpk`, named by codename; the app
+//! keeps a PNG copy of each card under `data/assets/heroes/`.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use image::imageops::FilterType;
 use slint::{Image, Rgba8Pixel, SharedPixelBuffer};
@@ -32,8 +34,25 @@ const INK: [u8; 3] = [236, 227, 204];
 /// Twice the size shown in the library, for HiDPI screens.
 const THUMB: (u32, u32) = (60, 84);
 
-pub fn font_files(game: &GamePaths) -> Vec<PathBuf> {
-    let dir = game.citadel().join("panorama").join("fonts");
+fn game_fonts_dir(game: &GamePaths) -> PathBuf {
+    game.citadel().join("panorama").join("fonts")
+}
+
+fn assets_dir(data: &Path) -> PathBuf {
+    data.join("assets")
+}
+
+fn cache_fonts_dir(data: &Path) -> PathBuf {
+    assets_dir(data).join("fonts")
+}
+
+fn cache_heroes_dir(data: &Path) -> PathBuf {
+    assets_dir(data).join("heroes")
+}
+
+/// Fonts available in the game install.
+pub fn game_font_files(game: &GamePaths) -> Vec<PathBuf> {
+    let dir = game_fonts_dir(game);
     FONTS
         .iter()
         .map(|name| dir.join(name))
@@ -41,38 +60,122 @@ pub fn font_files(game: &GamePaths) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Register the game fonts with Slint. Returns how many files loaded; 0 means
-/// the theme falls back to the system font, with no error.
-pub fn register_fonts(game: &GamePaths) -> usize {
-    let files = font_files(game);
+/// Fonts already imported into the app's data folder.
+pub fn font_files(data: &Path) -> Vec<PathBuf> {
+    let dir = cache_fonts_dir(data);
+    FONTS
+        .iter()
+        .map(|name| dir.join(name))
+        .filter(|path| path.is_file())
+        .collect()
+}
+
+/// Copy the game fonts into the app's data folder, so they load on every
+/// launch even before the game folder is resolved again.
+pub fn import_fonts(game: &GamePaths, data: &Path) -> usize {
+    let source = game_fonts_dir(game);
+    let target = cache_fonts_dir(data);
+    for name in FONTS {
+        let from = source.join(name);
+        let to = target.join(name);
+        let same_size = match (std::fs::metadata(&from), std::fs::metadata(&to)) {
+            (Ok(a), Ok(b)) => a.len() == b.len(),
+            _ => false,
+        };
+        if same_size {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&from) else {
+            continue;
+        };
+        if std::fs::create_dir_all(&target).is_err() {
+            break;
+        }
+        let temp = to.with_extension("part");
+        if std::fs::write(&temp, &bytes).is_err() {
+            let _ = std::fs::remove_file(&temp);
+            continue;
+        }
+        if std::fs::rename(&temp, &to).is_err() {
+            let _ = std::fs::remove_file(&to);
+            if std::fs::rename(&temp, &to).is_err() {
+                let _ = std::fs::remove_file(&temp);
+            }
+        }
+    }
+    font_files(data).len()
+}
+
+/// Import the game fonts (when the game is known) and register them with
+/// Slint. If copying fails, register straight from the game folder. Returns
+/// how many font files are loaded; 0 means the theme falls back to the system
+/// font, with no error.
+pub fn load_fonts(game: Option<&GamePaths>, data: &Path) -> usize {
+    if let Some(game) = game {
+        import_fonts(game, data);
+    }
+    let mut files = font_files(data);
+    if files.is_empty()
+        && let Some(game) = game
+    {
+        files = game_font_files(game);
+    }
     if files.is_empty() {
         return 0;
     }
+    static REGISTERED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    let mut registered = REGISTERED.lock().unwrap_or_else(|e| e.into_inner());
     let mut collection = slint::fontique_012::shared_collection();
-    files
-        .iter()
-        .filter_map(|path| std::fs::read(path).ok())
-        .map(|bytes| slint::fontique_012::fontique::Blob::new(std::sync::Arc::new(bytes)))
-        .filter(|blob| !collection.register_fonts(blob.clone(), None).is_empty())
-        .count()
+    let mut ready = 0;
+    for path in &files {
+        if registered.contains(path) {
+            ready += 1;
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(path) else {
+            continue;
+        };
+        let blob = slint::fontique_012::fontique::Blob::new(std::sync::Arc::new(bytes));
+        if !collection.register_fonts(blob, None).is_empty() {
+            registered.push(path.clone());
+            ready += 1;
+        }
+    }
+    ready
 }
 
-/// Portraits for one game folder: the card list is read once, each hero
-/// decoded once. Reset it when the folder changes.
+/// Portraits for one game folder: cards live as PNG copies in the app's data
+/// folder; the card list is read once, each hero decoded once. Reset it when
+/// the folder changes.
 #[derive(Default)]
 pub struct Portraits {
+    dir: PathBuf,
+    source_stamp: Option<String>,
     index: Option<(Vec<VpkEntry>, u64)>,
     cache: HashMap<(String, u32, u32), Image>,
 }
 
 impl Portraits {
+    pub fn new(data: &Path) -> Self {
+        Self {
+            dir: cache_heroes_dir(data),
+            ..Default::default()
+        }
+    }
+
     /// The hero's card, or an empty image (the UI then keeps just the name).
-    pub fn get(&mut self, game: &GamePaths, hero: &str) -> Image {
+    pub fn get(&mut self, game: Option<&GamePaths>, hero: &str) -> Image {
         self.sized(game, hero, THUMB.0, THUMB.1)
     }
 
     /// The card cut to exactly `width`×`height`, keeping its top (the face).
-    pub fn sized(&mut self, game: &GamePaths, hero: &str, width: u32, height: u32) -> Image {
+    pub fn sized(
+        &mut self,
+        game: Option<&GamePaths>,
+        hero: &str,
+        width: u32,
+        height: u32,
+    ) -> Image {
         let key = hero_key(hero);
         if key.is_empty() {
             return Image::default();
@@ -86,15 +189,92 @@ impl Portraits {
         image
     }
 
-    fn load(&mut self, game: &GamePaths, key: &str, width: u32, height: u32) -> Option<Image> {
+    fn sync_source(&mut self, game: &GamePaths) {
+        // A folder without the game's archive has nothing to import from:
+        // keep the cards already copied here.
         let pak = game.pak01();
-        let (entries, data_start) = self.index.get_or_insert_with(|| {
-            vpk::read_dir_where(&pak, |dir| dir == CARDS).unwrap_or_default()
-        });
-        let wanted = format!("{CARDS}/{}_card_psd.vtex_c", card_name(key));
-        let entry = entries.iter().find(|e| e.path == wanted)?;
-        let full = decode_bgra(&vpk::read_file(&pak, *data_start, entry).ok()?, 1024)?;
+        let Ok(meta) = std::fs::metadata(&pak) else {
+            return;
+        };
+        let stamp = format!(
+            "{}\n{}\n{:?}",
+            game.root.display(),
+            meta.len(),
+            meta.modified().ok()
+        );
+        if self.source_stamp.as_deref() == Some(stamp.as_str()) {
+            return;
+        }
+        let marker = self.dir.join(".source");
+        let old = std::fs::read_to_string(&marker).unwrap_or_default();
+        if old != stamp {
+            if let Ok(entries) = std::fs::read_dir(&self.dir) {
+                for entry in entries.flatten() {
+                    if entry.path().extension().is_some_and(|ext| ext == "png") {
+                        let _ = std::fs::remove_file(entry.path());
+                    }
+                }
+            }
+            if std::fs::create_dir_all(&self.dir).is_ok() {
+                let _ = std::fs::write(&marker, &stamp);
+            }
+            self.index = None;
+        }
+        self.source_stamp = Some(stamp);
+    }
+
+    fn load(
+        &mut self,
+        game: Option<&GamePaths>,
+        key: &str,
+        width: u32,
+        height: u32,
+    ) -> Option<Image> {
+        if let Some(game) = game {
+            self.sync_source(game);
+        }
+        let card = card_name(key);
+        let full = self.read_card(game, card)?;
         Some(Image::from_rgba8(pixels(&fill_top(&full, width, height))))
+    }
+
+    /// Read the card from the app's own PNG copy; extract it from the game VPK
+    /// the first time and keep it for the next launch.
+    fn read_card(&mut self, game: Option<&GamePaths>, card: &str) -> Option<image::RgbaImage> {
+        let file = self.dir.join(format!("{card}.png"));
+        if let Ok(image) = image::open(&file) {
+            return Some(image.to_rgba8());
+        }
+        let game = game?;
+        let pak = game.pak01();
+        let full = {
+            let (entries, data_start) = self.index.get_or_insert_with(|| {
+                vpk::read_dir_where(&pak, |dir| dir == CARDS).unwrap_or_default()
+            });
+            let wanted = format!("{CARDS}/{card}_card_psd.vtex_c");
+            let entry = entries.iter().find(|e| e.path == wanted)?;
+            decode_bgra(&vpk::read_file(&pak, *data_start, entry).ok()?, 1024)?
+        };
+        self.save_card(card, &full);
+        Some(full)
+    }
+
+    fn save_card(&self, card: &str, image: &image::RgbaImage) {
+        if std::fs::create_dir_all(&self.dir).is_err() {
+            return;
+        }
+        let target = self.dir.join(format!("{card}.png"));
+        let temp = self.dir.join(format!("{card}.part.png"));
+        if image.save_with_format(&temp, image::ImageFormat::Png).is_err() {
+            let _ = std::fs::remove_file(&temp);
+            return;
+        }
+        if std::fs::rename(&temp, &target).is_err() {
+            let _ = std::fs::remove_file(&target);
+            if std::fs::rename(&temp, &target).is_err() {
+                let _ = std::fs::remove_file(&temp);
+            }
+        }
     }
 }
 
@@ -269,15 +449,23 @@ mod tests {
     }
 
     #[test]
-    fn finds_only_present_fonts() {
+    fn imports_fonts_into_the_app_data_folder() {
         let tmp = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
         let root = tmp.path().join("Deadlock");
         let fonts = root.join("game/citadel/panorama/fonts");
         std::fs::create_dir_all(&fonts).unwrap();
         std::fs::write(root.join("game/citadel/gameinfo.gi"), "").unwrap();
         std::fs::write(fonts.join("reaver-bold.otf"), b"x").unwrap();
         let game = crate::game::validate(&root).unwrap();
-        assert_eq!(font_files(&game), vec![fonts.join("reaver-bold.otf")]);
+        assert_eq!(game_font_files(&game), vec![fonts.join("reaver-bold.otf")]);
+        assert!(font_files(data.path()).is_empty());
+        assert_eq!(import_fonts(&game, data.path()), 1);
+        let cached = data.path().join("assets/fonts/reaver-bold.otf");
+        assert_eq!(font_files(data.path()), vec![cached.clone()]);
+        assert_eq!(std::fs::read(cached).unwrap(), b"x");
+        // Without a game folder any more, the imported copy is still there.
+        assert_eq!(font_files(data.path()).len(), 1);
     }
 
     #[test]
@@ -308,29 +496,54 @@ mod tests {
     }
 
     #[test]
-    fn finds_card_by_codename() {
+    fn finds_card_by_codename_and_keeps_a_copy() {
         let card = vtex(28, 38, BGRA);
         let (_tmp, game) = fake_game(&[("panorama/images/heroes/bull_card_psd.vtex_c", &card)]);
-        let mut portraits = Portraits::default();
+        let data = tempfile::tempdir().unwrap();
+        let mut portraits = Portraits::new(data.path());
         for name in ["abrams", "atlas", "Abrams", "bull"] {
-            assert_eq!(portraits.get(&game, name).size().width, THUMB.0, "{name}");
+            assert_eq!(
+                portraits.get(Some(&game), name).size().width,
+                THUMB.0,
+                "{name}"
+            );
         }
-        assert_eq!(portraits.get(&game, "haze").size().width, 0);
-        let mini = portraits.sized(&game, "abrams", 16, 16).size();
+        assert_eq!(portraits.get(Some(&game), "haze").size().width, 0);
+        let mini = portraits.sized(Some(&game), "abrams", 16, 16).size();
         assert_eq!((mini.width, mini.height), (16, 16));
+        let copy = data.path().join("assets/heroes/bull.png");
+        assert!(copy.is_file());
+        // A folder without the game's archive must not wipe the copies.
+        std::fs::remove_file(game.pak01()).unwrap();
+        let mut missing_archive = Portraits::new(data.path());
+        assert_eq!(
+            missing_archive.get(Some(&game), "abrams").size().width,
+            THUMB.0
+        );
+        assert!(copy.is_file());
+        // Imported once: no game folder needed on the next launch.
+        let mut offline = Portraits::new(data.path());
+        assert_eq!(offline.get(None, "abrams").size().width, THUMB.0);
     }
 
     #[test]
     #[ignore = "needs a Deadlock install"]
     fn real() {
         let game = crate::game::discover().expect("Deadlock install not found");
-        let mut portraits = Portraits::default();
+        let data = tempfile::tempdir().unwrap();
+        let mut portraits = Portraits::new(data.path());
         // Hero names as GameBanana lists them.
         let missing: Vec<&str> = "Abrams,Apollo,Baba,Bebop,Billy,Calico,Celeste,Deadman Danny,Doorman,Drifter,Dynamo,Graves,Grey Talon,Haze,Holliday,Infernus,Ivy,Kelvin,Lady Geist,Lash,McGinnis,Mina,Mirage,Mo & Krill,Nurse Harrow,Paige,Paradox,Pocket,Rat King,Rem,Seven,Shiv,Silver,Sinclair,Solomon,Venator,Victor,Vindicta,Violet,Viscous,Vyper,Warden,Wraith,Yamato"
             .split(',')
-            .filter(|name| portraits.get(&game, name).size().width == 0)
+            .filter(|name| portraits.get(Some(&game), name).size().width == 0)
             .collect();
         assert!(missing.is_empty(), "no card for {missing:?}");
+        let cards = std::fs::read_dir(data.path().join("assets/heroes"))
+            .unwrap()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
+            .count();
+        assert!(cards >= 44, "only {cards} imported hero cards");
     }
 
     #[test]

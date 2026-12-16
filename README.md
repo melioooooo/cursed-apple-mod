@@ -56,7 +56,7 @@ The app opens `cursed-apple-mod:` links: it registers itself for them on its fir
 
 - `game/citadel/addons/pakNN_dir.vpk` — your enabled mods. Files the app did not place are left alone.
 - `game/citadel/gameinfo.gi` — mod loading and your FPS settings, with a copy kept as `gameinfo.gi.cursed-backup`. After taking over from Deadlock Mod Manager, its compatibility pack is switched off there.
-- Its own data: `~/.local/share/cursed-apple-mod/` and `~/.cache/cursed-apple-mod/` on Linux, `%APPDATA%\cursed-apple-mod\` and `%LOCALAPPDATA%\cursed-apple-mod\` on Windows. Removed mods wait in `trash/` inside the data folder for 7 days.
+- Its own data: `~/.local/share/cursed-apple-mod/` and `~/.cache/cursed-apple-mod/` on Linux, `%APPDATA%\cursed-apple-mod\` and `%LOCALAPPDATA%\cursed-apple-mod\` on Windows. Removed mods wait in `trash/` inside the data folder for 7 days. On the first launch with Deadlock installed, the app imports the hero portraits and the game fonts into `assets/` in its data folder, so they keep working on later launches even before the game folder is checked.
 
 It only talks to GameBanana, to GitHub once per launch to see whether a newer version is out and, after an update, to read its release notes. No account, no telemetry. What the app did and the errors it met go to `cursed-apple-mod.log` in its cache folder (*Settings → Open the log*), kept under ~1 MB; attach it to a bug report.
 
@@ -74,7 +74,7 @@ The app is MIT (see `LICENSE`). It statically links the UnRAR source to read RAR
 
 > UnRAR source code may be used in any software to handle RAR archives without limitations free of charge, but cannot be used to develop RAR (WinRAR) compatible archiver and to re-create RAR compression algorithm, which is proprietary. Distribution of modified UnRAR source code in separate form or as a part of other software is permitted, provided that full text of this paragraph, starting from "UnRAR source code" words, is included in license, or in documentation if license is not available, and in source code comments of resulting package.
 
-Deadlock, its fonts and its hero art belong to Valve. The app reads them from the player's own install and never ships them. Community FPS configs come from [OptimizationLock](https://github.com/Sqooky/OptimizationLock) (GPL-3.0), downloaded from GameBanana when you ask. Not affiliated with Valve or GameBanana.
+Deadlock, its fonts and its hero art belong to Valve. The app reads them from the player's own install, copies them into its own data folder for its own use, and never ships them. Community FPS configs come from [OptimizationLock](https://github.com/Sqooky/OptimizationLock) (GPL-3.0), downloaded from GameBanana when you ask. Not affiliated with Valve or GameBanana.
 
 ## En français
 
@@ -96,5 +96,7 @@ Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ
 **Raccourcis clavier** : `Ctrl+1`…`Ctrl+6` pour Accueil, Mes mods, Boutique, FPS, Partage, Réglages ; `Ctrl+F` pour aller à la recherche (Boutique, Mes mods) ; `Échap` ferme « Quoi de neuf », le menu des profils ou une confirmation, la corbeille, puis la fiche d'un mod. Aucun raccourci pour Jouer.
 
 **Quoi de neuf** : après une mise à jour de l'appli, le premier lancement affiche une fois les notes de version (rien au tout premier lancement ni hors ligne).
+
+**Images et polices** : au premier lancement avec Deadlock installé, l'appli importe automatiquement les portraits des héros et les polices du jeu dans son dossier de données (`assets/`) ; rien n'est livré avec l'appli.
 
 **Tout annuler :** désinstalle les mods dans l'appli, lance *Vérifier l'intégrité des fichiers du jeu* dans Steam, puis supprime les deux dossiers de l'appli (voir plus haut), y compris `trash/` dans le dossier de données.

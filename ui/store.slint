@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Icon, Pip, TextField, Tilt } from "widgets.slint";
+import { ActionButton, CrumpledPaper, Icon, Pip, TextField, Tilt } from "widgets.slint";
 import { HeroTile } from "library.slint";
 
 export struct StoreCard {
@@ -209,28 +209,36 @@ export component StorePage inherits Rectangle {
         padding-right: 26px;
         spacing: 0px;
 
-        // Type rails: the open one is tall, the others are squares.
+        // Type rails: scraps of crumpled paper; the open one is taller.
         VerticalLayout {
             width: 70px;
             spacing: 5px;
             alignment: start;
-            for k in ["", "skin", "audio", "ui", "qol", "model", "map", "other"]: Rectangle {
+            for k[idx] in ["", "skin", "audio", "ui", "qol", "model", "map", "other"]: Rectangle {
                 property <bool> on: root.kind == k;
                 height: self.on ? 112px : 48px;
                 animate height { duration: 220ms; easing: ease-out; }
-                Tilt {
-                    x: parent.on ? 8px : 14px;
-                    width: parent.width - self.x;
-                    angle: parent.on ? -3 : 0;
+
+                CrumpledPaper {
+                    x: parent.on ? 4px : 10px;
+                    y: parent.on || rail.has-hover ? 0px : 1px;
+                    width: parent.on ? parent.width - 8px : parent.width - 20px;
+                    height: parent.height - 3px;
                     paint: k == "" ? Theme.cream : Kinds.color(k);
-                    opacity: parent.on || rail.has-hover ? 1 : 0.7;
-                    animate opacity { duration: 150ms; easing: ease-out; }
+                    flip: mod(idx, 2) == 1;
+                    opacity: parent.on || rail.has-hover ? 1 : 0.84;
+                    animate x { duration: 200ms; easing: ease-out; }
+                    animate y { duration: 160ms; easing: ease-out; }
+                    animate width { duration: 200ms; easing: ease-out; }
+                    animate opacity { duration: 160ms; easing: ease-out; }
                 }
                 Icon {
-                    x: parent.on ? 8px + (parent.width - 8px - self.width) / 2 : 14px + (parent.width - 14px - self.width) / 2;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
                     source: k == "" ? @image-url("icons/store.svg") : Kinds.icon(k);
                     size: parent.on ? 24px : 20px;
                     color: Theme.black;
+                    animate size { duration: 200ms; easing: ease-out; }
                 }
                 rail := TouchArea {
                     mouse-cursor: pointer;

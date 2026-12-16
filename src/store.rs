@@ -300,9 +300,12 @@ fn show_filters(ui: &AppWindow, app: &App) {
             .map(|(_, name)| crate::HeroTile {
                 key: name.as_str().into(),
                 name: name.as_str().into(),
-                mini: app.game.as_ref().map_or_else(Default::default, |game| {
-                    app.portraits.borrow_mut().sized(game, name, mini, mini)
-                }),
+                mini: app.portraits.borrow_mut().sized(
+                    app.game.as_ref(),
+                    name,
+                    mini,
+                    mini,
+                ),
                 kinds: ModelRc::default(),
             })
             .collect()

@@ -225,6 +225,7 @@ fn main() -> Result<(), slint::PlatformError> {
         .as_ref()
         .and_then(|g| dmm::read(&g.addons()))
         .filter(|mods| !mods.is_empty());
+    let portraits = assets::Portraits::new(&data);
     let mut app = App {
         data,
         cache,
@@ -239,7 +240,7 @@ fn main() -> Result<(), slint::PlatformError> {
         dmm,
         busy: false,
         import_cancel: None,
-        portraits: Default::default(),
+        portraits: RefCell::new(portraits),
         pictures: Default::default(),
         asked: Default::default(),
         previews: Default::default(),
@@ -258,17 +259,17 @@ fn main() -> Result<(), slint::PlatformError> {
         .clone()
         .unwrap_or_else(system_language);
 
+    // Import the game fonts into the app's data folder, then register them.
     // Fonts come from the real install even when CURSED_GAME_DIR points at a
     // fake one.
-    let art_from = app
+    let font_source = app
         .game
         .as_ref()
-        .filter(|g| !assets::font_files(g).is_empty())
+        .filter(|g| !assets::game_font_files(g).is_empty())
         .cloned()
         .or_else(game::discover);
-    if let Some(game) = &art_from {
-        assets::register_fonts(game);
-    }
+    let fonts = assets::load_fonts(font_source.as_ref(), &app.data);
+    log::line(&format!("game fonts loaded: {fonts}"));
 
     let _ = slint::set_xdg_app_id("cursed-apple-mod");
     // App-menu entry and 1-click link handler for the downloaded binary;
@@ -1712,8 +1713,10 @@ fn switch_game(app: &mut App, found: game::GamePaths) {
         app.lib.clear_slots();
     }
     app.settings.game_dir = Some(found.root.clone());
+    let fonts = assets::load_fonts(Some(&found), &app.data);
+    log::line(&format!("game fonts loaded: {fonts}"));
     app.game = Some(found);
-    *app.portraits.borrow_mut() = Default::default();
+    *app.portraits.borrow_mut() = assets::Portraits::new(&app.data);
     app.dmm = app
         .game
         .as_ref()
@@ -1933,9 +1936,12 @@ fn refresh_library(ui: &AppWindow, app: &App) {
             HeroTile {
                 key: hero.into(),
                 name: hero_label(hero).into(),
-                mini: app.game.as_ref().map_or_else(Image::default, |game| {
-                    app.portraits.borrow_mut().sized(game, hero, mini, mini)
-                }),
+                mini: app.portraits.borrow_mut().sized(
+                    app.game.as_ref(),
+                    hero,
+                    mini,
+                    mini,
+                ),
                 kinds: kinds(&of_hero),
             }
         })
@@ -1984,15 +1990,17 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         .collect();
     ui.set_lib_tags(ModelRc::new(VecModel::from(tags)));
     ui.set_lib_on(picked.iter().filter(|m| m.enabled).count() as i32);
-    let card = (!matches!(view.hero.as_str(), "" | "misc"))
-        .then_some(app.game.as_ref())
-        .flatten()
-        .map_or_else(Image::default, |game| {
-            let size = |n: f32| (n * scale).round() as u32;
-            app.portraits
-                .borrow_mut()
-                .sized(game, &view.hero, size(136.0), size(220.0))
-        });
+    let card = if matches!(view.hero.as_str(), "" | "misc") {
+        Image::default()
+    } else {
+        let size = |n: f32| (n * scale).round() as u32;
+        app.portraits.borrow_mut().sized(
+            app.game.as_ref(),
+            &view.hero,
+            size(136.0),
+            size(220.0),
+        )
+    };
     ui.set_lib_card(card);
     let rows: Vec<ModRow> = picked
         .iter()
@@ -2235,10 +2243,9 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
 }
 
 fn portrait_for(app: &App, hero: &str) -> Image {
-    app.game
-        .as_ref()
-        .map(|game| app.portraits.borrow_mut().get(game, hero))
-        .unwrap_or_default()
+    app.portraits
+        .borrow_mut()
+        .get(app.game.as_ref(), hero)
 }
 
 fn mod_row_update(app: &App, installed: &InstalledMod) -> bool {
