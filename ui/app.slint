@@ -261,6 +261,7 @@ export component AppWindow inherits Window {
     in-out property <string> lib-status;
     in-out property <[ModRow]> lib-rows;
     in-out property <image> lib-card;
+    in-out property <image> lib-name-art;
     in-out property <[int]> lib-counts: [0, 0, 0, 0];
     in-out property <int> lib-all-count;
     in-out property <[string]> lib-misc-kinds;
@@ -562,6 +563,7 @@ export component AppWindow inherits Window {
                 status: root.lib-status;
                 rows: root.lib-rows;
                 card: root.lib-card;
+                name-art: root.lib-name-art;
                 counts: root.lib-counts;
                 all-count: root.lib-all-count;
                 misc-kinds: root.lib-misc-kinds;

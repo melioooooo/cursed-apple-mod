@@ -3,7 +3,8 @@
 //!
 //! Fonts sit as plain files in `game/citadel/panorama/fonts/`. Hero cards are
 //! uncompressed BGRA textures in `pak01_dir.vpk`, named by codename; the app
-//! keeps a PNG copy of each card under `data/assets/heroes/`.
+//! keeps a PNG copy of each card under `data/assets/heroes/`. Hero name
+//! lettering is plain SVG inside `hero_names/*.vsvg_c`, kept there as `.svg`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -24,6 +25,7 @@ const FONTS: &[&str] = &[
 ];
 
 const CARDS: &str = "panorama/images/heroes";
+const NAMES: &str = "panorama/images/heroes/hero_names";
 /// `VTEX_FORMAT_BGRA8888`.
 const BGRA: u8 = 28;
 /// The brand's logo: our own artwork, embedded in the app.
@@ -210,7 +212,11 @@ impl Portraits {
         if old != stamp {
             if let Ok(entries) = std::fs::read_dir(&self.dir) {
                 for entry in entries.flatten() {
-                    if entry.path().extension().is_some_and(|ext| ext == "png") {
+                    if entry
+                        .path()
+                        .extension()
+                        .is_some_and(|ext| ext == "png" || ext == "svg")
+                    {
                         let _ = std::fs::remove_file(entry.path());
                     }
                 }
@@ -249,7 +255,8 @@ impl Portraits {
         let pak = game.pak01();
         let full = {
             let (entries, data_start) = self.index.get_or_insert_with(|| {
-                vpk::read_dir_where(&pak, |dir| dir == CARDS).unwrap_or_default()
+                vpk::read_dir_where(&pak, |dir| dir == CARDS || dir == NAMES)
+                    .unwrap_or_default()
             });
             let wanted = format!("{CARDS}/{card}_card_psd.vtex_c");
             let entry = entries.iter().find(|e| e.path == wanted)?;
@@ -257,6 +264,46 @@ impl Portraits {
         };
         self.save_card(card, &full);
         Some(full)
+    }
+
+    /// The hero's name in the game's own lettering (SVG), or an empty image.
+    pub fn name_art(&mut self, game: Option<&GamePaths>, hero: &str) -> Image {
+        let file = name_file(&hero_key(hero)).to_string();
+        if file.is_empty() {
+            return Image::default();
+        }
+        let id = (format!("name:{file}"), 0, 0);
+        if let Some(found) = self.cache.get(&id) {
+            return found.clone();
+        }
+        if let Some(game) = game {
+            self.sync_source(game);
+        }
+        let image = self
+            .read_name(game, &file)
+            .and_then(|svg| Image::load_from_svg_data(&svg).ok())
+            .unwrap_or_default();
+        self.cache.insert(id, image.clone());
+        image
+    }
+
+    fn read_name(&mut self, game: Option<&GamePaths>, file: &str) -> Option<Vec<u8>> {
+        let path = self.dir.join(format!("{file}_name.svg"));
+        if let Ok(svg) = std::fs::read(&path) {
+            return Some(svg);
+        }
+        let game = game?;
+        let pak = game.pak01();
+        let (entries, data_start) = self.index.get_or_insert_with(|| {
+            vpk::read_dir_where(&pak, |dir| dir == CARDS || dir == NAMES).unwrap_or_default()
+        });
+        let wanted = format!("{NAMES}/{file}.vsvg_c");
+        let entry = entries.iter().find(|e| e.path == wanted)?;
+        let svg = svg_text(&vpk::read_file(&pak, *data_start, entry).ok()?)?.to_vec();
+        if std::fs::create_dir_all(&self.dir).is_ok() {
+            let _ = std::fs::write(&path, &svg);
+        }
+        Some(svg)
     }
 
     fn save_card(&self, card: &str, image: &image::RgbaImage) {
@@ -317,6 +364,37 @@ fn card_name(key: &str) -> &str {
         "vyper" | "viper" => "kali",
         other => other,
     }
+}
+
+/// Name lettering files mostly use the display name; a few keep codenames.
+fn name_file(key: &str) -> &str {
+    match key {
+        "atlas" => "abrams",
+        "apollo" => "fencer",
+        "celeste" => "unicorn",
+        "deadman_danny" => "deadpack",
+        "forge" => "mcginnis",
+        "ghost" => "lady_geist",
+        "graves" => "necro",
+        "krill" => "mo_krill",
+        "nurse_harrow" => "nurse",
+        "orion" => "grey_talon",
+        "rat_king" => "ratking",
+        "rem" => "familiar",
+        "silver" => "werewolf",
+        "the_doorman" => "doorman",
+        "the_seven" => "seven",
+        "venator" => "priest",
+        "viper" => "vyper",
+        other => other,
+    }
+}
+
+/// The `<svg>…</svg>` document a compiled `.vsvg_c` resource carries as is.
+fn svg_text(bytes: &[u8]) -> Option<&[u8]> {
+    let start = bytes.windows(4).position(|w| w == b"<svg")?;
+    let end = bytes.windows(6).rposition(|w| w == b"</svg>")? + 6;
+    (end > start).then(|| &bytes[start..end])
 }
 
 /// Lowercase folder-style hero name: `The Seven` → `the_seven`.
@@ -438,6 +516,23 @@ mod tests {
         out
     }
 
+    #[test]
+    fn name_art_is_cut_from_the_game_and_kept() {
+        let svg = br#"<svg width="40" height="10" viewBox="0 0 40 10" xmlns="http://www.w3.org/2000/svg"><rect width="40" height="10" fill="black"/></svg>"#;
+        let mut file = b"RED2\0\0DATA junk ".to_vec();
+        file.extend_from_slice(svg);
+        file.extend_from_slice(b"\0\0");
+        let (_tmp, game) = fake_game(&[("panorama/images/heroes/hero_names/familiar.vsvg_c", &file)]);
+        let data = tempfile::tempdir().unwrap();
+        let art = Portraits::new(data.path()).name_art(Some(&game), "Rem");
+        assert_eq!((art.size().width, art.size().height), (40, 10));
+        let kept = cache_heroes_dir(data.path()).join("familiar_name.svg");
+        assert_eq!(std::fs::read(&kept).unwrap(), svg);
+        // Later launches read the copy, even without a game folder.
+        assert!(Portraits::new(data.path()).name_art(None, "Rem").size().width > 0);
+        assert_eq!(Portraits::new(data.path()).name_art(None, "Haze").size().width, 0);
+    }
+
     fn fake_game(files: &[(&str, &[u8])]) -> (tempfile::TempDir, GamePaths) {
         let tmp = tempfile::tempdir().unwrap();
         let citadel = tmp.path().join("game/citadel");
@@ -538,6 +633,11 @@ mod tests {
             .filter(|name| portraits.get(Some(&game), name).size().width == 0)
             .collect();
         assert!(missing.is_empty(), "no card for {missing:?}");
+        let unnamed: Vec<&str> = "Abrams,Apollo,Baba,Bebop,Billy,Calico,Celeste,Deadman Danny,Doorman,Drifter,Dynamo,Graves,Grey Talon,Haze,Holliday,Infernus,Ivy,Kelvin,Lady Geist,Lash,McGinnis,Mina,Mirage,Mo & Krill,Nurse Harrow,Paige,Paradox,Pocket,Rat King,Rem,Seven,Shiv,Silver,Sinclair,Solomon,Venator,Victor,Vindicta,Violet,Viscous,Vyper,Warden,Wraith,Yamato"
+            .split(',')
+            .filter(|name| portraits.name_art(Some(&game), name).size().width == 0)
+            .collect();
+        assert!(unnamed.is_empty(), "no name lettering for {unnamed:?}");
         let cards = std::fs::read_dir(data.path().join("assets/heroes"))
             .unwrap()
             .flatten()

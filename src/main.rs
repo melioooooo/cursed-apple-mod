@@ -2002,6 +2002,12 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         )
     };
     ui.set_lib_card(card);
+    let name_art = if matches!(view.hero.as_str(), "" | "misc") {
+        Image::default()
+    } else {
+        app.portraits.borrow_mut().name_art(app.game.as_ref(), &view.hero)
+    };
+    ui.set_lib_name_art(name_art);
     let rows: Vec<ModRow> = picked
         .iter()
         .map(|m| mod_row(app, m, &beats, &beaten_by))
