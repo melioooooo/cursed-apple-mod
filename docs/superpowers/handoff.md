@@ -5,8 +5,11 @@ cités plus bas.
 
 ## Où on en est
 
-- Branche **`feat/ui-revamp`**, partie de `feat/one-click` (PR #3, encore ouverte,
-  pas fusionnée dans `master`). Tout `feat/one-click` est donc dedans.
+- Branche de travail **`master`**, commit **`c0de2af`** (= tag **`v0.2.0`**,
+  = `origin/master` et `origin/feat/ui-revamp`). La PR #3 (`feat/one-click`)
+  est fusionnée dans `v1` (commit de fusion `0de5142`) ; tout `feat/one-click`
+  et tout `feat/ui-revamp` sont dans `master`. La branche locale `v1` est
+  restée en retard sur `origin/v1` : ne pas s'en servir sans la mettre à jour.
 - **Refonte UI/UX terminée : tâches 1 à 11 du plan
   `docs/superpowers/plans/2026-12-15-ui-ux-revamp.md` faites et commitées.**
   - 1 : règle de mise à jour par ids (`store::update_need`), badge « Choisir » ;
@@ -38,11 +41,24 @@ cités plus bas.
   `ui/widgets.slint`, utilisé par `ui/store.slint`).
 - **DA « La planque »** (plan `docs/superpowers/plans/2026-12-15-da-planque.md`,
   D1 à D6) : faite et commitée avant la refonte.
-- **Release v0.2.0 : préparée, pas publiée.** Le commit `chore: v0.2.0`
-  (`6f644d5`) est sur la branche ; rien n'est poussé, fusionné ni tagué. Il
-  manque, **seulement après accord de l'utilisateur** : fusionner PR #3 puis
-  `feat/ui-revamp` dans `master`, taguer `v0.2.0`, pousser le tag (la CI
-  construit Linux + Windows et publie la release sur le tag).
+- **Release v0.2.0 : tag poussé le 2026-12-16, publication CI en cours.**
+  Le commit de version `chore: v0.2.0` (`6f644d5`) est dans l'historique ; le
+  tag `v0.2.0` pointe sur `c0de2af` et a été poussé sur `origin` (run CI
+  `49693946114` :
+  https://github.com/melioooooo/cursed-apple-mod/actions/runs/49693946114).
+  La CI construit les binaires Linux et Windows puis crée la release GitHub
+  avec `cursed-apple-mod-linux-x86_64` et
+  `cursed-apple-mod-windows-x86_64.exe`. Pour vérifier l'état :
+
+  ```sh
+  gh run view 49693946114 --repo melioooooo/cursed-apple-mod --json status,conclusion
+  gh release view v0.2.0 --repo melioooooo/cursed-apple-mod \
+    --json tagName,isDraft,isPrerelease,publishedAt,assets
+  ```
+
+  Vérifier que le run est `success` et que la release `v0.2.0` est publiée avec
+  ses deux assets. Rien à refaire côté git : PR #3 fusionnée, `master` poussé,
+  tag poussé.
 
 ## Dernière vérification (2026-12-16)
 
@@ -63,14 +79,15 @@ cités plus bas.
   après bascule de profil 37,8 → 38,0 Mo RSS. Cible ≤ ~50 Mo tenue ; plein
   écran non remesuré.
 
-## À vérifier avant la release
+## Vérifications restantes après la release
 
 Deadlock est installé sur la machine de dev
 (`/home/elio/.steam/steam/steamapps/common/Deadlock`) : les 44 portraits et les
 4 polices ont été importés et vérifiés. Restent à tester sur une machine avec
 le jeu : le flou derrière la fiche, les crans et configs FPS en jeu, la
-comparaison du `gameinfo.gi` réel, la bascule FR sur session déverrouillée et
-les binaires de release Linux/Windows. Windows n'a jamais été utilisé par une
+comparaison du `gameinfo.gi` réel, la bascule FR sur session déverrouillée.
+Les binaires de release sortis de la CI (Linux glibc 2.35, Windows) restent à
+lancer une fois la release publiée. Windows n'a jamais été utilisé par une
 personne. Le plein écran 1080p n'a pas été remesuré après la refonte.
 
 ## Outils de vérification sans le jeu
