@@ -52,6 +52,27 @@ cités plus bas.
   côté git : PR #3 fusionnée, `master` poussé, tag poussé, release publiée.
   Les binaires publiés n'ont pas encore été lancés après téléchargement.
 
+## Après v0.2.0 (2026-12-16, non publié)
+
+Binaire Linux de la release lancé après téléchargement : OK (6 pages,
+38,8 Mo RSS). Puis écarts avec la maquette « La planque » corrigés sur
+`master` (`660a596`…`feacf9c`) :
+- noms des héros dans le lettrage du jeu : SVG en clair dans
+  `panorama/images/heroes/hero_names/*.vsvg_c`, découpé par
+  `Portraits::name_art` et gardé en `data/assets/heroes/<nom>_name.svg`
+  (table `name_file` pour les codenames) ; les 44 héros vérifiés
+  (`assets::tests::real`) ;
+- Accueil : 3 photos du loadout à 1280×800, phrase « N mods actifs dans le
+  profil X. Les FPS… », avertissement « mods plus anciens » réduit à un
+  nombre (pluriels `@tr(… | … % n)`) ;
+- Mes mods : nom du type à côté de chaque mod ;
+- Boutique et fiche : « par auteur » (`ModSummary.author`), description
+  sous la galerie avec ses paragraphes (`strip_html` garde les retours),
+  stats à droite, avertissement « en partie masqué par » dans la fiche.
+Écarts laissés : filtres de Mes mods à droite (ne tiennent pas dans la
+colonne de gauche à 1280 px), champ de recherche de la Boutique sans icône,
+phrase de conflit de l'Accueil encore longue, tailles de fichiers en « MB ».
+
 ## Dernière vérification (2026-12-16)
 
 - `cargo test` : 139 tests passés, 13 ignorés ; `cargo clippy --all-targets`
