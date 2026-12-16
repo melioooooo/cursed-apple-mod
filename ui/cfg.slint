@@ -1,6 +1,6 @@
 import { Theme } from "theme.slint";
 import { TextEdit } from "std-widgets.slint";
-import { ActionButton, Chip, Diamond, PageTitle, SectionLabel } from "widgets.slint";
+import { ActionButton, Chip, Diamond, PageTitle, SectionLabel, SmoothFlick } from "widgets.slint";
 
 /// A stop on the looks ⟷ frames track: our levels above the line, the
 /// community configs below it.
@@ -153,7 +153,7 @@ export component CfgPage inherits Rectangle {
     VerticalLayout {
         spacing: 0;
 
-        Flickable {
+        SmoothFlick {
             vertical-stretch: 1;
             content-height: body.preferred-height;
             body := VerticalLayout {

@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, CrumpledPaper, Icon, Pip, TextField, Tilt } from "widgets.slint";
+import { ActionButton, CrumpledPaper, FadeImage, Icon, Pip, SmoothFlick, TextField, Tilt } from "widgets.slint";
 import { HeroTile } from "library.slint";
 
 export struct StoreCard {
@@ -58,15 +58,16 @@ component Tile inherits Rectangle {
             height: (root.width - 12px) * 9 / 16;
             background: Kinds.color(root.card.kind).darker(0.4);
             clip: true;
-            if root.card.thumb.width > 0: Image {
+            // The pip waits under the picture, which fades in over it.
+            Pip {
+                kind: root.card.kind;
+                size: 32px;
+            }
+            FadeImage {
                 width: parent.width;
                 height: parent.height;
                 source: root.card.thumb;
                 image-fit: cover;
-            }
-            if root.card.thumb.width == 0: Pip {
-                kind: root.card.kind;
-                size: 32px;
             }
             Pip {
                 x: parent.width - self.width - 4px;
@@ -475,7 +476,7 @@ export component StorePage inherits Rectangle {
                     font-family: Theme.font-family;
                 }
 
-                grid := Flickable {
+                grid := SmoothFlick {
                     property <int> cols: max(1, floor((self.width + 14px) / 204px));
                     property <length> gap: 14px;
                     property <length> card-w: (self.width - (cols - 1) * gap) / cols;

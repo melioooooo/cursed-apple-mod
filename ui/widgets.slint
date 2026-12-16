@@ -214,6 +214,48 @@ export component TornTag inherits Rectangle {
 }
 
 /// A game icon tinted to `color`.
+/// A Flickable whose wheel steps glide: the wheel sets a target and a timer
+/// eases the content there, running only while it moves.
+export component SmoothFlick inherits Flickable {
+    property <length> target;
+    property <bool> gliding: false;
+    TouchArea {
+        width: root.width;
+        height: max(root.height, root.content-height);
+        scroll-event(e) => {
+            if (e.delta-y == 0) {
+                return reject;
+            }
+            root.target = clamp((root.gliding ? root.target : root.content-y) + e.delta-y,
+                min(0px, root.height - root.content-height), 0px);
+            root.gliding = true;
+            accept
+        }
+        @children
+    }
+    Timer {
+        interval: 16ms;
+        running: root.gliding;
+        triggered => {
+            if (abs(root.target - root.content-y) < 1px) {
+                root.content-y = root.target;
+                root.gliding = false;
+            } else {
+                root.content-y += (root.target - root.content-y) * 0.28;
+            }
+        }
+    }
+}
+
+/// A picture that fades in once its pixels are there (thumbnails and covers
+/// arrive from the network after the page shows).
+export component FadeImage inherits Image {
+    property <bool> ready: false;
+    init => { self.ready = true; }
+    opacity: self.ready && self.source.width > 0 ? 1 : 0;
+    animate opacity { duration: 260ms; easing: ease-out; }
+}
+
 export component Icon inherits Image {
     in property <color> color: Theme.cream;
     in property <length> size: 16px;

@@ -1,4 +1,5 @@
 import { Theme } from "theme.slint";
+import { FadeImage } from "widgets.slint";
 
 /// Pictures are prepared by the app at exactly this size: the software
 /// renderer scales without smoothing.
@@ -25,22 +26,23 @@ export component Picture inherits Rectangle {
     background: #0b100e;
     clip: true;
 
-    if picture.width > 0: Image {
-        width: Card.width;
-        height: Card.picture;
-        source: root.picture;
-    }
-    if picture.width == 0 && portrait.width > 0: Image {
+    // Portrait or mark first; the picture fades in over them.
+    if portrait.width > 0: Image {
         width: 60px;
         height: 84px;
         source: root.portrait;
     }
-    if picture.width == 0 && portrait.width == 0: Text {
+    if portrait.width == 0: Text {
         text: root.audio ? "♪" : "◆";
         color: Theme.accent;
         font-size: 34px;
         horizontal-alignment: center;
         vertical-alignment: center;
+    }
+    FadeImage {
+        width: Card.width;
+        height: Card.picture;
+        source: root.picture;
     }
 }
 

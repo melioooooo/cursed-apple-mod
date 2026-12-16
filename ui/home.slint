@@ -1,6 +1,6 @@
 import { Theme, Kinds } from "theme.slint";
 import { Reveal } from "glass.slint";
-import { ActionButton, Pip, Tilt, TornTag } from "widgets.slint";
+import { ActionButton, FadeImage, Pip, SmoothFlick, Tilt, TornTag } from "widgets.slint";
 import { Card, PicTile } from "cards.slint";
 
 export struct ProblemRow {
@@ -74,14 +74,14 @@ component Snap inherits Rectangle {
         background: Kinds.color(root.tile.kind).darker(0.5);
         clip: true;
         animate y { duration: 220ms; easing: ease-out; }
-        if root.tile.picture.width > 0: Image {
+        Pip {
+            kind: root.tile.kind;
+            size: 54px;
+        }
+        FadeImage {
             width: parent.width;
             height: parent.height;
             source: root.tile.picture;
-        }
-        if root.tile.picture.width == 0: Pip {
-            kind: root.tile.kind;
-            size: 54px;
         }
         Rectangle {
             x: 0;
@@ -192,7 +192,7 @@ export component HomePage inherits Rectangle {
         return @tr("{n} mod is older than the last game update: check it in game." | "{n} mods are older than the last game update: check them in game." % p.subject.to-float());
     }
 
-    Flickable {
+    SmoothFlick {
         x: 0;
         y: 0;
         content-height: max(self.height, content.preferred-height);

@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, Icon, Pip, Switch, TextField, Tilt } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Icon, Pip, SmoothFlick, Switch, TextField, Tilt } from "widgets.slint";
 import { Alert } from "home.slint";
 
 export struct ModRow {
@@ -152,15 +152,16 @@ component ModLine inherits Rectangle {
             height: 54px;
             background: Kinds.color(root.entry.kind).darker(0.5);
             clip: true;
-            if root.entry.picture.width > 0: Image {
+            // The pip waits under the picture, which fades in over it.
+            Pip {
+                kind: root.entry.kind;
+                size: 26px;
+            }
+            FadeImage {
                 width: parent.width;
                 height: parent.height;
                 source: root.entry.picture;
                 image-fit: cover;
-            }
-            if root.entry.picture.width == 0: Pip {
-                kind: root.entry.kind;
-                size: 26px;
             }
             if root.entry.picture.width > 0: Pip {
                 x: parent.width - self.width;
@@ -290,7 +291,7 @@ export component LibraryPage inherits Rectangle {
 
     HorizontalLayout {
         // Hero select and filters.
-        Flickable {
+        SmoothFlick {
             width: root.panel;
             content-height: left.preferred-height;
             left := VerticalLayout {
@@ -588,7 +589,7 @@ export component LibraryPage inherits Rectangle {
                 }
             }
 
-            Flickable {
+            SmoothFlick {
                 content-height: list.preferred-height;
                 list := VerticalLayout {
                     alignment: start;

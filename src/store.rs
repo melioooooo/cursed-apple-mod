@@ -531,7 +531,24 @@ fn show_cards(ui: &AppWindow, app: &App) {
             kind: if s.id >= gamebanana::SOUND_BASE { "audio" } else { category_kind(&s.category) }.into(),
         })
         .collect();
-    ui.set_store_cards(ModelRc::new(VecModel::from(cards)));
+    // Same list grown by a page: change rows in place, so the tiles already
+    // shown keep their pictures instead of all fading in again.
+    let same = old.row_count() <= cards.len()
+        && (0..old.row_count()).all(|i| old.row_data(i).is_some_and(|c| c.id == cards[i].id));
+    match old.as_any().downcast_ref::<VecModel<StoreCard>>() {
+        Some(model) if same => {
+            for (i, card) in cards.into_iter().enumerate() {
+                if i < model.row_count() {
+                    if model.row_data(i).as_ref() != Some(&card) {
+                        model.set_row_data(i, card);
+                    }
+                } else {
+                    model.push(card);
+                }
+            }
+        }
+        _ => ui.set_store_cards(ModelRc::new(VecModel::from(cards))),
+    }
     let total = ui.get_store_total().max(0) as usize;
     let listed = app.store.summaries.len();
     ui.set_store_progress(if total > 0 {

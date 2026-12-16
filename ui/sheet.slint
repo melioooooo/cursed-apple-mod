@@ -1,6 +1,6 @@
 import { Theme, Kinds } from "theme.slint";
 import { ScrollView } from "std-widgets.slint";
-import { ActionButton, Chip, Icon, Pip, Switch, Tilt } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Icon, Pip, Switch, Tilt } from "widgets.slint";
 import { FileRow } from "store.slint";
 
 component Checkbox inherits Rectangle {
@@ -112,7 +112,7 @@ export component ModSheet inherits Rectangle {
         }
     }
 
-    if root.backdrop.width > 0 && abs(root.width - root.backdrop-width) < 1px: Image {
+    if root.backdrop.width > 0 && abs(root.width - root.backdrop-width) < 1px: FadeImage {
         width: parent.width;
         height: parent.height;
         source: root.backdrop;
@@ -155,7 +155,7 @@ export component ModSheet inherits Rectangle {
                         kind: root.kind != "" ? root.kind : "other";
                         size: 64px;
                     }
-                    if root.images.length > 0: Image {
+                    if root.images.length > 0: FadeImage {
                         width: parent.width;
                         height: parent.height;
                         source: root.big.width > 0 ? root.big : root.images[root.current];
@@ -181,7 +181,7 @@ export component ModSheet inherits Rectangle {
                         width: 64px;
                         height: 36px;
                         clip: true;
-                        Image {
+                        FadeImage {
                             width: parent.width;
                             height: parent.height;
                             source: img;

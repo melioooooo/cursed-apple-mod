@@ -4,7 +4,7 @@ import { Sidebar } from "sidebar.slint";
 import { HomePage, ProblemRow } from "home.slint";
 import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
-import { ActionButton, Diamond, DoubleRule, NoticeBar } from "widgets.slint";
+import { ActionButton, Diamond, DoubleRule, NoticeBar, SmoothFlick } from "widgets.slint";
 import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slint";
 import { StorePage, StoreCard, Category, FileRow, DownloadRow } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
@@ -773,7 +773,7 @@ export component AppWindow inherits Window {
                 font-size: 14px;
                 font-family: Theme.font-family;
             }
-            if root.trash.length > 0: Flickable {
+            if root.trash.length > 0: SmoothFlick {
                 height: min(360px, trash-list.preferred-height);
                 content-height: trash-list.preferred-height;
                 trash-list := VerticalLayout {
