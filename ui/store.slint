@@ -496,7 +496,8 @@ export component StorePage inherits Rectangle {
                     property <length> gap: 14px;
                     property <length> card-w: (self.width - (cols - 1) * gap) / cols;
                     property <length> card-h: (card-w - 12px) * 9 / 16 + 58px;
-                    content-height: ceil(root.cards.length / cols) * (card-h + gap) + 28px;
+                    // Two rows of ghost tiles while the first page loads.
+                    content-height: max(ceil(root.cards.length / cols), root.cards.length == 0 && root.loading ? 2 : 0) * (card-h + gap) + 28px;
                     // Ask for the next batch three rows before the end shows.
                     property <bool> near-end: self.height - self.content-y >= self.content-height - 3 * (card-h + gap);
                     // A timer, not `changed`: on a big window the list can already be
@@ -526,6 +527,35 @@ export component StorePage inherits Rectangle {
                         }
                     }
 
+                    // First page on its way: ghost tiles that pulse until it lands.
+                    property <bool> pulse: false;
+                    Timer {
+                        interval: 650ms;
+                        running: root.cards.length == 0 && root.loading;
+                        triggered => { grid.pulse = !grid.pulse; }
+                    }
+                    if root.cards.length == 0 && root.loading: Rectangle {
+                        width: grid.width;
+                        height: grid.content-height;
+                        for i in 2 * grid.cols: Rectangle {
+                            x: mod(i, grid.cols) * (grid.card-w + grid.gap);
+                            y: floor(i / grid.cols) * (grid.card-h + grid.gap);
+                            width: grid.card-w;
+                            height: grid.card-h;
+                            background: Theme.paper-tile;
+                            border-width: 1px;
+                            border-color: Theme.paper-rule;
+                            opacity: grid.pulse ? 0.45 : 0.9;
+                            animate opacity { duration: 650ms; easing: ease-in-out; }
+                            Rectangle {
+                                x: 6px;
+                                y: 6px;
+                                width: parent.width - 12px;
+                                height: (parent.width - 12px) * 9 / 16;
+                                background: Theme.paper-rule;
+                            }
+                        }
+                    }
                     if root.cards.length == 0 && root.ended && !root.loading: VerticalLayout {
                         y: 40px;
                         width: grid.width;
@@ -570,7 +600,7 @@ export component StorePage inherits Rectangle {
                     Text {
                         y: grid.content-height - 24px;
                         width: grid.width;
-                        text: root.loading ? @tr("Loading…") : root.ended && root.cards.length > 0 ? @tr("That's all.") : "";
+                        text: root.loading && root.cards.length > 0 ? @tr("Loading…") : root.ended && root.cards.length > 0 ? @tr("That's all.") : "";
                         color: Theme.smoke;
                         font-size: 12px;
                         font-family: Theme.font-family;

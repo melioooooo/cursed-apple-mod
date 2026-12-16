@@ -344,6 +344,7 @@ fn reload(ui: &AppWindow, app: &mut App) {
     show_filters(ui, app);
     ui.set_store_cards(ModelRc::default());
     ui.set_store_total(0);
+    ui.set_store_progress("…".into());
     ui.set_store_ended(false);
     fetch(ui, app);
 }
