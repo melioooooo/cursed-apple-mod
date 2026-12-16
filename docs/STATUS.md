@@ -25,7 +25,7 @@ Documents complets :
 ## État réel au 2026-12-16
 
 - **Refonte UI/UX : tâches 1 à 11 faites et commitées**, tout est dans `master` au commit `c0de2af` (dernier commit de code `b834bde`, puis `1347c6e` pour les docs, `c0de2af` pour les ajustements). Ajustements du 2026-12-16 : import automatique des portraits et polices dans `data/assets/`, rails de la Boutique en papier froissé. `cargo test` et `cargo clippy --all-targets` propres.
-- **Release v0.2.0 : tag poussé, CI en cours.** Le commit de version `chore: v0.2.0` (`6f644d5`) est dans l'historique ; le tag `v0.2.0` pointe sur `c0de2af` (`master`). La CI (run `49693946114`) construit Linux + Windows et publie la release GitHub avec les deux binaires ; vérifier son succès et les assets avec `gh run view 49693946114` et `gh release view v0.2.0`.
+- **Release v0.2.0 : publiée le 2026-12-16.** Le commit de version `chore: v0.2.0` (`6f644d5`) est dans l'historique ; le tag `v0.2.0` pointe sur `c0de2af`. La CI (run `49693946114`) est verte sur Linux et Windows et la release GitHub est en ligne (https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.2.0) avec `cursed-apple-mod-linux-x86_64` (18 513 000 octets) et `cursed-apple-mod-windows-x86_64.exe` (14 179 840 octets).
 - Deadlock est installé sur la machine de dev : les portraits et polices réels sont importés et vérifiés ; les vérifications restantes dans le vrai jeu sont listées plus bas.
 
 ### Ce que la refonte a livré (plan `2026-12-15-ui-ux-revamp.md`)
@@ -77,7 +77,7 @@ La cible **≤ ~50 Mo RSS** est tenue en fenêtre, avec ~11 Mo de marge. Le rend
 
 ## Vérifications restantes
 
-- Deadlock est installé sur la machine de dev : les 44 portraits de héros et les 4 polices du jeu ont été importés et vérifiés (`assets::tests::real`, captures Mes mods / Boutique avec les vrais visuels). Restent à confirmer sur une machine de test : le flou derrière la fiche, les crans et configs FPS en jeu, la comparaison du `gameinfo.gi` réel, la bascule FR sur session déverrouillée, et le lancement des binaires de release Linux/Windows issus de la CI.
+- Deadlock est installé sur la machine de dev : les 44 portraits de héros et les 4 polices du jeu ont été importés et vérifiés (`assets::tests::real`, captures Mes mods / Boutique avec les vrais visuels). Restent à confirmer sur une machine de test : le flou derrière la fiche, les crans et configs FPS en jeu, la comparaison du `gameinfo.gi` réel, la bascule FR sur session déverrouillée, et le lancement après téléchargement des binaires publiés dans la release v0.2.0 (Linux/Windows).
 - Windows n'a jamais été essayé par une personne (dialogue de fichier, lecture audio, chemins) ; seuls les tests unitaires et la CI tournent.
 - RAM plein écran 1080p non remesurée après la refonte ; pics d'animation non mesurés.
 

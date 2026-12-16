@@ -41,24 +41,16 @@ cités plus bas.
   `ui/widgets.slint`, utilisé par `ui/store.slint`).
 - **DA « La planque »** (plan `docs/superpowers/plans/2026-12-15-da-planque.md`,
   D1 à D6) : faite et commitée avant la refonte.
-- **Release v0.2.0 : tag poussé le 2026-12-16, publication CI en cours.**
-  Le commit de version `chore: v0.2.0` (`6f644d5`) est dans l'historique ; le
-  tag `v0.2.0` pointe sur `c0de2af` et a été poussé sur `origin` (run CI
-  `49693946114` :
-  https://github.com/melioooooo/cursed-apple-mod/actions/runs/49693946114).
-  La CI construit les binaires Linux et Windows puis crée la release GitHub
-  avec `cursed-apple-mod-linux-x86_64` et
-  `cursed-apple-mod-windows-x86_64.exe`. Pour vérifier l'état :
-
-  ```sh
-  gh run view 49693946114 --repo melioooooo/cursed-apple-mod --json status,conclusion
-  gh release view v0.2.0 --repo melioooooo/cursed-apple-mod \
-    --json tagName,isDraft,isPrerelease,publishedAt,assets
-  ```
-
-  Vérifier que le run est `success` et que la release `v0.2.0` est publiée avec
-  ses deux assets. Rien à refaire côté git : PR #3 fusionnée, `master` poussé,
-  tag poussé.
+- **Release v0.2.0 : publiée le 2026-12-16.** Le commit de version
+  `chore: v0.2.0` (`6f644d5`) est dans l'historique ; le tag `v0.2.0` pointe
+  sur `c0de2af` et est poussé sur `origin`. La CI (run `49693946114`,
+  https://github.com/melioooooo/cursed-apple-mod/actions/runs/49693946114)
+  est verte sur Linux et Windows ; la release GitHub est en ligne
+  (https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.2.0) avec
+  `cursed-apple-mod-linux-x86_64` (18 513 000 octets) et
+  `cursed-apple-mod-windows-x86_64.exe` (14 179 840 octets). Rien à refaire
+  côté git : PR #3 fusionnée, `master` poussé, tag poussé, release publiée.
+  Les binaires publiés n'ont pas encore été lancés après téléchargement.
 
 ## Dernière vérification (2026-12-16)
 
@@ -86,8 +78,8 @@ Deadlock est installé sur la machine de dev
 4 polices ont été importés et vérifiés. Restent à tester sur une machine avec
 le jeu : le flou derrière la fiche, les crans et configs FPS en jeu, la
 comparaison du `gameinfo.gi` réel, la bascule FR sur session déverrouillée.
-Les binaires de release sortis de la CI (Linux glibc 2.35, Windows) restent à
-lancer une fois la release publiée. Windows n'a jamais été utilisé par une
+Les binaires publiés dans la release v0.2.0 (Linux glibc 2.35, Windows)
+restent à lancer après téléchargement. Windows n'a jamais été utilisé par une
 personne. Le plein écran 1080p n'a pas été remesuré après la refonte.
 
 ## Outils de vérification sans le jeu
