@@ -645,6 +645,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     let detail = app.store.detail;
     app.store.profile = None;
     app.store.checked.clear();
+    ui.set_detail_progress(-1.0);
     let summary = app.store.summaries.iter().find(|s| s.id == id);
     ui.set_detail_name(summary.map(|s| s.name.as_str()).unwrap_or_default().into());
     ui.set_detail_author(summary.map(|s| s.author.as_str()).unwrap_or_default().into());
@@ -711,6 +712,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
             ui.set_detail_audio(profile.audio.is_some());
             app.store.profile = Some(profile);
             show_files(ui, app);
+            show_downloads(ui, app);
             if chosen.is_some() {
                 install(ui, app);
             }
@@ -1076,6 +1078,15 @@ fn add_to_library(
 
 fn show_downloads(ui: &AppWindow, app: &App) {
     ui.set_downloads(ModelRc::new(VecModel::from(app.store.downloads.clone())));
+    // The open sheet's Install button shows its own mod's progress.
+    let progress = app
+        .store
+        .profile
+        .as_ref()
+        .and_then(|p| app.store.downloads.iter().find(|d| d.name == p.summary.name.as_str()))
+        .filter(|d| d.error.is_empty())
+        .map_or(-1.0, |d| d.done);
+    ui.set_detail_progress(progress);
 }
 
 /// Once per launch: flag GameBanana mods whose newest file is newer than ours.

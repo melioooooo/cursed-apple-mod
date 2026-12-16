@@ -190,6 +190,99 @@ component PaperChip inherits Rectangle {
 
 /// The store as a counter: type rails on the left, a paper panel with
 /// search, filters and the mods.
+/// Downloads in progress, docked bottom right over every page and the mod
+/// sheet: name, bar and percent, a cross to stop or dismiss.
+export component DownloadDock inherits Rectangle {
+    in property <[DownloadRow]> rows;
+    callback cancel(string);
+
+    property <float> shown: 0;
+    animate shown { duration: 240ms; easing: ease-out; }
+    init => { self.shown = 1; }
+
+    width: 340px;
+    height: list.preferred-height;
+    opacity: root.shown;
+    // Hard shadow, as the paper elsewhere.
+    Rectangle {
+        x: 4px;
+        y: 5px;
+        background: Theme.black;
+    }
+    Rectangle {
+        background: Theme.char;
+        border-width: 1px;
+        border-color: Theme.smoke;
+    }
+    list := VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        Text {
+            text: @tr("Downloads").to-uppercase();
+            color: Theme.mute;
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            font-family: Theme.font-family;
+        }
+        for d in root.rows: VerticalLayout {
+            spacing: 5px;
+            HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: d.name;
+                    color: d.error != "" ? Theme.ember : Theme.cream;
+                    font-size: 13px;
+                    font-weight: 700;
+                    font-family: Theme.font-family;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                if d.error == "": Text {
+                    text: round(clamp(d.done, 0, 1) * 100) + " %";
+                    color: Theme.mute;
+                    font-size: 12px;
+                    font-family: Theme.font-family;
+                    vertical-alignment: center;
+                }
+                // Stops a running download, or clears a failed one.
+                Rectangle {
+                    width: 20px;
+                    accessible-role: button;
+                    accessible-label: d.error == "" ? @tr("Cancel download") : @tr("Dismiss");
+                    Icon {
+                        source: @image-url("icons/close.svg");
+                        size: 10px;
+                        color: cancel-touch.has-hover ? Theme.cream : Theme.mute;
+                    }
+                    cancel-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.cancel(d.name); }
+                    }
+                }
+            }
+            if d.error == "": Rectangle {
+                height: 6px;
+                background: Theme.ash;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * clamp(d.done, 0, 1);
+                    background: Theme.blue;
+                    animate width { duration: 200ms; easing: linear; }
+                }
+            }
+            if d.error != "": Text {
+                text: d.error;
+                color: Theme.ember;
+                font-size: 12px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
 export component StorePage inherits Rectangle {
     in property <[StoreCard]> cards;
     // Sub-categories of the open type, when it spans several.
@@ -610,56 +703,6 @@ export component StorePage inherits Rectangle {
                     }
                 }
 
-                for d in root.downloads: HorizontalLayout {
-                    spacing: 12px;
-                    height: 24px;
-                    Text {
-                        text: d.name;
-                        color: d.error != "" ? Theme.ember.darker(0.3) : Theme.black;
-                        font-size: 13px;
-                        font-weight: 700;
-                        font-family: Theme.font-family;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        width: 220px;
-                    }
-                    if d.error == "": Rectangle {
-                        height: 6px;
-                        y: (parent.height - self.height) / 2;
-                        background: Theme.paper-rule;
-                        horizontal-stretch: 1;
-                        Rectangle {
-                            x: 0;
-                            width: parent.width * clamp(d.done, 0, 1);
-                            background: Theme.blue;
-                            animate width { duration: 200ms; easing: linear; }
-                        }
-                    }
-                    if d.error != "": Text {
-                        text: d.error;
-                        color: Theme.ember.darker(0.3);
-                        font-size: 13px;
-                        font-family: Theme.font-family;
-                        vertical-alignment: center;
-                        overflow: elide;
-                        horizontal-stretch: 1;
-                    }
-                    // Stops a running download, or clears a failed one.
-                    Rectangle {
-                        width: 24px;
-                        accessible-role: button;
-                        accessible-label: d.error == "" ? @tr("Cancel download") : @tr("Dismiss");
-                        Icon {
-                            source: @image-url("icons/close.svg");
-                            size: 10px;
-                            color: cancel-touch.has-hover ? Theme.black : Theme.smoke;
-                        }
-                        cancel-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.cancel(d.name); }
-                        }
-                    }
-                }
             }
         }
     }

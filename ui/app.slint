@@ -6,7 +6,7 @@ import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
 import { ActionButton, Diamond, DoubleRule, NoticeBar, SmoothFlick } from "widgets.slint";
 import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slint";
-import { StorePage, StoreCard, Category, FileRow, DownloadRow } from "store.slint";
+import { StorePage, StoreCard, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
 import { SharePage } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
@@ -371,6 +371,7 @@ export component AppWindow inherits Window {
     in-out property <bool> detail-installed;
     in-out property <bool> detail-loading;
     in-out property <string> detail-downloads;
+    in-out property <float> detail-progress: -1;
     in-out property <string> detail-likes;
     in-out property <string> detail-updated;
     in-out property <bool> detail-web;
@@ -837,6 +838,7 @@ export component AppWindow inherits Window {
         audio: root.detail-audio;
         playing: root.detail-playing;
         downloads: root.detail-downloads;
+        progress: root.detail-progress;
         likes: root.detail-likes;
         updated: root.detail-updated;
         on-web: root.detail-web;
@@ -855,6 +857,16 @@ export component AppWindow inherits Window {
         trash => { root.remove(root.detail-mod); }
         set-kind(k) => { root.set-kind(root.detail-mod, k); }
         web => { root.store-web(); }
+    }
+
+    if root.downloads.length > 0: DownloadDock {
+        // Bottom right, above the notice bars that are showing.
+        property <int> bars: (root.notice-text != "" ? 1 : 0) + (root.game-running && root.page != 0 ? 1 : 0);
+        x: root.width - self.width - 24px;
+        y: root.height - self.height - 24px - self.bars * 46px;
+        animate y { duration: 200ms; easing: ease-out; }
+        rows: root.downloads;
+        cancel(name) => { root.store-cancel(name); }
     }
 
     if root.whats-new != "": Rectangle {

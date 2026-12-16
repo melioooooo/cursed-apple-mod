@@ -59,6 +59,8 @@ export component ModSheet inherits Rectangle {
     in property <bool> audio;
     in property <bool> playing;
     in property <string> downloads;
+    // This mod's download, 0 to 1; below 0 when none runs.
+    in property <float> progress: -1;
     in property <string> likes;
     in property <string> updated;
     in property <bool> on-web;
@@ -408,10 +410,11 @@ export component ModSheet inherits Rectangle {
                     spacing: 10px;
                     alignment: start;
                     if root.mod-id == "" || root.updatable: ActionButton {
-                        label: root.updatable ? @tr("Update") : root.installed ? @tr("Installed") : @tr("Install");
+                        label: root.progress >= 0 ? @tr("Downloading… {}%", round(root.progress * 100))
+                            : root.updatable ? @tr("Update") : root.installed ? @tr("Installed") : @tr("Install");
                         icon: root.updatable ? @image-url("icons/refresh.svg") : @image-url("icons/dl.svg");
-                        primary: root.updatable || !root.installed;
-                        active: (root.updatable || !root.installed) && !root.loading;
+                        primary: root.progress < 0 && (root.updatable || !root.installed);
+                        active: root.progress < 0 && (root.updatable || !root.installed) && !root.loading;
                         clicked => { root.install(); }
                     }
                     if root.audio: ActionButton {

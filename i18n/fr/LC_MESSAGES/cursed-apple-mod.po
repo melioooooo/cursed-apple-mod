@@ -895,3 +895,6 @@ msgstr "{} Mo"
 
 msgid "“{}” goes before “{}”: same files."
 msgstr "« {} » passe devant « {} » : mêmes fichiers."
+
+msgid "Downloading… {}%"
+msgstr "Téléchargement… {} %"
