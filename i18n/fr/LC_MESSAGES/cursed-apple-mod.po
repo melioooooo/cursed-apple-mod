@@ -34,17 +34,17 @@ msgstr "BEAUTÉ ⟷ FLUIDITÉ"
 msgid "{} settings"
 msgstr "{} réglages"
 
-msgid "Active in gameinfo.gi."
-msgstr "Actif dans gameinfo.gi."
+msgid "Applied to the game."
+msgstr "Appliqué au jeu."
 
-msgid "Nothing written to gameinfo.gi yet."
-msgstr "Rien n'est encore écrit dans gameinfo.gi."
+msgid "Nothing applied yet."
+msgstr "Rien d'appliqué pour l'instant."
 
 msgid "CUSTOM LINES"
 msgstr "LIGNES PERSO"
 
-msgid "One convar per line, as name value (for example fps_max 240). Written after the tier, so they win."
-msgstr "Une convar par ligne, au format nom valeur (par exemple fps_max 240). Écrites après le cran, elles gagnent."
+msgid "One setting per line, as name value (for example fps_max 240). Written after the selected level, so they win."
+msgstr "Un réglage par ligne, au format nom valeur (par exemple fps_max 240). Écrits après le niveau choisi, ils gagnent."
 
 msgid "Apply"
 msgstr "Appliquer"
@@ -124,8 +124,8 @@ msgstr "Chemin du dossier Deadlock (game/citadel)"
 msgid "Detect again"
 msgstr "Détecter à nouveau"
 
-msgid "Leave empty to detect through Steam. The addons folder and gameinfo.gi are updated only when a folder is set."
-msgstr "Laisse vide pour détecter via Steam. Le dossier addons et gameinfo.gi ne sont mis à jour que si un dossier est choisi."
+msgid "Leave empty to detect through Steam. The addons folder and the game's files are updated only when a folder is set."
+msgstr "Laisse vide pour détecter via Steam. Le dossier addons et les fichiers du jeu ne sont mis à jour que si un dossier est choisi."
 
 msgid "LANGUAGE"
 msgstr "LANGUE"
@@ -138,6 +138,9 @@ msgstr "English"
 
 msgid "Français"
 msgstr "Français"
+
+msgid "Advanced"
+msgstr "Avancé"
 
 msgid "Data: {}"
 msgstr "Données : {}"
@@ -514,8 +517,8 @@ msgstr "processeur, latence, limites d'images"
 msgid "see the full list"
 msgstr "voir la liste complète"
 
-msgid "Pick a point on the line to see what it changes, then apply it. Our levels are above, community configs below. Settings are written into gameinfo.gi and survive game updates."
-msgstr "Choisis un point sur la ligne pour voir ce qu'il change, puis applique-le. Nos niveaux sont au-dessus, les configs de la communauté en dessous. Les réglages sont écrits dans gameinfo.gi et résistent aux mises à jour."
+msgid "Pick a point on the line to see what it changes, then apply it. Our levels are above, community configs below. Settings are written into the game's files and survive game updates."
+msgstr "Choisis un point sur la ligne pour voir ce qu'il change, puis applique-le. Nos niveaux sont au-dessus, les configs de la communauté en dessous. Les réglages sont écrits dans les fichiers du jeu et résistent aux mises à jour."
 
 msgid "BETTER LOOKS"
 msgstr "PLUS JOLI"

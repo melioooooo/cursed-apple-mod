@@ -44,6 +44,7 @@ export component SettingsPage inherits Rectangle {
     in property <string> data-path: "";
     in property <string> cache-path: "";
     in property <string> version: "";
+    in-out property <bool> advanced: false;
     callback open-log;
     callback apply-game-path(string);
     callback detect-game;
@@ -89,7 +90,7 @@ export component SettingsPage inherits Rectangle {
         }
 
         Text {
-            text: @tr("Leave empty to detect through Steam. The addons folder and gameinfo.gi are updated only when a folder is set.");
+            text: @tr("Leave empty to detect through Steam. The addons folder and the game's files are updated only when a folder is set.");
             color: Theme.muted;
             font-size: 12px;
             font-family: Theme.font-family;
@@ -140,19 +141,51 @@ export component SettingsPage inherits Rectangle {
                 clicked => { root.open-log(); }
             }
         }
-        Text {
-            text: @tr("Data: {}", root.data-path);
-            color: Theme.muted;
-            font-size: 11px;
-            font-family: Theme.font-family;
-            overflow: elide;
+        Rectangle {
+            height: advanced-row.preferred-height;
+            background: transparent;
+
+            advanced-row := HorizontalLayout {
+                spacing: Theme.space-s;
+                alignment: start;
+
+                Diamond {
+                    y: (parent.height - self.height) / 2;
+                    size: 10px;
+                    on: root.advanced;
+                }
+                Text {
+                    text: @tr("Advanced");
+                    color: Theme.ink;
+                    font-size: 13px;
+                    font-family: Theme.font-family;
+                    vertical-alignment: center;
+                }
+            }
+
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    root.advanced = !root.advanced;
+                }
+            }
         }
-        Text {
-            text: @tr("Cache: {}", root.cache-path);
-            color: Theme.muted;
-            font-size: 11px;
-            font-family: Theme.font-family;
-            overflow: elide;
+        if root.advanced: VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: @tr("Data: {}", root.data-path);
+                color: Theme.muted;
+                font-size: 11px;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+            Text {
+                text: @tr("Cache: {}", root.cache-path);
+                color: Theme.muted;
+                font-size: 11px;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
         }
     }
 }

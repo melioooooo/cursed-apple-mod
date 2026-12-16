@@ -689,12 +689,30 @@ fn show_files(ui: &AppWindow, app: &App) {
         .zip(&app.store.checked)
         .map(|(f, checked)| FileRow {
             id: f.id as i32,
-            name: f.name.as_str().into(),
+            name: readable_name(&f.name).into(),
             size: size(f.size).into(),
             checked: *checked,
         })
         .collect();
     ui.set_detail_files(ModelRc::new(VecModel::from(rows)));
+}
+
+/// A file name a player can read: no extension, no trailing hash, spaces.
+pub fn readable_name(file: &str) -> String {
+    let stem = Path::new(file)
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| file.to_string());
+    let stem = match stem.rsplit_once('_') {
+        Some((head, tail))
+            if (5..=8).contains(&tail.len()) && tail.chars().all(|c| c.is_ascii_hexdigit()) =>
+        {
+            head.to_string()
+        }
+        _ => stem,
+    };
+    let plain = stem.replace(['_', '-'], " ");
+    plain.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn install(ui: &AppWindow, app: &mut App) {
@@ -1240,5 +1258,16 @@ mod tests {
         assert_eq!(count(12_345), "12.3k");
         assert_eq!(size(2048), "2 KB");
         assert_eq!(size(5 * 1_048_576), "5.0 MB");
+    }
+
+    #[test]
+    fn readable_names() {
+        assert_eq!(readable_name("yamato_red_d0d08.rar"), "yamato red");
+        assert_eq!(
+            readable_name("yamato_remodel_base_corlor.zip"),
+            "yamato remodel base corlor"
+        );
+        assert_eq!(readable_name("Haze-Skin_v2.7z"), "Haze Skin v2");
+        assert_eq!(readable_name("mod.vpk"), "mod");
     }
 }
