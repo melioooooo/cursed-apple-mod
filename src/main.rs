@@ -713,7 +713,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             match installed {
                 Some(m) => match m.source {
                     library::Source::GameBanana { mod_id, .. } => store::open(&ui, &mut app, mod_id),
-                    library::Source::Local => open_local(&ui, &m),
+                    library::Source::Local => open_local(&ui, &app, &m),
                 },
                 None => {
                     if let Ok(id) = id.parse() {
@@ -2036,10 +2036,10 @@ fn refresh_library(ui: &AppWindow, app: &App) {
     let open = ui.get_detail_mod();
     if !open.is_empty() {
         match app.lib.mods.iter().find(|m| m.id == open.as_str()) {
-            Some(m) => sheet_mod(ui, Some(m)),
+            Some(m) => sheet_mod(ui, app, Some(m)),
             None => {
                 ui.set_detail_open(false);
-                sheet_mod(ui, None);
+                sheet_mod(ui, app, None);
                 ui.set_sheet_backdrop(Image::default());
             }
         }
@@ -2050,10 +2050,11 @@ fn refresh_library(ui: &AppWindow, app: &App) {
 }
 
 /// The sheet of a mod added from the player's disk: no GameBanana page.
-fn open_local(ui: &AppWindow, m: &InstalledMod) {
+fn open_local(ui: &AppWindow, app: &App, m: &InstalledMod) {
     store::sheet_backdrop(ui);
     let hero = m.hero.as_deref().map(hero_label).unwrap_or_default();
     ui.set_detail_name(m.name.as_str().into());
+    ui.set_detail_author("".into());
     ui.set_detail_category(hero.to_uppercase().into());
     ui.set_detail_text(slint::SharedString::default());
     ui.set_detail_images(ModelRc::default());
@@ -2067,12 +2068,26 @@ fn open_local(ui: &AppWindow, m: &InstalledMod) {
     ui.set_detail_likes("".into());
     ui.set_detail_updated("".into());
     ui.set_detail_web(false);
-    sheet_mod(ui, Some(m));
+    sheet_mod(ui, app, Some(m));
     ui.set_detail_open(true);
 }
 
-/// The installed mod the open sheet shows (switch, type, uninstall).
-fn sheet_mod(ui: &AppWindow, m: Option<&InstalledMod>) {
+/// The installed mod the open sheet shows (switch, type, uninstall), and
+/// the mods that hide part of it in game.
+fn sheet_mod(ui: &AppWindow, app: &App, m: Option<&InstalledMod>) {
+    let hidden_by: BTreeSet<&str> = m
+        .map(|m| {
+            app.lib
+                .conflicts()
+                .iter()
+                .filter(|c| c.losers.contains(&m.id))
+                .filter_map(|c| app.lib.mods.iter().find(|w| w.id == c.winner))
+                .map(|w| w.name.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    let hidden_by: Vec<&str> = hidden_by.into_iter().collect();
+    ui.set_detail_hidden_by(hidden_by.join(", ").into());
     ui.set_detail_mod(m.map(|m| m.id.as_str()).unwrap_or_default().into());
     ui.set_detail_enabled(m.is_some_and(|m| m.enabled));
     ui.set_detail_kind(m.map_or("", |m| kind_id(m.kind)).into());

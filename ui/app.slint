@@ -358,6 +358,8 @@ export component AppWindow inherits Window {
     in-out property <[DownloadRow]> downloads;
     in-out property <bool> detail-open;
     in-out property <string> detail-name;
+    in-out property <string> detail-author;
+    in-out property <string> detail-hidden-by;
     in-out property <string> detail-category;
     in-out property <string> detail-text;
     in-out property <[image]> detail-images;
@@ -816,6 +818,8 @@ export component AppWindow inherits Window {
         backdrop: root.sheet-backdrop;
         backdrop-width: root.sheet-backdrop-width;
         name: root.detail-name;
+        author: root.detail-author;
+        hidden-by: root.detail-hidden-by;
         category: root.detail-category;
         text: root.detail-text;
         images: root.detail-images;

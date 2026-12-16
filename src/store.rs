@@ -185,7 +185,7 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             ui.set_detail_images(ModelRc::default());
             ui.set_detail_big(Default::default());
             ui.set_sheet_backdrop(Default::default());
-            crate::sheet_mod(&ui, None);
+            crate::sheet_mod(&ui, &app, None);
         }
     });
     ui.on_store_web({
@@ -494,6 +494,7 @@ fn show_cards(ui: &AppWindow, app: &App) {
                 .map(|c| c.thumb)
                 .unwrap_or_default(),
             category: s.category.as_str().into(),
+            author: s.author.as_str().into(),
             stat: count(if s.downloads > 0 {
                 s.downloads
             } else {
@@ -584,6 +585,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     app.store.checked.clear();
     let summary = app.store.summaries.iter().find(|s| s.id == id);
     ui.set_detail_name(summary.map(|s| s.name.as_str()).unwrap_or_default().into());
+    ui.set_detail_author(summary.map(|s| s.author.as_str()).unwrap_or_default().into());
     ui.set_detail_category(summary.map(category_line).unwrap_or_default().into());
     ui.set_detail_text("".into());
     ui.set_detail_images(ModelRc::default());
@@ -602,7 +604,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     let installed = app.lib.mods.iter().find(
         |m| matches!(m.source, crate::library::Source::GameBanana { mod_id, .. } if mod_id == id),
     );
-    crate::sheet_mod(ui, installed);
+    crate::sheet_mod(ui, app, installed);
     ui.set_detail_open(true);
 
     let thumbs = app.cache.join("thumbs");
@@ -625,6 +627,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
                 return;
             }
             ui.set_detail_name(profile.summary.name.as_str().into());
+            ui.set_detail_author(profile.summary.author.as_str().into());
             ui.set_detail_category(category_line(&profile.summary).into());
             ui.set_detail_text(profile.text.as_str().into());
             ui.set_detail_loading(false);
@@ -675,9 +678,6 @@ fn category_line(s: &ModSummary) -> String {
     if !s.subcategory.is_empty() && s.subcategory != s.category {
         line.push_str(" · ");
         line.push_str(&s.subcategory.to_uppercase());
-    }
-    if s.downloads > 0 {
-        line.push_str(&format!(" · {} DOWNLOADS", count(s.downloads)));
     }
     line
 }

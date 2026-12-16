@@ -859,3 +859,12 @@ msgstr "Quoi de neuf"
 
 msgid "Got it"
 msgstr "Compris"
+
+msgid "by {}"
+msgstr "par {}"
+
+msgid "About"
+msgstr "À propos"
+
+msgid "Original description, as published on GameBanana."
+msgstr "Description d'origine, telle que publiée sur GameBanana."

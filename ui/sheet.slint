@@ -45,6 +45,9 @@ export component ModSheet inherits Rectangle {
     // The window width the backdrop was taken at: a resize drops it.
     in property <length> backdrop-width;
     in property <string> name;
+    in property <string> author;
+    // Installed mods: names of the enabled mods that hide part of this one.
+    in property <string> hidden-by;
     in property <string> category;
     in property <string> text;
     in property <[image]> images;
@@ -144,7 +147,6 @@ export component ModSheet inherits Rectangle {
             VerticalLayout {
                 width: min(panel.width * 0.48, 520px);
                 spacing: 10px;
-                alignment: start;
                 Rectangle {
                     height: self.width * 9 / 16;
                     background: Theme.black;
@@ -195,22 +197,39 @@ export component ModSheet inherits Rectangle {
                         }
                     }
                 }
-                HorizontalLayout {
-                    spacing: 28px;
-                    padding-top: 8px;
-                    alignment: start;
-                    if root.downloads != "": Stat {
-                        label: @tr("Downloads");
-                        value: root.downloads;
+                if root.loading || root.text != "": Text {
+                    text: @tr("About").to-uppercase();
+                    color: Theme.cream;
+                    font-size: 16px;
+                    font-weight: 900;
+                    font-family: Theme.font-family;
+                }
+                desc := ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        width: desc.visible-width;
+                        alignment: start;
+                        if root.loading: Text {
+                            text: @tr("Loading…");
+                            color: Theme.mute;
+                            font-size: 14px;
+                            font-family: Theme.font-family;
+                        }
+                        if root.text != "": Text {
+                            text: root.text;
+                            color: Theme.mute;
+                            font-size: 14px;
+                            font-family: Theme.font-family;
+                            wrap: word-wrap;
+                        }
                     }
-                    if root.likes != "": Stat {
-                        label: @tr("Likes");
-                        value: root.likes;
-                    }
-                    if root.updated != "": Stat {
-                        label: @tr("Updated");
-                        value: root.updated;
-                    }
+                }
+                if root.text != "": Text {
+                    text: @tr("Original description, as published on GameBanana.");
+                    color: Theme.smoke;
+                    font-size: 12px;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
                 }
             }
 
@@ -233,6 +252,12 @@ export component ModSheet inherits Rectangle {
                         clicked => { root.close(); }
                     }
                 }
+                if root.author != "": Text {
+                    text: @tr("by {}", root.author);
+                    color: Theme.mute;
+                    font-size: 15px;
+                    font-family: Theme.font-family;
+                }
                 Text {
                     text: root.category;
                     color: Theme.mute;
@@ -242,25 +267,28 @@ export component ModSheet inherits Rectangle {
                     font-family: Theme.font-family;
                     wrap: word-wrap;
                 }
+                if root.downloads != "" || root.likes != "" || root.updated != "": HorizontalLayout {
+                    spacing: 28px;
+                    alignment: start;
+                    if root.downloads != "": Stat {
+                        label: @tr("Downloads");
+                        value: root.downloads;
+                    }
+                    if root.likes != "": Stat {
+                        label: @tr("Likes");
+                        value: root.likes;
+                    }
+                    if root.updated != "": Stat {
+                        label: @tr("Updated");
+                        value: root.updated;
+                    }
+                }
 
                 about := ScrollView {
                     VerticalLayout {
                         width: about.visible-width;
                         spacing: 12px;
                         alignment: start;
-                        if root.loading: Text {
-                            text: @tr("Loading…");
-                            color: Theme.mute;
-                            font-size: 14px;
-                            font-family: Theme.font-family;
-                        }
-                        if root.text != "": Text {
-                            text: root.text;
-                            color: Theme.cream;
-                            font-size: 14px;
-                            font-family: Theme.font-family;
-                            wrap: word-wrap;
-                        }
                         if root.files.length > 1 && (!root.installed || root.updatable): Text {
                             text: @tr("Files: pick one or more").to-uppercase();
                             color: Theme.mute;
@@ -330,6 +358,21 @@ export component ModSheet inherits Rectangle {
                     }
                 }
 
+                if root.hidden-by != "": HorizontalLayout {
+                    spacing: 10px;
+                    Rectangle {
+                        width: 10px;
+                        Tilt { paint: Theme.ember; }
+                    }
+                    Text {
+                        text: @tr("Partly hidden by {}", root.hidden-by);
+                        color: Theme.ember;
+                        font-size: 14px;
+                        font-family: Theme.font-family;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
                 // Actions: the installed mod's switch and bin, then the rest.
                 if root.mod-id != "": HorizontalLayout {
                     spacing: 10px;

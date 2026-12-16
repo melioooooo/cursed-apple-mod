@@ -38,6 +38,8 @@ pub struct ModSummary {
     /// Shown when the download count could not be fetched.
     pub likes: u64,
     pub updated: i64,
+    /// Submitter's name; empty when unknown.
+    pub author: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -336,9 +338,16 @@ fn summary_from(record: &Value) -> Option<ModSummary> {
         .iter()
         .find_map(|key| record.get(*key)?.as_i64())
         .unwrap_or(0);
+    let author = record
+        .get("_aSubmitter")
+        .and_then(|s| s.get("_sName"))
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string();
     Some(ModSummary {
         id,
         name,
+        author,
         thumb: thumb_url(record.get("_aPreviewMedia")),
         category,
         subcategory,
@@ -396,26 +405,47 @@ fn image_urls(media: Option<&Value>) -> Vec<String> {
 /// Strip tags and the usual entities, collapse whitespace.
 fn strip_html(input: &str) -> String {
     let mut text = String::with_capacity(input.len());
+    let mut tag = String::new();
     let mut in_tag = false;
     for ch in input.chars() {
         match ch {
-            '<' => in_tag = true,
-            '>' => {
-                in_tag = false;
-                text.push(' ');
+            '<' => {
+                in_tag = true;
+                tag.clear();
             }
-            _ if !in_tag => text.push(ch),
-            _ => {}
+            '>' if in_tag => {
+                in_tag = false;
+                let name: String = tag
+                    .trim_start_matches('/')
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric())
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+                // Blocks and line breaks keep the paragraphs apart.
+                let breaks = matches!(
+                    name.as_str(),
+                    "br" | "p" | "div" | "li" | "ul" | "ol" | "h1" | "h2" | "h3" | "h4" | "hr"
+                );
+                text.push(if breaks { '\n' } else { ' ' });
+            }
+            _ if in_tag => tag.push(ch),
+            _ => text.push(ch),
         }
     }
     let text = text
         .replace("&nbsp;", " ")
+        .replace('\u{a0}', " ")
         .replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&#39;", "'");
     let text = text.replace("&amp;", "&");
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    // Spaces collapse inside a line; empty lines go.
+    text.lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn encode(input: &str) -> String {
@@ -481,6 +511,7 @@ mod tests {
         }
         assert!(list.iter().any(|s| s.thumb.is_some()));
         assert!(list.iter().any(|s| !s.category.is_empty()));
+        assert!(list.iter().any(|s| s.author == "civo"));
     }
 
     #[test]
@@ -517,6 +548,10 @@ mod tests {
         assert_eq!(
             strip_html("<p>Hello <b>haze</b>&nbsp;skin &amp; more</p>"),
             "Hello haze skin & more"
+        );
+        assert_eq!(
+            strip_html("Intro<br><br>Install:<ul><li>one</li><li>two <i>2</i></li></ul><p>a &lt; b</p>"),
+            "Intro\nInstall:\none\ntwo 2\na < b"
         );
     }
 

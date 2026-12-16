@@ -7,6 +7,8 @@ export struct StoreCard {
     name: string,
     thumb: image,
     category: string,
+    // Submitter's name; empty when GameBanana did not give one.
+    author: string,
     stat: string,
     // stat counts downloads, else likes.
     stat-downloads: bool,
@@ -125,7 +127,7 @@ component Tile inherits Rectangle {
             overflow: elide;
         }
         Text {
-            text: root.card.category;
+            text: root.card.author != "" ? @tr("by {}", root.card.author) : root.card.category;
             color: Theme.smoke;
             font-size: 12px;
             font-family: Theme.font-family;
