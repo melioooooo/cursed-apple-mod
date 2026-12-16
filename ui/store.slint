@@ -230,8 +230,10 @@ export component StorePage inherits Rectangle {
                 height: self.on ? 112px : 48px;
                 animate height { duration: 220ms; easing: ease-out; }
 
+                // Hover pulls the paper out of the rail and lifts the icon,
+                // a press squashes it, a pick pops it with an overshoot.
                 CrumpledPaper {
-                    x: parent.on ? 4px : 10px;
+                    x: parent.on ? 4px : rail.has-hover ? 6px : 10px;
                     y: parent.on || rail.has-hover ? 0px : 1px;
                     width: parent.on ? parent.width - 8px : parent.width - 20px;
                     height: parent.height - 3px;
@@ -245,11 +247,12 @@ export component StorePage inherits Rectangle {
                 }
                 Icon {
                     x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2;
+                    y: (parent.height - self.height) / 2 - (rail.has-hover && !rail.pressed ? 3px : 0px);
                     source: k == "" ? @image-url("icons/store.svg") : Kinds.icon(k);
-                    size: parent.on ? 24px : 20px;
+                    size: rail.pressed ? 18px : parent.on ? 26px : rail.has-hover ? 23px : 20px;
                     color: Theme.black;
-                    animate size { duration: 200ms; easing: ease-out; }
+                    animate y { duration: 180ms; easing: ease-out; }
+                    animate size { duration: 300ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
                 }
                 rail := TouchArea {
                     mouse-cursor: pointer;

@@ -14,19 +14,27 @@ component NavItem inherits Rectangle {
         paint: root.active ? Theme.blue : touch.has-hover ? Theme.ash : transparent;
         animate paint { duration: 150ms; easing: ease-out; }
     }
+    // Hover slides the row a touch to the right and lifts the icon; a press
+    // squashes it, and the page just picked pops back with an overshoot.
     HorizontalLayout {
+        x: touch.has-hover && !root.active ? 4px : 0px;
+        animate x { duration: 180ms; easing: ease-out; }
         padding-left: 14px;
         padding-right: 14px;
         spacing: 14px;
         Icon {
-            y: (parent.height - self.height) / 2;
+            y: (parent.height - self.height) / 2 - (touch.has-hover && !touch.pressed ? 2px : 0px);
             source: root.icon;
-            size: 20px;
+            size: touch.pressed ? 17px : root.active || touch.has-hover ? 22px : 20px;
             color: root.active ? Theme.black : touch.has-hover ? Theme.cream : Theme.mute;
+            animate y { duration: 180ms; easing: ease-out; }
+            animate size { duration: 260ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+            animate color { duration: 150ms; easing: ease-out; }
         }
         if root.open: Text {
             text: root.label.to-uppercase();
             color: root.active ? Theme.black : touch.has-hover ? Theme.cream : Theme.mute;
+            animate color { duration: 150ms; easing: ease-out; }
             font-size: 13px;
             font-family: Theme.font-family;
             font-weight: 800;
