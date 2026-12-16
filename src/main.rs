@@ -2136,7 +2136,7 @@ fn sheet_mod(ui: &AppWindow, app: &App, m: Option<&InstalledMod>) {
 
 /// The hero a mod belongs to, by its canonical name.
 fn mod_hero(m: &InstalledMod) -> Option<&str> {
-    let hero = m.hero.as_deref()?;
+    let hero = m.hero.as_deref().filter(|h| !classify::lab_hero(h))?;
     Some(classify::canonical_hero(hero).unwrap_or(hero))
 }
 

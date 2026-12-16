@@ -101,6 +101,10 @@ phrase de conflit de l'Accueil encore longue, tailles de fichiers en « MB ».
   écrasée, sélection = petit rebond (`cubic-bezier(0.34, 1.56, 0.64, 1)`).
   Le survol n'apparaît pas dans les captures `CURSED_INPUT` (le pointeur
   réel du compositeur l'annule) : à vérifier à la main.
+- Raven (`operative`) n'est jouable que dans les Hero Labs : retiré des
+  sélecteurs de Mes mods et de la Boutique (`classify::lab_hero`), ses mods
+  vont dans « Sans héros ». Un héros sans lettrage dans le jeu a son nom
+  tapé en VALVE Pulp (`e7da6f0`).
 - Pas testé dans le vrai jeu : la notice de nouveau build, `quick-exit`,
   `steam-updating` (pas d'install Steam dans le dossier de test isolé).
 

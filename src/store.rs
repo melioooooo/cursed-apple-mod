@@ -262,7 +262,10 @@ pub fn start(ui: &AppWindow, app: &mut App) {
             .map(|(id, _)| *id);
         let heroes = skins_id
             .and_then(|id| gamebanana::subcategories(id).ok())
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(_, name)| !crate::classify::lab_hero(name))
+            .collect();
         on_ui(&weak, move |ui, app| {
             app.store.categories = categories;
             app.store.skins_id = skins_id;

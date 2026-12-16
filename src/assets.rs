@@ -350,7 +350,6 @@ fn card_name(key: &str) -> &str {
         "paradox" => "chrono",
         "pocket" => "synth",
         "rat_king" => "ratking",
-        "raven" => "operative",
         "rem" => "familiar",
         "seven" => "gigawatt",
         "silver" => "werewolf",
@@ -628,18 +627,16 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         let mut portraits = Portraits::new(data.path());
         // Hero names as GameBanana lists them.
-        let missing: Vec<&str> = "Abrams,Apollo,Baba,Bebop,Billy,Calico,Celeste,Deadman Danny,Doorman,Drifter,Dynamo,Graves,Grey Talon,Haze,Holliday,Infernus,Ivy,Kelvin,Lady Geist,Lash,McGinnis,Mina,Mirage,Mo & Krill,Nurse Harrow,Paige,Paradox,Pocket,Rat King,Raven,Rem,Seven,Shiv,Silver,Sinclair,Solomon,Venator,Victor,Vindicta,Violet,Viscous,Vyper,Warden,Wraith,Yamato"
+        let missing: Vec<&str> = "Abrams,Apollo,Baba,Bebop,Billy,Calico,Celeste,Deadman Danny,Doorman,Drifter,Dynamo,Graves,Grey Talon,Haze,Holliday,Infernus,Ivy,Kelvin,Lady Geist,Lash,McGinnis,Mina,Mirage,Mo & Krill,Nurse Harrow,Paige,Paradox,Pocket,Rat King,Rem,Seven,Shiv,Silver,Sinclair,Solomon,Venator,Victor,Vindicta,Violet,Viscous,Vyper,Warden,Wraith,Yamato"
             .split(',')
             .filter(|name| portraits.get(Some(&game), name).size().width == 0)
             .collect();
         assert!(missing.is_empty(), "no card for {missing:?}");
-        let unnamed: Vec<&str> = "Abrams,Apollo,Baba,Bebop,Billy,Calico,Celeste,Deadman Danny,Doorman,Drifter,Dynamo,Graves,Grey Talon,Haze,Holliday,Infernus,Ivy,Kelvin,Lady Geist,Lash,McGinnis,Mina,Mirage,Mo & Krill,Nurse Harrow,Paige,Paradox,Pocket,Rat King,Raven,Rem,Seven,Shiv,Silver,Sinclair,Solomon,Venator,Victor,Vindicta,Violet,Viscous,Vyper,Warden,Wraith,Yamato"
+        let unnamed: Vec<&str> = "Abrams,Apollo,Baba,Bebop,Billy,Calico,Celeste,Deadman Danny,Doorman,Drifter,Dynamo,Graves,Grey Talon,Haze,Holliday,Infernus,Ivy,Kelvin,Lady Geist,Lash,McGinnis,Mina,Mirage,Mo & Krill,Nurse Harrow,Paige,Paradox,Pocket,Rat King,Rem,Seven,Shiv,Silver,Sinclair,Solomon,Venator,Victor,Vindicta,Violet,Viscous,Vyper,Warden,Wraith,Yamato"
             .split(',')
             .filter(|name| portraits.name_art(Some(&game), name).size().width == 0)
             .collect();
-        // The game ships no lettering for Raven ("operative") yet: the page
-        // types his name in VALVE Pulp instead.
-        assert_eq!(unnamed, ["Raven"], "name lettering missing");
+        assert!(unnamed.is_empty(), "no name lettering for {unnamed:?}");
         let cards = std::fs::read_dir(data.path().join("assets/heroes"))
             .unwrap()
             .flatten()

@@ -101,7 +101,6 @@ pub const HEROES: &[&str] = &[
     "paradox",
     "pocket",
     "rat king",
-    "raven",
     "rem",
     "seven",
     "shiv",
@@ -118,6 +117,13 @@ pub const HEROES: &[&str] = &[
     "wraith",
     "yamato",
 ];
+
+/// Heroes only in the Hero Labs test mode, not in regular matches: kept out
+/// of the hero pickers, their mods count as "No hero".
+pub fn lab_hero(name: &str) -> bool {
+    let name = name.trim().to_ascii_lowercase();
+    matches!(name.as_str(), "raven" | "operative" | "hero_operative")
+}
 
 /// The one name a hero is stored under (as GameBanana writes it, lowercased),
 /// from a display name or any of the game's codenames and model folders.
@@ -161,7 +167,6 @@ pub fn canonical_hero(name: &str) -> Option<&'static str> {
         "paradox" | "chrono" => "paradox",
         "pocket" | "synth" => "pocket",
         "rat_king" | "ratking" => "rat king",
-        "raven" | "operative" => "raven",
         "rem" | "familiar" => "rem",
         "seven" | "gigawatt" | "gigawatt_prisoner" => "seven",
         "shiv" | "shiv_ult" => "shiv",
@@ -337,6 +342,7 @@ mod tests {
         assert_eq!(canonical_hero("Mo & Krill"), Some("mo & krill"));
         assert_eq!(canonical_hero("hornet_v3"), Some("vindicta"));
         assert_eq!(canonical_hero("_prefabs"), None);
+        assert!(lab_hero(" Raven") && lab_hero("operative") && !lab_hero("venator"));
         for hero in HEROES {
             assert_eq!(canonical_hero(hero), Some(*hero));
         }
