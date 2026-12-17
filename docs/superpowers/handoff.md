@@ -1,4 +1,24 @@
-# Reprise du travail (état au 2026-12-16)
+# Reprise du travail (état au 2026-12-17)
+
+## Où on en est
+
+- Branche `master`, dernier commit de code `2e52a54` (le commit de docs de cette tâche suit). Tags publiés jusqu'à `v0.2.3` (`af8a0e7` = `origin/master`) : **rien n'a été poussé depuis**, tout le travail ci-dessous est local.
+- **Installeurs et mise à jour intégrée : tâches 1 à 7 du plan `docs/superpowers/plans/2026-12-17-installer-and-update.md` faites et commitées** (spec `docs/superpowers/specs/2026-12-17-installer-and-update-design.md`).
+  - 1 (`9828d70`) : `--version` / `--help` sans fenêtre (`cli_text` dans `src/main.rs`).
+  - 2 (`6269c1f`) : `src/update.rs` : SHA-256 pur (sans dépendance), `Offer`/`parse_release`/`parse_sums`, `download` en flux vérifié par SHA-256, `install` Linux (rename atomique + `sh` détaché qui attend le PID puis relance) / Windows (`.ps1` caché : attend le PID, `Move-Item -Force`, `Start-Process`), `latest()`, `CURSED_UPDATE_API` pour un faux serveur local. `newer()`/`LATEST`/`TAGS` remplacés par `latest()`/`api_root()`.
+  - 3 (`524864c`) : installeur Linux `.run` par utilisateur + désinstalleur (`packaging/installer-linux.sh`, `make-linux-installer.sh`, `cursed-apple-mod-uninstall.sh`).
+  - 4 (`2d33f83`) : Inno Setup (`packaging/cursed-apple-mod.iss`) + icône `.ico` 16–256 px.
+  - 5 (`86b3603`) : CI : chaque job construit et teste son installeur, envoie binaire brut + installeur en artefacts ; job `release` séparé sur tag `v*` qui écrit `SHA256SUMS` et publie les 4 fichiers + checksums.
+  - 6 (`2e52a54`) : encart de mise à jour dans la barre latérale (« Passer à la version X » → « Téléchargement… N % » + barre → « Redémarrage… »), notice d'échec codée `update-failed` avec action « Ouvrir la page » (`notice-action` entier 0/1/2), traductions FR.
+  - 7 : `README.md`, `docs/STATUS.md`, ce handoff.
+- **Prochaine étape : demander à Elio l'accord avant de pousser `master`, puis bumper `Cargo.toml` + `Cargo.lock` à `0.3.0` (commit `chore: v0.3.0 …` + notes de version en français), taguer `v0.3.0` et pousser pour lancer la CI/la release.** Ne jamais pousser, taguer ni publier sans demander.
+- Après la release v0.3.0 : vérifier les 5 assets (`cursed-apple-mod-linux-x86_64`, `cursed-apple-mod-windows-x86_64.exe`, `cursed-apple-mod-installer-linux-x86_64.run`, `cursed-apple-mod-setup-windows-x86_64.exe`, `SHA256SUMS`) et la CI ; installer le `.run` sur la machine de dev, lancer `cursed-apple-mod --version`, regarder le menu/icône ; essayer l'installeur Windows sur une vraie machine (la CI ne fait que l'installation silencieuse, `--version`, le registre et la désinstallation).
+- La mise à jour réelle depuis la fenêtre (v0.3.0 → version suivante) reste à voir à la sortie d'une version plus récente (ou d'un tag de test) ; le flux complet a été validé localement avec un faux serveur : encart, clic, téléchargement, SHA-256, remplacement, relance, et échec d'empreinte (binaire inchangé, notice + « Ouvrir la page »). Pour refaire l'essai : `CURSED_UPDATE_API=http://127.0.0.1:<port>` sert `/latest` et `/tags/v<version>` avec des assets pointant vers le serveur, dont `SHA256SUMS`.
+- RAM non remesurée depuis l'ajout de l'encart (a priori négligeable).
+
+---
+
+# Historique — reprise au 2026-12-16 (v0.2.x)
 
 À lire en premier dans une conversation neuve, avec la spec et les plans
 cités plus bas.
@@ -196,6 +216,8 @@ hauteur de la fenêtre (`y = max(12, height - menu_height - 176)`).
 
 ## Liens
 
+- Spec installeurs et mise à jour : `docs/superpowers/specs/2026-12-17-installer-and-update-design.md`
+- Plan installeurs et mise à jour : `docs/superpowers/plans/2026-12-17-installer-and-update.md`
 - Spec refonte : `docs/superpowers/specs/2026-12-15-ui-ux-revamp-design.md`
 - Plan refonte : `docs/superpowers/plans/2026-12-15-ui-ux-revamp.md`
 - État détaillé et mesures : `docs/STATUS.md`

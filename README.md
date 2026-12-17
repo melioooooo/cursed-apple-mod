@@ -16,20 +16,28 @@ English and French.
 
 ## Install
 
-| System | File |
-|--------|------|
-| Windows | `cursed-apple-mod-windows-x86_64.exe` |
-| Linux | `cursed-apple-mod-linux-x86_64` |
+| System | Installer | Raw binary |
+|--------|-----------|------------|
+| Windows | `cursed-apple-mod-setup-windows-x86_64.exe` | `cursed-apple-mod-windows-x86_64.exe` |
+| Linux | `cursed-apple-mod-installer-linux-x86_64.run` | `cursed-apple-mod-linux-x86_64` |
 
 **Quit Deadlock Mod Manager before the first launch.** The app can take over its mods; after that, do not use both on the same game.
 
-- **Windows:** the app is not signed, so SmartScreen warns you. Click *More info*, then *Run anyway*. This version has been built and tested automatically on Windows but not yet used there by a person: report what looks wrong.
-- **Linux:** make it executable, then run it:
+- **Windows:** run `cursed-apple-mod-setup-windows-x86_64.exe`. It installs for your user only (no admin rights), adds Start Menu and optional desktop shortcuts, registers `cursed-apple-mod:` links and appears in *Settings → Apps* for uninstalling. Your mods and settings are kept if you uninstall or update. The app is not signed, so SmartScreen warns you: click *More info*, then *Run anyway*. This version has been built and tested automatically on Windows but not yet used there by a person: report what looks wrong.
+- **Linux:** make the installer executable and run it:
 
-      chmod +x cursed-apple-mod-linux-x86_64
-      ./cursed-apple-mod-linux-x86_64
+      chmod +x cursed-apple-mod-installer-linux-x86_64.run
+      ./cursed-apple-mod-installer-linux-x86_64.run
 
-  Runs on any x86_64 distro with glibc 2.35 or newer (Debian 12, Ubuntu 22.04, Fedora, Arch/CachyOS, SteamOS…), X11 or Wayland. Steam can be native, Flatpak or Snap. Listening to sound previews needs `ffplay`, `mpv` or `pw-play`; the file picker uses `kdialog` or `zenity`. After the first launch the app appears in your applications menu; if you move the binary, launch it once from its new place to update the entry.
+  It installs for your user only (no root): the app in `~/.local/bin/cursed-apple-mod`, a menu entry, the icon, the `cursed-apple-mod:` link handler and the uninstaller `cursed-apple-mod-uninstall` (`--purge` also deletes the app's data and cache; mods already active in Deadlock are never touched). `--no-launch` skips starting the app at the end. Runs on any x86_64 distro with glibc 2.35 or newer (Debian 12, Ubuntu 22.04, Fedora, Arch/CachyOS, SteamOS…), X11 or Wayland. Steam can be native, Flatpak or Snap. Listening to sound previews needs `ffplay`, `mpv` or `pw-play`; the file picker uses `kdialog` or `zenity`.
+
+  The raw `cursed-apple-mod-linux-x86_64` still works: make it executable and run it; it adds its menu entry on first launch.
+
+## Updates
+
+Once a newer release is out, the bottom of the sidebar shows **Get version X**. One click downloads the new binary in the app's folder with a progress bar, checks its SHA-256 against the release's `SHA256SUMS` file, replaces the app and restarts it. If anything fails (offline, checksum mismatch, read-only folder), the old version stays and the message offers to open the release page. After the restart, *What's new* shows the release notes.
+
+Versions up to v0.2.3 only showed a link to GitHub: install the first version with the new installer once by hand; from then on updates happen in the window.
 
 ## Profiles, trash, sharing
 
@@ -58,15 +66,17 @@ The app opens `cursed-apple-mod:` links: it registers itself for them on its fir
 - `game/citadel/gameinfo.gi` — mod loading and your FPS settings, with a copy kept as `gameinfo.gi.cursed-backup`. After taking over from Deadlock Mod Manager, its compatibility pack is switched off there.
 - Its own data: `~/.local/share/cursed-apple-mod/` and `~/.cache/cursed-apple-mod/` on Linux, `%APPDATA%\cursed-apple-mod\` and `%LOCALAPPDATA%\cursed-apple-mod\` on Windows. Removed mods wait in `trash/` inside the data folder for 7 days. On the first launch with Deadlock installed, the app imports the hero portraits and the game fonts into `assets/` in its data folder, so they keep working on later launches even before the game folder is checked.
 
-It only talks to GameBanana, to GitHub once per launch to see whether a newer version is out and, after an update, to read its release notes. No account, no telemetry. What the app did and the errors it met go to `cursed-apple-mod.log` in its cache folder (*Settings → Open the log*), kept under ~1 MB; attach it to a bug report.
+It only talks to GameBanana, and to GitHub: once per launch to see whether a newer version is out, after an update to read its release notes, and when you click **Get version X** to download the update and its checksums. No account, no telemetry. What the app did and the errors it met go to `cursed-apple-mod.log` in its cache folder (*Settings → Open the log*), kept under ~1 MB; attach it to a bug report.
 
-**Undo everything:** uninstall your mods in the app, then in Steam use *Verify integrity of game files* to get a clean `gameinfo.gi`, and delete the app's two folders. On Linux, also delete `~/.local/share/applications/cursed-apple-mod.desktop` and `~/.local/share/icons/hicolor/scalable/apps/cursed-apple-mod.svg`.
+**Undo everything:** disable your mods in the app, then in Steam use *Verify integrity of game files* to get a clean `gameinfo.gi`, and uninstall the app (Linux: `cursed-apple-mod-uninstall`; Windows: *Settings → Apps*). Uninstalling keeps your mods and settings; delete the app's two folders yourself, or run `cursed-apple-mod-uninstall --purge` on Linux, to remove them too.
 
 ## Build
 
     cargo run --release
 
 Linux needs the fontconfig and xkbcommon development packages (Fedora: `fontconfig-devel libxkbcommon-devel`; Debian/Ubuntu: `libfontconfig1-dev libxkbcommon-dev`; Arch: `fontconfig libxkbcommon`). The default renderer is software to keep memory low; `SLINT_BACKEND=winit-femtovg` opts into GPU rendering.
+
+The release installers are built by the CI: `packaging/make-linux-installer.sh <binary> <version> <output.run>` makes the Linux installer, and Inno Setup 6 with `packaging/cursed-apple-mod.iss` makes the Windows one (see `.github/workflows/ci.yml`).
 
 ## Licences
 
@@ -84,8 +94,10 @@ Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ
 
 **Quitte Deadlock Mod Manager avant le premier lancement.** L'appli peut reprendre ses mods ; ensuite, n'utilise pas les deux sur le même jeu.
 
-- **Windows** (`.exe`) : l'appli n'est pas signée, SmartScreen prévient. Clique sur *Informations complémentaires*, puis *Exécuter quand même*. Cette version n'a pas encore été utilisée par quelqu'un sous Windows : signale ce qui cloche.
-- **Linux** : `chmod +x cursed-apple-mod-linux-x86_64` puis `./cursed-apple-mod-linux-x86_64`. L'écoute des sons demande `ffplay`, `mpv` ou `pw-play` ; le sélecteur de fichier utilise `kdialog` ou `zenity`.
+- **Windows** : lance `cursed-apple-mod-setup-windows-x86_64.exe`. Il installe pour ton compte uniquement (pas besoin d'administrateur), ajoute les raccourcis menu Démarrer et bureau (en option), enregistre le lien `cursed-apple-mod:` et se désinstalle depuis *Paramètres → Applications*. Tes mods et réglages sont conservés si tu désinstalles ou mets à jour. L'appli n'est pas signée, SmartScreen prévient : clique sur *Informations complémentaires*, puis *Exécuter quand même*. Cette version n'a pas encore été utilisée par quelqu'un sous Windows : signale ce qui cloche.
+- **Linux** : rends l'installeur exécutable et lance-le : `chmod +x cursed-apple-mod-installer-linux-x86_64.run` puis `./cursed-apple-mod-installer-linux-x86_64.run`. Il installe pour ton compte uniquement (sans root) : l'appli dans `~/.local/bin/cursed-apple-mod`, l'entrée du menu, l'icône, le lien `cursed-apple-mod:` et le désinstalleur `cursed-apple-mod-uninstall` (`--purge` efface aussi les données et le cache de l'appli ; les mods actifs dans Deadlock ne sont jamais touchés). `--no-launch` évite de lancer l'appli à la fin. L'écoute des sons demande `ffplay`, `mpv` ou `pw-play` ; le sélecteur de fichier utilise `kdialog` ou `zenity`. Le binaire brut `cursed-apple-mod-linux-x86_64` fonctionne toujours.
+
+**Mises à jour** : quand une version plus récente sort, le bas de la barre latérale affiche « Passer à la version X ». Un clic télécharge le nouveau binaire (avec la progression), vérifie son empreinte SHA-256 avec le fichier `SHA256SUMS` de la release, remplace l'appli et la relance. En cas d'échec (hors ligne, empreinte fausse, dossier non inscriptible), l'ancienne version reste et le message propose d'ouvrir la page de la release. Les versions jusqu'à la v0.2.3 ne savaient qu'afficher un lien : installe une première fois une version avec le nouvel installeur, les suivantes se mettent à jour depuis la fenêtre.
 
 **Profils** : un profil retient les mods activés et leur ordre, sans dupliquer les fichiers. Choisis-le en bas de la barre latérale (*Profil : …*) ; tu peux aussi en créer, le renommer ou le supprimer. Changer de profil est refusé pendant que Deadlock tourne. Il y a toujours au moins un profil (« Principal », créé depuis tes mods actuels à la première ouverture).
 
@@ -99,4 +111,4 @@ Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ
 
 **Images et polices** : au premier lancement avec Deadlock installé, l'appli importe automatiquement les portraits des héros et les polices du jeu dans son dossier de données (`assets/`) ; rien n'est livré avec l'appli.
 
-**Tout annuler :** désinstalle les mods dans l'appli, lance *Vérifier l'intégrité des fichiers du jeu* dans Steam, puis supprime les deux dossiers de l'appli (voir plus haut), y compris `trash/` dans le dossier de données.
+**Tout annuler :** désactive tes mods dans l'appli, lance *Vérifier l'intégrité des fichiers du jeu* dans Steam, puis désinstalle l'appli (Linux : `cursed-apple-mod-uninstall` ; Windows : *Paramètres → Applications*). La désinstallation garde tes mods et tes réglages ; supprime toi-même les deux dossiers de l'appli (voir plus haut), ou lance `cursed-apple-mod-uninstall --purge` sous Linux, pour les effacer aussi.
