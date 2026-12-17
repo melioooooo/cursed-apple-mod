@@ -535,13 +535,13 @@ fn check_app_update(ui: &AppWindow) {
     });
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let Some((version, url)) = update::newer() else {
+        let Some(offer) = update::latest() else {
             return;
         };
-        log::line(&format!("update available: v{version}"));
+        log::line(&format!("update available: v{}", offer.version));
         on_ui(&weak, move |ui, _| {
-            ui.set_update_version(version.into());
-            ui.set_update_url(url.into());
+            ui.set_update_version(offer.version.clone().into());
+            ui.set_update_url(offer.page_url.clone().into());
         });
     });
 }
