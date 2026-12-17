@@ -9,9 +9,9 @@ mod audio;
 mod cfg;
 mod classify;
 mod config;
-mod dmm;
 #[cfg(target_os = "linux")]
 mod desktop;
+mod dmm;
 mod game;
 mod gamebanana;
 mod gameinfo;
@@ -600,10 +600,7 @@ fn start_update(ui: &AppWindow, app: &mut App) {
     std::thread::spawn(move || {
         let mut last = -1i32;
         let result = update::download(&offer, &downloaded, &mut |done, total| {
-            let percent = (done * 100)
-                .checked_div(total)
-                .unwrap_or(0)
-                .min(100) as i32;
+            let percent = (done * 100).checked_div(total).unwrap_or(0).min(100) as i32;
             if percent == last {
                 return;
             }
@@ -646,7 +643,11 @@ fn watch_game(ui: &AppWindow) {
             let now = game::running();
             if now != was {
                 was = now;
-                log::line(if now { "Deadlock started" } else { "Deadlock closed" });
+                log::line(if now {
+                    "Deadlock started"
+                } else {
+                    "Deadlock closed"
+                });
                 // Under a minute is a crash or a quit at the menu: worth a hint.
                 let quick = !now && started.elapsed() < std::time::Duration::from_secs(60);
                 if now {
@@ -826,7 +827,9 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
 /// Open a link or a file with the system's default program.
 fn open_url(url: &str) -> std::io::Result<()> {
     if cfg!(windows) {
-        local::helper("cmd").args(["/C", "start", "", url]).spawn()?;
+        local::helper("cmd")
+            .args(["/C", "start", "", url])
+            .spawn()?;
     } else {
         std::process::Command::new("xdg-open").arg(url).spawn()?;
     }
@@ -841,7 +844,10 @@ fn launch_game(ui: &AppWindow, app: &mut App) {
         if cfg!(windows) {
             Err(e)
         } else {
-            std::process::Command::new("steam").arg(URL).spawn().map(drop)
+            std::process::Command::new("steam")
+                .arg(URL)
+                .spawn()
+                .map(drop)
         }
     });
     app.notice = Some(match started {
@@ -862,7 +868,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let installed = app.lib.mods.iter().find(|m| m.id == id.as_str()).cloned();
             match installed {
                 Some(m) => match m.source {
-                    library::Source::GameBanana { mod_id, .. } => store::open(&ui, &mut app, mod_id),
+                    library::Source::GameBanana { mod_id, .. } => {
+                        store::open(&ui, &mut app, mod_id)
+                    }
                     library::Source::Local => open_local(&ui, &app, &m),
                 },
                 None => {
@@ -940,7 +948,8 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 // game update may have dropped: the mount and the FPS convars.
                 if let Some(game) = app.game.clone() {
                     if let Err(e) = app.lib.sync(&game) {
-                        app.notice = Some((format!("Could not update the addons folder: {e}"), true));
+                        app.notice =
+                            Some((format!("Could not update the addons folder: {e}"), true));
                         show_notice(&ui, &app);
                     } else if app.settings.cfg != cfg::CfgState::default()
                         && let Err(e) = cfg::write(&game, &app.settings.cfg)
@@ -1980,7 +1989,10 @@ fn show_notice(ui: &AppWindow, app: &App) {
         (String::new(), String::new())
     };
     if !text.is_empty() {
-        log::line(&format!("{} {text}", if error { "error:" } else { "notice:" }));
+        log::line(&format!(
+            "{} {text}",
+            if error { "error:" } else { "notice:" }
+        ));
     } else if !code.is_empty() {
         log::line(&format!("notice: {code} {arg}"));
     }
@@ -2124,12 +2136,10 @@ fn refresh_library(ui: &AppWindow, app: &App) {
             HeroTile {
                 key: hero.into(),
                 name: hero_label(hero).into(),
-                mini: app.portraits.borrow_mut().sized(
-                    app.game.as_ref(),
-                    hero,
-                    mini,
-                    mini,
-                ),
+                mini: app
+                    .portraits
+                    .borrow_mut()
+                    .sized(app.game.as_ref(), hero, mini, mini),
                 kinds: kinds(&of_hero),
             }
         })
@@ -2182,18 +2192,17 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         Image::default()
     } else {
         let size = |n: f32| (n * scale).round() as u32;
-        app.portraits.borrow_mut().sized(
-            app.game.as_ref(),
-            &view.hero,
-            size(136.0),
-            size(220.0),
-        )
+        app.portraits
+            .borrow_mut()
+            .sized(app.game.as_ref(), &view.hero, size(136.0), size(220.0))
     };
     ui.set_lib_card(card);
     let name_art = if matches!(view.hero.as_str(), "" | "misc") {
         Image::default()
     } else {
-        app.portraits.borrow_mut().name_art(app.game.as_ref(), &view.hero)
+        app.portraits
+            .borrow_mut()
+            .name_art(app.game.as_ref(), &view.hero)
     };
     ui.set_lib_name_art(name_art);
     let rows: Vec<ModRow> = picked
@@ -2349,10 +2358,7 @@ fn kind_words(kind: Kind) -> &'static str {
 
 /// Whether `query` names this mod by its name, hero or type.
 fn matches(m: &InstalledMod, query: &str) -> bool {
-    let words: Vec<String> = fold(query)
-        .split_whitespace()
-        .map(str::to_string)
-        .collect();
+    let words: Vec<String> = fold(query).split_whitespace().map(str::to_string).collect();
     if words.is_empty() {
         return true;
     }
@@ -2452,9 +2458,7 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
 }
 
 fn portrait_for(app: &App, hero: &str) -> Image {
-    app.portraits
-        .borrow_mut()
-        .get(app.game.as_ref(), hero)
+    app.portraits.borrow_mut().get(app.game.as_ref(), hero)
 }
 
 fn mod_row_update(app: &App, installed: &InstalledMod) -> bool {
@@ -2791,14 +2795,20 @@ mod tests {
     #[test]
     fn version_and_help_are_plain_cli_answers() {
         let version = cli_text(Some("--version")).unwrap();
-        assert_eq!(version, format!("cursed-apple-mod {}\n", env!("CARGO_PKG_VERSION")));
+        assert_eq!(
+            version,
+            format!("cursed-apple-mod {}\n", env!("CARGO_PKG_VERSION"))
+        );
         assert_eq!(cli_text(Some("-V")), Some(version));
         let help = cli_text(Some("--help")).unwrap();
         assert!(help.contains("--version"));
         assert!(help.contains("cursed-apple-mod:https://gamebanana.com/mmdl/"));
         assert_eq!(cli_text(Some("-h")), Some(help));
         assert_eq!(cli_text(None), None);
-        assert_eq!(cli_text(Some("cursed-apple-mod:https://gamebanana.com/mmdl/1,Mod,2")), None);
+        assert_eq!(
+            cli_text(Some("cursed-apple-mod:https://gamebanana.com/mmdl/1,Mod,2")),
+            None
+        );
     }
 
     fn installed(id: &str, kind: Kind, hero: Option<&str>, enabled: bool) -> InstalledMod {

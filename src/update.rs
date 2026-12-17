@@ -332,7 +332,10 @@ pub fn parse_sums(text: &str) -> Vec<(String, String)> {
 }
 
 fn part_path(dest: &Path) -> PathBuf {
-    let mut name = dest.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    let mut name = dest
+        .file_name()
+        .map(|n| n.to_os_string())
+        .unwrap_or_default();
     name.push(".part");
     dest.with_file_name(name)
 }
@@ -456,8 +459,7 @@ fn replace_binary(downloaded: &Path, exe: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
     fs::set_permissions(downloaded, fs::Permissions::from_mode(0o755))
         .map_err(|e| format!("could not make the update executable: {e}"))?;
-    fs::rename(downloaded, exe)
-        .map_err(|e| format!("could not replace {}: {e}", exe.display()))
+    fs::rename(downloaded, exe).map_err(|e| format!("could not replace {}: {e}", exe.display()))
 }
 
 /// Wait for this process to exit (it holds the single-instance port), then
@@ -492,12 +494,7 @@ fn spawn_restart_windows(downloaded: &Path, exe: &Path, pid: u32) -> Result<(), 
     let ps1 = std::env::temp_dir().join(format!("cursed-apple-mod-update-{pid}.ps1"));
     let err = ps1.with_extension("err");
     let quote = |p: &Path| p.to_string_lossy().replace('\'', "''");
-    let (ps1q, errq, newq, exeq) = (
-        quote(&ps1),
-        quote(&err),
-        quote(downloaded),
-        quote(exe),
-    );
+    let (ps1q, errq, newq, exeq) = (quote(&ps1), quote(&err), quote(downloaded), quote(exe));
     let script = format!(
         "$ErrorActionPreference = 'Stop'\r\n\
          try {{\r\n\
@@ -626,7 +623,10 @@ mod tests {
         );
         let offer = parse_release(&json, "0.2.3").unwrap();
         assert_eq!(offer.version, "0.9.0");
-        assert_eq!(offer.page_url, "https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.9.0");
+        assert_eq!(
+            offer.page_url,
+            "https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.9.0"
+        );
         assert_eq!(offer.asset_name.as_deref(), Some(name));
         assert_eq!(offer.asset_url.as_deref(), Some("https://example.test/bin"));
         assert_eq!(offer.sums_url.as_deref(), Some("https://example.test/sums"));
@@ -686,11 +686,7 @@ mod tests {
     fn download_verifies_hash_and_reports_progress() {
         let asset = b"a brand new binary".to_vec();
         let name = asset_name().unwrap();
-        let sums = format!(
-            "{}  {name}\n",
-            sha256_hex(&asset)
-        )
-        .into_bytes();
+        let sums = format!("{}  {name}\n", sha256_hex(&asset)).into_bytes();
         let (base, server) = serve(vec![("/sums", sums), ("/download", asset.clone())]);
         let tmp = tempfile::tempdir().unwrap();
         let dest = tmp.path().join("update.bin");
@@ -720,7 +716,8 @@ mod tests {
 
     #[test]
     fn download_refuses_when_the_checksum_is_missing() {
-        let sums = b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other\n".to_vec();
+        let sums =
+            b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  other\n".to_vec();
         let (base, server) = serve(vec![("/sums", sums)]);
         let tmp = tempfile::tempdir().unwrap();
         let dest = tmp.path().join("update.bin");

@@ -97,8 +97,12 @@ pub fn pick_file_with(filter: &[&str]) -> Option<String> {
     let kdialog_filter = patterns.join(" ");
     let zenity_filter = patterns.join(" ");
     // The first dialog tool that exists answers, cancel included.
-    run("kdialog", &["--getopenfilename", ".", &kdialog_filter])
-        .or_else(|| run("zenity", &["--file-selection", "--file-filter", &zenity_filter]))?
+    run("kdialog", &["--getopenfilename", ".", &kdialog_filter]).or_else(|| {
+        run(
+            "zenity",
+            &["--file-selection", "--file-filter", &zenity_filter],
+        )
+    })?
 }
 
 /// "Save as" dialog, started at `default_name` in the Downloads folder.
@@ -123,20 +127,19 @@ pub fn save_file(default_name: &str) -> Option<String> {
     let folder = dirs::download_dir().unwrap_or_else(|| PathBuf::from("."));
     let start = folder.join(default_name).display().to_string();
     let filter = format!("--filename={start}");
-    run("kdialog", &["--getsavefilename", &start, "*.cursed"])
-        .or_else(|| {
-            run(
-                "zenity",
-                &[
-                    "--file-selection",
-                    "--save",
-                    "--confirm-overwrite",
-                    "--file-filter",
-                    "*.cursed",
-                    &filter,
-                ],
-            )
-        })?
+    run("kdialog", &["--getsavefilename", &start, "*.cursed"]).or_else(|| {
+        run(
+            "zenity",
+            &[
+                "--file-selection",
+                "--save",
+                "--confirm-overwrite",
+                "--file-filter",
+                "*.cursed",
+                &filter,
+            ],
+        )
+    })?
 }
 
 #[cfg(test)]

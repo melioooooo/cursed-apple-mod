@@ -36,8 +36,7 @@ pub fn claim(data: &Path, link: Option<&str>) -> Option<TcpListener> {
 fn wake(port: u16, link: &str) -> bool {
     let ask = || -> std::io::Result<bool> {
         let timeout = Duration::from_millis(500);
-        let mut stream =
-            TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), timeout)?;
+        let mut stream = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), timeout)?;
         stream.set_read_timeout(Some(timeout))?;
         writeln!(stream, "{HELLO} {}", link.replace('\n', ""))?;
         let mut line = String::new();

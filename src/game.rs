@@ -113,7 +113,9 @@ pub fn running() -> bool {
         };
         procs.flatten().any(|p| {
             std::fs::read(p.path().join("cmdline")).is_ok_and(|cmd| {
-                is_game(&String::from_utf8_lossy(cmd.split(|b| *b == 0).next().unwrap_or(&[])))
+                is_game(&String::from_utf8_lossy(
+                    cmd.split(|b| *b == 0).next().unwrap_or(&[]),
+                ))
             })
         })
     }
@@ -136,7 +138,10 @@ pub fn running() -> bool {
 /// `gameinfo.gi` open, and half-swapped files crash it or load half a mod.
 pub fn ensure_closed() -> std::io::Result<()> {
     if !cfg!(test) && running() {
-        return Err(std::io::Error::new(std::io::ErrorKind::ResourceBusy, RUNNING));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::ResourceBusy,
+            RUNNING,
+        ));
     }
     Ok(())
 }
@@ -234,8 +239,12 @@ fn game_root_from(start: &Path) -> Option<PathBuf> {
 mod tests {
     #[test]
     fn recognises_the_game_process() {
-        assert!(super::is_game(r"Z:\\home\\me\\Deadlock\\game\\bin\\win64\\deadlock.exe"));
-        assert!(super::is_game("C:/Steam/steamapps/common/Deadlock/game/bin/win64/Deadlock.exe"));
+        assert!(super::is_game(
+            r"Z:\\home\\me\\Deadlock\\game\\bin\\win64\\deadlock.exe"
+        ));
+        assert!(super::is_game(
+            "C:/Steam/steamapps/common/Deadlock/game/bin/win64/Deadlock.exe"
+        ));
         assert!(super::is_game("project8.exe"));
         assert!(!super::is_game("/usr/bin/python3"));
         assert!(!super::is_game("/home/me/Deadlock/cursed-apple-mod"));
@@ -249,7 +258,10 @@ mod tests {
         let acf = "\"AppState\"\n{\n\t\"appid\"\t\t\"1422450\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"buildid\"\t\t\"27334807\"\n}\n";
         assert_eq!(
             parse_manifest(acf),
-            Some(SteamState { build: "27334807".into(), ready: true })
+            Some(SteamState {
+                build: "27334807".into(),
+                ready: true
+            })
         );
         let updating = acf.replace("\"4\"", "\"1026\"");
         assert!(!parse_manifest(&updating).unwrap().ready);

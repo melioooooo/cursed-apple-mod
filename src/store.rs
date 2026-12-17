@@ -5,11 +5,11 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -112,7 +112,9 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             s.category = s
                 .categories
                 .iter()
-                .filter(|(_, name)| !s.audio && !kind.is_empty() && category_kind(name) == kind.as_str())
+                .filter(|(_, name)| {
+                    !s.audio && !kind.is_empty() && category_kind(name) == kind.as_str()
+                })
                 // Skins before Animations, QoL before Gameplay.
                 .max_by_key(|(_, name)| [SKINS, "Quality of Life/Fixes"].contains(&name.as_str()))
                 .map_or(0, |(id, _)| *id);
@@ -315,12 +317,10 @@ fn show_filters(ui: &AppWindow, app: &App) {
             .map(|(_, name)| crate::HeroTile {
                 key: name.as_str().into(),
                 name: name.as_str().into(),
-                mini: app.portraits.borrow_mut().sized(
-                    app.game.as_ref(),
-                    name,
-                    mini,
-                    mini,
-                ),
+                mini: app
+                    .portraits
+                    .borrow_mut()
+                    .sized(app.game.as_ref(), name, mini, mini),
                 kinds: ModelRc::default(),
             })
             .collect()
@@ -529,7 +529,12 @@ fn show_cards(ui: &AppWindow, app: &App) {
             stat_downloads: s.downloads > 0,
             installed: installed.contains(&s.id),
             audio: s.id >= gamebanana::SOUND_BASE,
-            kind: if s.id >= gamebanana::SOUND_BASE { "audio" } else { category_kind(&s.category) }.into(),
+            kind: if s.id >= gamebanana::SOUND_BASE {
+                "audio"
+            } else {
+                category_kind(&s.category)
+            }
+            .into(),
         })
         .collect();
     // Same list grown by a page: change rows in place, so the tiles already
@@ -635,7 +640,12 @@ pub fn one_click(ui: &AppWindow, app: &mut App, mod_id: u64, file_id: u64) {
 pub fn sheet_backdrop(ui: &AppWindow) {
     if !ui.get_detail_open() {
         ui.set_sheet_backdrop(images::blurred_snapshot(ui.window()).unwrap_or_default());
-        ui.set_sheet_backdrop_width(ui.window().size().to_logical(ui.window().scale_factor()).width);
+        ui.set_sheet_backdrop_width(
+            ui.window()
+                .size()
+                .to_logical(ui.window().scale_factor())
+                .width,
+        );
     }
 }
 
@@ -648,7 +658,12 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     ui.set_detail_progress(-1.0);
     let summary = app.store.summaries.iter().find(|s| s.id == id);
     ui.set_detail_name(summary.map(|s| s.name.as_str()).unwrap_or_default().into());
-    ui.set_detail_author(summary.map(|s| s.author.as_str()).unwrap_or_default().into());
+    ui.set_detail_author(
+        summary
+            .map(|s| s.author.as_str())
+            .unwrap_or_default()
+            .into(),
+    );
     ui.set_detail_category(summary.map(category_line).unwrap_or_default().into());
     ui.set_detail_text("".into());
     ui.set_detail_images(ModelRc::default());
@@ -694,9 +709,30 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
             ui.set_detail_text(profile.text.as_str().into());
             ui.set_detail_loading(false);
             let s = &profile.summary;
-            ui.set_detail_downloads(if s.downloads > 0 { count(s.downloads) } else { String::new() }.into());
-            ui.set_detail_likes(if s.likes > 0 { count(s.likes) } else { String::new() }.into());
-            ui.set_detail_updated(if s.updated > 0 { day(s.updated) } else { String::new() }.into());
+            ui.set_detail_downloads(
+                if s.downloads > 0 {
+                    count(s.downloads)
+                } else {
+                    String::new()
+                }
+                .into(),
+            );
+            ui.set_detail_likes(
+                if s.likes > 0 {
+                    count(s.likes)
+                } else {
+                    String::new()
+                }
+                .into(),
+            );
+            ui.set_detail_updated(
+                if s.updated > 0 {
+                    day(s.updated)
+                } else {
+                    String::new()
+                }
+                .into(),
+            );
             // Nothing pre-checked when there is a choice to make.
             app.store.checked = vec![profile.files.len() == 1; profile.files.len()];
             // A 1-click link already chose its file: install it right away.
@@ -817,7 +853,12 @@ fn start_download(ui: &AppWindow, app: &mut App, profile: ModProfile, files: Vec
     }
     app.store.active_downloads += 1;
     let key = profile.summary.name.clone();
-    match app.store.downloads.iter_mut().find(|d| d.name == key.as_str()) {
+    match app
+        .store
+        .downloads
+        .iter_mut()
+        .find(|d| d.name == key.as_str())
+    {
         Some(row) => {
             row.done = 0.0;
             row.error = "".into();
@@ -950,15 +991,19 @@ pub fn update_all(ui: &AppWindow, app: &mut App) {
         let UpdateNeed::Auto(file) = need else {
             continue;
         };
-        let queued = app
+        let queued = app.store.queue.iter().any(|(p, _)| p.summary.id == mod_id);
+        let running = app
             .store
-            .queue
-            .iter()
-            .any(|(p, _)| p.summary.id == mod_id);
-        let running = app.store.cancels.contains_key(profile.summary.name.as_str());
+            .cancels
+            .contains_key(profile.summary.name.as_str());
         if !queued && !running {
             let key = profile.summary.name.clone();
-            match app.store.downloads.iter_mut().find(|d| d.name == key.as_str()) {
+            match app
+                .store
+                .downloads
+                .iter_mut()
+                .find(|d| d.name == key.as_str())
+            {
                 Some(row) => {
                     row.done = 0.0;
                     row.error = "".into();
@@ -1026,7 +1071,11 @@ pub(crate) fn fetch_and_extract(
         .then(|| profile.summary.subcategory.to_lowercase())
     });
     // A hero's model is a skin: it must follow the one-skin-per-hero rule.
-    let kind = if kind == Kind::Model && hero.is_some() { Kind::Skin } else { kind };
+    let kind = if kind == Kind::Model && hero.is_some() {
+        Kind::Skin
+    } else {
+        kind
+    };
     Ok(Prepared { vpks, kind, hero })
 }
 
@@ -1083,7 +1132,12 @@ fn show_downloads(ui: &AppWindow, app: &App) {
         .store
         .profile
         .as_ref()
-        .and_then(|p| app.store.downloads.iter().find(|d| d.name == p.summary.name.as_str()))
+        .and_then(|p| {
+            app.store
+                .downloads
+                .iter()
+                .find(|d| d.name == p.summary.name.as_str())
+        })
         .filter(|d| d.error.is_empty())
         .map_or(-1.0, |d| d.done);
     ui.set_detail_progress(progress);
@@ -1096,7 +1150,9 @@ fn check_updates(ui: &AppWindow, app: &App) {
         .mods
         .iter()
         .filter_map(|m| match &m.source {
-            Source::GameBanana { mod_id, file_ids, .. } => Some((*mod_id, file_ids.clone())),
+            Source::GameBanana {
+                mod_id, file_ids, ..
+            } => Some((*mod_id, file_ids.clone())),
             _ => None,
         })
         .collect();
@@ -1196,7 +1252,10 @@ mod tests {
         assert_eq!(update_need(&[], &page), None);
         assert_eq!(update_need(&[1], &page), None);
         assert_eq!(update_need(&[1], &[]), None);
-        assert_eq!(update_need(&[9], &[file(3)]), Some(UpdateNeed::Auto(file(3))));
+        assert_eq!(
+            update_need(&[9], &[file(3)]),
+            Some(UpdateNeed::Auto(file(3)))
+        );
         assert_eq!(update_need(&[9], &page), Some(UpdateNeed::Choose));
     }
 
@@ -1230,7 +1289,9 @@ mod tests {
         .unwrap();
         let game = crate::game::validate(&root).unwrap();
 
-        let list = gamebanana::list(1, Sort::Popular, Some(31713), false).unwrap().0;
+        let list = gamebanana::list(1, Sort::Popular, Some(31713), false)
+            .unwrap()
+            .0;
         let profile = list
             .iter()
             .filter_map(|s| gamebanana::profile(s.id).ok())
@@ -1296,7 +1357,12 @@ mod tests {
         let prepared = fetch_and_extract(&profile, files, tmp.path(), &mut |_| true).unwrap();
         assert_eq!(prepared.kind, Kind::Audio);
         assert!(!prepared.vpks.is_empty());
-        assert!(!gamebanana::search("haze", 1, Sort::Popular, None, true).unwrap().0.is_empty());
+        assert!(
+            !gamebanana::search("haze", 1, Sort::Popular, None, true)
+                .unwrap()
+                .0
+                .is_empty()
+        );
     }
 
     #[test]

@@ -255,8 +255,7 @@ impl Portraits {
         let pak = game.pak01();
         let full = {
             let (entries, data_start) = self.index.get_or_insert_with(|| {
-                vpk::read_dir_where(&pak, |dir| dir == CARDS || dir == NAMES)
-                    .unwrap_or_default()
+                vpk::read_dir_where(&pak, |dir| dir == CARDS || dir == NAMES).unwrap_or_default()
             });
             let wanted = format!("{CARDS}/{card}_card_psd.vtex_c");
             let entry = entries.iter().find(|e| e.path == wanted)?;
@@ -312,7 +311,10 @@ impl Portraits {
         }
         let target = self.dir.join(format!("{card}.png"));
         let temp = self.dir.join(format!("{card}.part.png"));
-        if image.save_with_format(&temp, image::ImageFormat::Png).is_err() {
+        if image
+            .save_with_format(&temp, image::ImageFormat::Png)
+            .is_err()
+        {
             let _ = std::fs::remove_file(&temp);
             return;
         }
@@ -521,15 +523,28 @@ mod tests {
         let mut file = b"RED2\0\0DATA junk ".to_vec();
         file.extend_from_slice(svg);
         file.extend_from_slice(b"\0\0");
-        let (_tmp, game) = fake_game(&[("panorama/images/heroes/hero_names/familiar.vsvg_c", &file)]);
+        let (_tmp, game) =
+            fake_game(&[("panorama/images/heroes/hero_names/familiar.vsvg_c", &file)]);
         let data = tempfile::tempdir().unwrap();
         let art = Portraits::new(data.path()).name_art(Some(&game), "Rem");
         assert_eq!((art.size().width, art.size().height), (40, 10));
         let kept = cache_heroes_dir(data.path()).join("familiar_name.svg");
         assert_eq!(std::fs::read(&kept).unwrap(), svg);
         // Later launches read the copy, even without a game folder.
-        assert!(Portraits::new(data.path()).name_art(None, "Rem").size().width > 0);
-        assert_eq!(Portraits::new(data.path()).name_art(None, "Haze").size().width, 0);
+        assert!(
+            Portraits::new(data.path())
+                .name_art(None, "Rem")
+                .size()
+                .width
+                > 0
+        );
+        assert_eq!(
+            Portraits::new(data.path())
+                .name_art(None, "Haze")
+                .size()
+                .width,
+            0
+        );
     }
 
     fn fake_game(files: &[(&str, &[u8])]) -> (tempfile::TempDir, GamePaths) {

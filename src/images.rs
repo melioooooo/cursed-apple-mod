@@ -127,7 +127,8 @@ pub fn decode_bounded(
 /// The backdrop behind the mod sheet: a quarter-size, blurred and darkened
 /// copy of `shot`.
 pub fn blur(shot: &image::RgbaImage) -> image::RgbaImage {
-    let small = image::imageops::thumbnail(shot, (shot.width() / 4).max(1), (shot.height() / 4).max(1));
+    let small =
+        image::imageops::thumbnail(shot, (shot.width() / 4).max(1), (shot.height() / 4).max(1));
     let mut out = image::imageops::fast_blur(&small, 4.0);
     for pixel in out.pixels_mut() {
         for channel in &mut pixel.0[..3] {
@@ -144,8 +145,15 @@ pub fn blurred_snapshot(window: &slint::Window) -> Option<slint::Image> {
     let shot = window.take_snapshot().ok()?;
     let (width, height) = (shot.width(), shot.height());
     let shot = image::RgbaImage::from_raw(width, height, shot.as_bytes().to_vec())?;
-    let back = image::imageops::resize(&blur(&shot), width, height, image::imageops::FilterType::Triangle);
-    Some(slint::Image::from_rgba8(SharedPixelBuffer::clone_from_slice(back.as_raw(), width, height)))
+    let back = image::imageops::resize(
+        &blur(&shot),
+        width,
+        height,
+        image::imageops::FilterType::Triangle,
+    );
+    Some(slint::Image::from_rgba8(
+        SharedPixelBuffer::clone_from_slice(back.as_raw(), width, height),
+    ))
 }
 
 #[cfg(test)]
@@ -167,7 +175,11 @@ mod tests {
     #[test]
     fn blur_shrinks_and_darkens() {
         let shot = image::RgbaImage::from_fn(64, 40, |x, _| {
-            if x % 2 == 0 { image::Rgba([240, 230, 210, 255]) } else { image::Rgba([40, 40, 40, 255]) }
+            if x % 2 == 0 {
+                image::Rgba([240, 230, 210, 255])
+            } else {
+                image::Rgba([40, 40, 40, 255])
+            }
         });
         let out = blur(&shot);
         assert_eq!((out.width(), out.height()), (16, 10));

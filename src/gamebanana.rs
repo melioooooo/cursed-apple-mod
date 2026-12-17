@@ -169,7 +169,13 @@ fn parse_downloads(text: &str) -> Vec<u64> {
 
 /// Inside a category (a hero's skins, say) the search stays in it: names
 /// that contain `query`, in the chosen order.
-pub fn search(query: &str, page: u32, sort: Sort, category: Option<u64>, sounds: bool) -> GbResult<Page> {
+pub fn search(
+    query: &str,
+    page: u32,
+    sort: Sort,
+    category: Option<u64>,
+    sounds: bool,
+) -> GbResult<Page> {
     if category.is_some() {
         let url = list_url(page, sort, category, sounds)
             + &format!("&_aFilters%5BGeneric_Name%5D=contains,{}", encode(query));
@@ -536,7 +542,10 @@ mod tests {
         assert!(list.iter().any(|s| s.thumb.is_some()));
         assert!(list.iter().any(|s| !s.category.is_empty()));
         assert!(list.iter().any(|s| s.author == "civo"));
-        assert_eq!(parse_total(include_str!("../tests/fixtures/gb_list.json")), 7451);
+        assert_eq!(
+            parse_total(include_str!("../tests/fixtures/gb_list.json")),
+            7451
+        );
         assert_eq!(parse_total("[]"), 0);
     }
 
@@ -576,7 +585,9 @@ mod tests {
             "Hello haze skin & more"
         );
         assert_eq!(
-            strip_html("Intro<br><br>Install:<ul><li>one</li><li>two <i>2</i></li></ul><p>a &lt; b</p>"),
+            strip_html(
+                "Intro<br><br>Install:<ul><li>one</li><li>two <i>2</i></li></ul><p>a &lt; b</p>"
+            ),
             "Intro\nInstall:\none\ntwo 2\na < b"
         );
     }
@@ -666,7 +677,8 @@ mod tests {
     #[test]
     #[ignore = "network"]
     fn search_stays_in_a_heros_skins() {
-        let find = |list: &[(u64, String)], name: &str| list.iter().find(|c| c.1 == name).unwrap().0;
+        let find =
+            |list: &[(u64, String)], name: &str| list.iter().find(|c| c.1 == name).unwrap().0;
         let skins = find(&categories().unwrap(), "Skins");
         let haze = find(&subcategories(skins).unwrap(), "Haze");
         let (found, total) = search("hair", 1, Sort::Popular, Some(haze), false).unwrap();

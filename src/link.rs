@@ -32,8 +32,8 @@ pub fn parse(arg: &str) -> Option<(u64, u64)> {
 pub fn register(exe: &std::path::Path) -> std::io::Result<()> {
     use winreg::RegKey;
     use winreg::enums::HKEY_CURRENT_USER;
-    let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
-        .create_subkey(format!(r"Software\Classes\{SCHEME}"))?;
+    let (key, _) =
+        RegKey::predef(HKEY_CURRENT_USER).create_subkey(format!(r"Software\Classes\{SCHEME}"))?;
     key.set_value("", &"URL:Cursed Apple's Mods")?;
     key.set_value("URL Protocol", &"")?;
     let (command, _) = key.create_subkey(r"shell\open\command")?;
