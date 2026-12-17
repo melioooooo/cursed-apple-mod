@@ -94,6 +94,9 @@ struct App {
     lib_view: LibView,
     /// Deadlock closed within a minute of starting with mods on.
     quick_exit: bool,
+    /// "No mods" took the paks out: put them back once the game closes, so a
+    /// later launch from Steam has the mods again.
+    vanilla_run: bool,
     /// Newer release offered in the sidebar, and whether its install runs.
     update_offer: Option<update::Offer>,
     updating: bool,
@@ -311,6 +314,7 @@ fn main() -> Result<(), slint::PlatformError> {
         check_run: 0,
         lib_view: Default::default(),
         quick_exit: false,
+        vanilla_run: false,
         update_offer: None,
         updating: false,
     };
@@ -527,8 +531,28 @@ fn main() -> Result<(), slint::PlatformError> {
     check_whats_new(&ui, show_notes);
 
     let result = ui.run();
-    state.borrow_mut().store.stop_audio();
+    let mut app = state.borrow_mut();
+    app.store.stop_audio();
+    // Quit after "No mods" with the game already closed: leave it modded.
+    if !game::running() {
+        put_mods_back(&mut app);
+    }
     result
+}
+
+/// After a "No mods" run, place the mods again (the game must be closed).
+fn put_mods_back(app: &mut App) {
+    if !app.vanilla_run {
+        return;
+    }
+    let Some(game) = app.game.clone() else { return };
+    match app.lib.sync(&game) {
+        Ok(()) => {
+            app.vanilla_run = false;
+            log::line("mods put back after a run without mods");
+        }
+        Err(e) => app.say_error("addons-failed", e.to_string()),
+    }
 }
 
 /// Show the release notes window when the app was just updated.
@@ -685,6 +709,10 @@ fn watch_game(ui: &AppWindow) {
                     ui.set_game_running(now);
                     if !now {
                         app.quick_exit = quick && app.lib.mods.iter().any(|m| m.enabled);
+                        if app.vanilla_run {
+                            put_mods_back(app);
+                            show_notice(ui, app);
+                        }
                         run_check(ui, app, false);
                     }
                 });
@@ -989,7 +1017,10 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             let Some(game) = app.game.clone() else { return };
             match app.lib.unplace(&game) {
-                Ok(()) => launch_game(&ui, &mut app),
+                Ok(()) => {
+                    app.vanilla_run = true;
+                    launch_game(&ui, &mut app);
+                }
                 Err(e) => {
                     app.say_error("unplace-failed", e.to_string());
                     show_notice(&ui, &app);
