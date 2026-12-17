@@ -323,6 +323,9 @@ export component StorePage inherits Rectangle {
 
     property <bool> picker: false;
     property <bool> filtered: root.query != "" || root.hero > 0 || root.hide-installed;
+    // Rail scraps shrink with a short window (8 scraps, the open one 2.33x
+    // as tall) so the rail never sets the window's minimum height.
+    property <length> scrap: clamp((root.height - 44px - 35px) / 9.33, 36px, 48px);
 
     HorizontalLayout {
         padding-top: 24px;
@@ -337,7 +340,7 @@ export component StorePage inherits Rectangle {
             alignment: start;
             for k[idx] in ["", "skin", "audio", "ui", "qol", "model", "map", "other"]: Rectangle {
                 property <bool> on: root.kind == k;
-                height: self.on ? 112px : 48px;
+                height: self.on ? root.scrap * 2.33 : root.scrap;
                 animate height { duration: 220ms; easing: ease-out; }
 
                 // Hover pulls the paper out of the rail and lifts the icon,
