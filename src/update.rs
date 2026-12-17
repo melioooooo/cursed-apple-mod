@@ -122,7 +122,8 @@ struct ReleaseBody {
 }
 
 /// GitHub release Markdown reduced to what the window shows: headings lose
-/// their `#`, `*` and `-` list items become `•`.
+/// their `#`, `*` and `-` list items become `•`, `**bold**` and `` `code` ``
+/// lose their marks.
 pub fn plain_notes(body: &str) -> String {
     let mut lines: Vec<String> = Vec::new();
     for raw in body.lines() {
@@ -138,7 +139,7 @@ pub fn plain_notes(body: &str) -> String {
         } else {
             raw.trim_end().to_string()
         };
-        lines.push(line);
+        lines.push(line.replace("**", "").replace('`', ""));
     }
     // Trim blank lines at both ends, keep a single blank line between blocks.
     let mut out: Vec<String> = Vec::new();
@@ -559,6 +560,10 @@ mod tests {
             "v0.2.0\n\nHighlights\n• Profiles: keep a setup per mood\n• Trash: undo a removal\n\n   • indented note\nFixed the updater."
         );
         assert_eq!(plain_notes("\n\n"), "");
+        assert_eq!(
+            plain_notes("**Tes données**\n- `library.json` est gardé"),
+            "Tes données\n• library.json est gardé"
+        );
     }
 
     #[test]
