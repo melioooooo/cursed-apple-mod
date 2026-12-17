@@ -1,6 +1,6 @@
 # Cursed Apple's Mods — où on en est
 
-Mis à jour le 2026-12-17 (nuit). Branche de travail : `master`. Dernière release publiée : **`v0.3.1`** (tag sur `ff7dbbd`, CI `50110735869` verte, fichiers vérifiés) : corrections P1 de l'audit (fichiers corrompus, i18n, mise en page, CI, plafonds) ; détail dans le handoff et `docs/releases/v0.3.1.md`. **Audit et liste de fonctionnalités : [`docs/AUDIT-2026-12-17.md`](AUDIT-2026-12-17.md).**
+Mis à jour le 2026-12-17 (nuit). Branche de travail : `master`. Dernière release publiée : **`v0.3.2`** (correctifs Boutique, « Sans mods », Quoi de neuf ; voir `docs/releases/v0.3.2.md`). Avant : **`v0.3.1`** (tag sur `ff7dbbd`, CI `50110735869` verte, fichiers vérifiés) : corrections P1 de l'audit (fichiers corrompus, i18n, mise en page, CI, plafonds) ; détail dans le handoff et `docs/releases/v0.3.1.md`. **Audit et liste de fonctionnalités : [`docs/AUDIT-2026-12-17.md`](AUDIT-2026-12-17.md).**
 
 ## Le projet en bref
 

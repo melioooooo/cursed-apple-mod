@@ -1,4 +1,17 @@
-# Reprise du travail (état au 2026-12-17, nuit)
+# Reprise du travail (état au 2026-12-17, nuit, v0.3.2)
+
+## Reprise immédiate — v0.3.2
+
+- La mise à jour intégrée v0.3.0 → v0.3.1 a été validée par l'utilisateur sur sa machine.
+- Depuis la v0.3.1 (`893cb0f`) : `bee92a5` « Quoi de neuf » sans `**`/backticks (`update::plain_notes`), `9dd7dce` « Sans mods » remet les mods à la fermeture du jeu (`App::vanilla_run`, `put_mods_back`, aussi à la sortie de l'appli si le jeu est fermé), `4555431` rail de la Boutique proportionnel à la hauteur (`scrap`) et minimum 860×480, `397c750` papier du rail atténué par la couleur et non l'opacité (le moteur logiciel laissait voir ombre et facettes : scintillement), `5e01f16` miniatures : la grille envoie `view(from, to)` = rangées à l'écran ± 1 (au lieu de blocs fixes de 20 qui laissaient vides les rangées basses sur un écran 2K). Puis `chore: v0.3.2` + `docs/releases/v0.3.2.md`.
+- **Non vérifié à l'image** (l'utilisateur jouait, puis a demandé « pas de captures, aie foi en ton code ») : scintillement du rail et miniatures 2K. Seuls les tests unitaires et clippy couvrent ces changements.
+- Crash rapporté par un ami : `FATAL ERROR: Unable to find child 'mod_christmas_broker' in layout file 'panorama/layout/citadel_hud_bar_player.xml'`. Le jeu de base n'a pas ce fichier (il a `citadel_hud_top_bar_player`) et aucune de ses interfaces ne contient cet id : vient d'un mod, très probablement deux variantes de Top Bar Plus mélangées fichier par fichier. Idée de vérification santé : deux mods actifs qui partagent presque tous leurs fichiers → « sans doute deux versions du même mod ».
+- Captures : ne jamais ouvrir de fenêtre pendant que l'utilisateur joue (pas de Xvfb sur la machine) ; builds en `nice -n 19`.
+
+---
+
+## v0.3.1 (état précédent)
+
 
 ## Reprise immédiate — v0.3.1 publiée
 
