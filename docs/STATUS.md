@@ -1,6 +1,6 @@
 # Cursed Apple's Mods — où on en est
 
-Mis à jour le 2026-12-17. Branche de travail : `master`, poussée sur `origin/master` (commit de version `e0db790` ; tag `v0.3.0` publié et poussé ; dernier commit `e2cdb01` : icône SVG plate, non publiée). **Audit complet et liste de fonctionnalités : [`docs/AUDIT-2026-12-17.md`](AUDIT-2026-12-17.md).**
+Mis à jour le 2026-12-17 (nuit). Branche de travail : `master`. Dernière release publiée : `v0.3.0` (`e0db790`). **v0.3.1 prête localement** (corrections P1 de l'audit : fichiers corrompus, i18n, mise en page, CI, plafonds ; détail dans le handoff et `docs/releases/v0.3.1.md`), pas encore poussée ni taguée. **Audit et liste de fonctionnalités : [`docs/AUDIT-2026-12-17.md`](AUDIT-2026-12-17.md).**
 
 ## Le projet en bref
 

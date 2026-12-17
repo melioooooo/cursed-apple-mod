@@ -1,6 +1,24 @@
-# Reprise du travail (état au 2026-12-17, soir)
+# Reprise du travail (état au 2026-12-17, nuit)
 
-## Reprise immédiate — audit du 17/12 et prochaine décision
+## Reprise immédiate — v0.3.1 prête, pas encore publiée
+
+- Décision prise : **on regroupe les P1 de l'audit dans la v0.3.1** (« on lance tout »). Fait depuis `ff07b2b`, un commit par sujet :
+  - `6d55e11` fichiers corrompus : `config::write_atomic` (temp + fsync + `.bak` + sync du dossier), `config::quarantine` (`<nom>.corrupt-<horodatage>`), utilisés par `Settings` et `Library`. Testé aussi en vrai (XDG temporaire, `library.json` tronqué → mis de côté, notice en français).
+  - `95de398` `cargo fmt` sur tout le dépôt (le code n'était pas formaté ; la CI le vérifie maintenant).
+  - `1b05b57` i18n : `struct Notice { code, arg, error }` dans `main.rs`, `say_code` / `say_error`, statuts d'onboarding et de Partage en codes ; Slint traduit tout dans `say(code, arg)` (`ui/app.slint`). 55 entrées `.po` mortes retirées. Test `every_ui_text_has_a_french_translation_and_every_code_a_text`. Le détail brut (erreur OS, serde) reste en anglais en fin de message ou dans le journal.
+  - `7f17a0c` + `3b4e459` mise en page : barre de défilement dans `SmoothFlick`, barre latérale serrée sous 640 px de haut + défilement de secours + repli auto sous 1000 px de large (`narrow-open`, sans toucher au réglage enregistré), Mes mods (panneau héros après la liste, filtres sur 2 lignes `Kinds.all-first/rest`, lignes compactes < 600 px, « Passer devant » en flèche `icons/first.svg`, titre qui rétrécit), Réglages défilable. Fenêtre : défaut 1200×680, minimum 860×520 (sous ~512 px la Boutique impose sa hauteur). `ActionButton` a un rôle et un libellé accessibles (`spoken`).
+  - `a9b4dd1` CI : push sur `master`, `fmt --check` + `clippy -D warnings` (Linux), `contents: read` sauf le job release, actions épinglées par SHA, `.github/dependabot.yml`, notes de version lues dans `docs/releases/<tag>.md` (le job échoue si le fichier manque). `docs/releases/v0.3.0.md` archivé.
+  - `b375bd9` plafonds : 8 Gio décompressés par archive (`archive::extract_within`, `ArchiveError::TooBig`), téléchargement GameBanana coupé au-delà de 2× la taille annoncée + 16 Mio.
+  - `0631041` `local::NoDialog` (notice `no-dialog` sans kdialog/zenity), pulsation Boutique 320 ms ease-out / 900 ms, README FR.
+  - Commit de version `chore: v0.3.1` + `docs/releases/v0.3.1.md`.
+- Outil de captures : `CURSED_SIZE`, `CURSED_PAGE`, `CURSED_SNAPSHOT` sur le profil `/tmp/opencode/audit/frfull` et le faux jeu `/tmp/opencode/audit/game/Deadlock` (toujours `CURSED_GAME_DIR` vers le faux jeu : sinon l'appli trouve le vrai Deadlock et `sync()` le dossier addons).
+- **Reste à faire pour publier** : pousser `master` (la CI tourne enfin sur `master`), attendre le vert, taguer `v0.3.1`, pousser le tag, vérifier la release (`sha256sum -c`, `.run` dans un HOME temporaire), puis tester la mise à jour depuis la fenêtre v0.3.0 installée sur la machine de dev.
+- **Pas fait (audit, à garder pour la suite)** : navigation clavier / focus visible, signature des binaires, `rust-toolchain.toml`, `cargo audit`, captures UI en CI, « SANS MODS » quand on relance par Steam, barre de notice qui recouvre le bas des pages, rail de catégories de la Boutique coupé sous ~560 px, restauration depuis `.bak` proposée dans l'appli, détails d'erreurs bas niveau en anglais.
+
+---
+
+
+## Audit du 17/12 (avant la v0.3.1)
 
 - **Commit actuel : `e2cdb01`** (`fix: flat SVG icon so Qt and KDE render it`), poussé sur `origin/master`. Working tree propre. **Aucune release ni tag au-delà de `v0.3.0`.** La v0.3.0 publiée contient encore l'ancien SVG (icône cassée sous KDE).
 - **Audit complet fait avant toute nouvelle release : `docs/AUDIT-2026-12-17.md`** (à lire en premier). Rien n'a été corrigé d'autre que l'icône. Points saillants :
