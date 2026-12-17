@@ -10,6 +10,8 @@ pub enum ArchiveError {
     NoVpk,
     Unsupported,
     Unsafe(String),
+    /// Unpacks to more than the budget: a zip bomb or not a mod.
+    TooBig,
     Io(io::Error),
 }
 
@@ -19,6 +21,7 @@ impl fmt::Display for ArchiveError {
             Self::NoVpk => write!(f, "no VPK file found in the archive"),
             Self::Unsupported => write!(f, "unsupported or corrupt archive"),
             Self::Unsafe(name) => write!(f, "unsafe path in archive: {name}"),
+            Self::TooBig => write!(f, "the archive unpacks to more than 8 GiB"),
             Self::Io(e) => e.fmt(f),
         }
     }
@@ -35,32 +38,53 @@ impl std::error::Error for ArchiveError {
 
 impl From<io::Error> for ArchiveError {
     fn from(e: io::Error) -> Self {
-        Self::Io(e)
+        if e.kind() == io::ErrorKind::FileTooLarge {
+            Self::TooBig
+        } else {
+            Self::Io(e)
+        }
     }
 }
+
+/// Most bytes one archive may unpack to. The biggest real mods (maps) are a
+/// few GiB; this stops a zip bomb from filling the disk.
+const UNPACK_LIMIT: u64 = 8 * 1024 * 1024 * 1024;
 
 /// Extract every `.vpk` found at any depth, flattened into `out_dir`.
 /// Nothing is ever written outside `out_dir`.
 pub fn extract_vpks(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+    extract_within(archive, out_dir, UNPACK_LIMIT)
+}
+
+fn extract_within(
+    archive: &Path,
+    out_dir: &Path,
+    mut budget: u64,
+) -> Result<Vec<PathBuf>, ArchiveError> {
+    let budget = &mut budget;
     let mut magic = [0u8; 8];
     let read = fs::File::open(archive)?.read(&mut magic)?;
     let magic = &magic[..read];
     fs::create_dir_all(out_dir)?;
 
     if magic.starts_with(&[0x50, 0x4B, 0x03, 0x04]) {
-        extract_zip(archive, out_dir)
+        extract_zip(archive, out_dir, budget)
     } else if magic.starts_with(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
-        extract_7z(archive, out_dir)
+        extract_7z(archive, out_dir, budget)
     } else if magic.starts_with(&[0x52, 0x61, 0x72, 0x21, 0x1A, 0x07]) {
-        extract_rar(archive, out_dir)
+        extract_rar(archive, out_dir, budget)
     } else if magic.starts_with(&[0x34, 0x12, 0xAA, 0x55]) {
-        extract_raw(archive, out_dir)
+        extract_raw(archive, out_dir, budget)
     } else {
         Err(ArchiveError::Unsupported)
     }
 }
 
-fn extract_zip(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+fn extract_zip(
+    archive: &Path,
+    out_dir: &Path,
+    budget: &mut u64,
+) -> Result<Vec<PathBuf>, ArchiveError> {
     let mut zip =
         zip::ZipArchive::new(fs::File::open(archive)?).map_err(|_| ArchiveError::Unsupported)?;
     let mut paths = Vec::new();
@@ -76,7 +100,7 @@ fn extract_zip(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveEr
         let Some(flat) = flat_name(&name)? else {
             continue;
         };
-        paths.push(write_stream(&mut entry, out_dir, &flat)?);
+        paths.push(write_stream(&mut entry, out_dir, &flat, budget)?);
     }
     require_vpk(paths)
 }
@@ -104,7 +128,11 @@ pub fn read_7z_text(archive: &Path, name: &str) -> Result<String, ArchiveError> 
     found.ok_or(ArchiveError::Unsupported)
 }
 
-fn extract_7z(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+fn extract_7z(
+    archive: &Path,
+    out_dir: &Path,
+    budget: &mut u64,
+) -> Result<Vec<PathBuf>, ArchiveError> {
     let mut reader = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())
         .map_err(|_| ArchiveError::Unsupported)?;
     let mut paths = Vec::new();
@@ -115,7 +143,7 @@ fn extract_7z(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveErr
             return Ok(true);
         }
         match flat_name(entry.name()) {
-            Ok(Some(name)) => match write_stream(data, out_dir, &name) {
+            Ok(Some(name)) => match write_stream(data, out_dir, &name, budget) {
                 Ok(path) => {
                     paths.push(path);
                     Ok(true)
@@ -140,7 +168,11 @@ fn extract_7z(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveErr
     require_vpk(paths)
 }
 
-fn extract_rar(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+fn extract_rar(
+    archive: &Path,
+    out_dir: &Path,
+    budget: &mut u64,
+) -> Result<Vec<PathBuf>, ArchiveError> {
     let mut handle = unrar::Archive::new(archive)
         .open_for_processing()
         .map_err(|_| ArchiveError::Unsupported)?;
@@ -158,6 +190,10 @@ fn extract_rar(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveEr
         let name = entry.filename.to_string_lossy().into_owned();
         match flat_name(&name)? {
             Some(flat) => {
+                // unrar writes the file itself: trust its declared size.
+                *budget = budget
+                    .checked_sub(entry.unpacked_size)
+                    .ok_or(ArchiveError::TooBig)?;
                 let dest = flat_dest(out_dir, &flat);
                 handle = header
                     .extract_to(&dest)
@@ -172,7 +208,11 @@ fn extract_rar(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveEr
     require_vpk(paths)
 }
 
-fn extract_raw(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveError> {
+fn extract_raw(
+    archive: &Path,
+    out_dir: &Path,
+    budget: &mut u64,
+) -> Result<Vec<PathBuf>, ArchiveError> {
     let mut name = archive
         .file_name()
         .and_then(|n| n.to_str())
@@ -182,13 +222,26 @@ fn extract_raw(archive: &Path, out_dir: &Path) -> Result<Vec<PathBuf>, ArchiveEr
         name.push_str(".vpk");
     }
     let mut source = fs::File::open(archive)?;
-    Ok(vec![write_stream(&mut source, out_dir, &name)?])
+    Ok(vec![write_stream(&mut source, out_dir, &name, budget)?])
 }
 
-fn write_stream(mut reader: impl Read, out_dir: &Path, name: &str) -> io::Result<PathBuf> {
+/// Copy one entry out, taking its size from `budget`; past the budget the
+/// partial file is removed and the error is `FileTooLarge`.
+fn write_stream(
+    reader: impl Read,
+    out_dir: &Path,
+    name: &str,
+    budget: &mut u64,
+) -> io::Result<PathBuf> {
     let dest = flat_dest(out_dir, name);
     let mut file = fs::File::create(&dest)?;
-    io::copy(&mut reader, &mut file)?;
+    let copied = io::copy(&mut reader.take(*budget + 1), &mut file)?;
+    if copied > *budget {
+        drop(file);
+        let _ = fs::remove_file(&dest);
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    *budget -= copied;
     Ok(dest)
 }
 
@@ -248,6 +301,22 @@ fn require_vpk(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, ArchiveError> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn an_archive_past_the_budget_is_refused_and_leaves_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let zip = tmp.path().join("bomb.zip");
+        zip_with(&zip, &[("a.vpk", &[0u8; 600]), ("b.vpk", &[0u8; 600])]);
+        let out = tmp.path().join("out");
+        assert!(matches!(
+            extract_within(&zip, &out, 1000),
+            Err(ArchiveError::TooBig)
+        ));
+        assert!(!out.join("b.vpk").exists());
+        // Exactly at the budget is fine.
+        let out = tmp.path().join("out2");
+        assert_eq!(extract_within(&zip, &out, 1200).unwrap().len(), 2);
+    }
 
     fn zip_with(path: &Path, entries: &[(&str, &[u8])]) {
         let mut writer = zip::ZipWriter::new(fs::File::create(path).unwrap());

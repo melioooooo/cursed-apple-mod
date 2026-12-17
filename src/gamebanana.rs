@@ -250,6 +250,14 @@ fn download_to(
         .call()
         .map_err(|e| e.to_string())?;
     let total = response.body().content_length().unwrap_or(file.size);
+    // A body far past what GameBanana announced is not the mod: stop before
+    // it fills the disk. Sizes there are close but not always exact.
+    const MAX: u64 = 8 * 1024 * 1024 * 1024;
+    let limit = if file.size > 0 {
+        (file.size.saturating_mul(2) + 16 * 1024 * 1024).min(MAX)
+    } else {
+        MAX
+    };
     let mut reader = response.body_mut().as_reader();
 
     let mut out = fs::File::create(part).map_err(|e| e.to_string())?;
@@ -264,6 +272,9 @@ fn download_to(
         out.write_all(&buffer[..n]).map_err(|e| e.to_string())?;
         hasher.update(&buffer[..n]);
         done += n as u64;
+        if done > limit {
+            return Err(format!("{} is larger than GameBanana says", file.name));
+        }
         if !progress(done, total) {
             return Err(CANCELLED.into());
         }
@@ -622,6 +633,39 @@ mod tests {
         });
         assert_eq!(result, Err(CANCELLED.to_string()));
         assert_eq!(calls, 3, "stops at the chunk that asked");
+        assert!(!dest.exists() && !dest.with_extension("part").exists());
+    }
+
+    #[test]
+    fn download_far_larger_than_announced_is_cut_and_leaves_nothing() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n");
+            let chunk = [0u8; 64 * 1024];
+            // 20 MiB, against an announced 1 KiB (limit: 2 KiB + 16 MiB).
+            for _ in 0..320 {
+                if stream.write_all(&chunk).is_err() {
+                    return;
+                }
+            }
+        });
+        let tmp = tempfile::tempdir().unwrap();
+        let dest = tmp.path().join("mod.zip");
+        let file = GbFile {
+            id: 1,
+            name: "mod.zip".into(),
+            size: 1024,
+            url: format!("http://{addr}/mod.zip"),
+            md5: String::new(),
+            added: 0,
+        };
+        let mut progress = |_, _| true;
+        let err = download(&file, &dest, &mut progress).unwrap_err();
+        assert!(err.contains("larger"), "{err}");
         assert!(!dest.exists() && !dest.with_extension("part").exists());
     }
 
