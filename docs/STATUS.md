@@ -1,6 +1,6 @@
 # Cursed Apple's Mods — où on en est
 
-Mis à jour le 2026-12-17. Branche de travail : `master` (dernier commit de code `2e52a54`, docs de cette tâche juste après ; tags publiés jusqu'à `v0.2.3`). `origin/master` est encore à `af8a0e7` : rien n'a été poussé depuis le 2026-12-16.
+Mis à jour le 2026-12-17. Branche de travail : `master`, poussée sur `origin/master` (commit de version `e0db790` ; tag `v0.3.0` publié et poussé).
 
 ## Le projet en bref
 
@@ -29,11 +29,12 @@ Documents complets :
 - **v0.2.1 (2026-12-16)** : écarts avec la maquette corrigés, Boutique sans cache disque (pages de 50, miniatures 6 par 6, compteur « affichés / total », « Réessayer »), tenue aux mises à jour du jeu (FPS remis par « Jouer », avertissements `gameinfo-unknown`, `steam-updating`, `quick-exit`, notice de nouveau build), icônes animées. Détails dans le handoff. **Publiée le 2026-12-16** : tag `v0.2.1` sur `0eb4464`, CI `49792963561` verte, assets `cursed-apple-mod-linux-x86_64` (18 673 640 octets) et `cursed-apple-mod-windows-x86_64.exe` (14 313 472 octets), notes de version en français. Binaire Linux publié lancé : Accueil 47,8 Mo, Boutique 48,7 Mo à 20 s.
 - **v0.2.2 publiée le 2026-12-16** : tag `v0.2.2` sur `e6e2082`, CI `49803369732` verte, assets Linux (18 704 488 octets) et Windows (14 342 144 octets), notes en français. Fondus d'images, molette fluide, pages en fondu, tuiles en cascade/soulevées, fiche qui monte, tuiles fantômes, Raven retiré, loupe, Ko/Mo, Partage, phrase de conflit. Binaire Linux publié : Accueil 48,0 Mo, Boutique 50,7 Mo à 20 s (limite de la cible).
 - **v0.2.3 publiée le 2026-12-16** : tag `v0.2.3` sur `fd978fe`, CI `49854678683` verte, assets Linux (18 738 536 octets) et Windows (14 369 792 octets), notes en français. Colonne des héros et titre FPS plus coupés en haut (régression du défilement fluide), lignes de mods compactes en petite fenêtre, notices d'information qui partent après 6 s, encart « Téléchargements » global et progression sur le bouton de la fiche, recherche de la Boutique limitée à la catégorie/au héros (`Generic_Name=contains,…`). RAM non remesurée.
+- **v0.3.0 publiée le 2026-12-17** : tag `v0.3.0` sur `e0db790` (commit `chore: v0.3.0 …`), CI `50081618777` verte (Linux et Windows, y compris le test d'icône de l'exe Windows et les deux tests d'installeur). 5 assets : `cursed-apple-mod-linux-x86_64` (18 773 224 o, sha256 `6546d6db…5af7e5`), `cursed-apple-mod-windows-x86_64.exe` (14 428 160 o, `7322975c…729f308`), `cursed-apple-mod-installer-linux-x86_64.run` (8 913 102 o, `7f8afb49…7fc4c`), `cursed-apple-mod-setup-windows-x86_64.exe` (7 578 329 o, `3f95013b…adc2f3`), `SHA256SUMS` (416 o). Notes de version en français sur la release. Vérifié depuis la release : `sha256sum -c` OK sur les 4 fichiers, `.run` téléchargé installé dans un `HOME` temporaire (`--version` → `cursed-apple-mod 0.3.0`, icône présente, désinstallation OK). RAM non remesurée.
 - Deadlock est installé sur la machine de dev : les portraits et polices réels sont importés et vérifiés ; les vérifications restantes dans le vrai jeu sont listées plus bas.
 
 ### Installeurs et mise à jour intégrée (2026-12-17)
 
-Spec : `docs/superpowers/specs/2026-12-17-installer-and-update-design.md` ; plan : `docs/superpowers/plans/2026-12-17-installer-and-update.md` (tâches 1 à 7 faites ; **version pas encore bumpée ni publiée : v0.3.0 à sortir après accord**).
+Spec : `docs/superpowers/specs/2026-12-17-installer-and-update-design.md` ; plan : `docs/superpowers/plans/2026-12-17-installer-and-update.md` (tâches 1 à 7 faites ; **v0.3.0 publiée le 2026-12-17**).
 
 - **`--version` / `--help`** (`src/main.rs`, `cli_text`) : réponse sur la sortie standard avant Slint et l'instance unique.
 - **`src/update.rs`** : SHA-256 pur (FIPS 180-4, vecteurs NIST, aucun crate ajouté), `Offer`/`parse_release` (asset brut de la plateforme + `SHA256SUMS`, version à trois nombres strictement plus récente), `parse_sums`, `download` en flux (64 Ko) vers `<exe>.new.part` en hachant au passage, vérification de l'empreinte, renommage en `<exe>.new`, suppression du partiel sur erreur ; `install` : Linux `chmod 755` + `rename` atomique par-dessus l'exécutable + `sh` détaché qui attend la fin du PID courant puis `exec` le nouveau binaire ; Windows script `.ps1` caché (PowerShell, `CREATE_NO_WINDOW`) qui attend le PID, `Move-Item -Force`, `Start-Process`. `latest()` lit `/releases/latest` ; `CURSED_UPDATE_API` surcharge la base pour les essais locaux.
@@ -45,7 +46,7 @@ Spec : `docs/superpowers/specs/2026-12-17-installer-and-update-design.md` ; plan
 
 Vérifié localement le 2026-12-17 : `cargo test --locked` (153 passés, 14 ignorés), `cargo clippy --all-targets --locked` propre ; installeur Linux dans un `HOME` temporaire (chemin avec espace, guillemets, `$` et `%`) : installation, `Exec` correct, `--version`, réinstallation, désinstallation sans perte des données, `--purge` ; flux de mise à jour complet sur une copie du binaire debug dans `/tmp` avec un faux serveur local : clic sur l'encart → téléchargement → vérification SHA-256 → remplacement → relance du nouveau fichier ; échec (mauvaise empreinte) : binaire inchangé, encart revenu à 0, notice « Échec de la mise à jour : … » et action « Ouvrir la page » (URL de la release transmise à `xdg-open`) ; captures FR de l'encart proposé, du téléchargement à 42 % et de l'échec.
 
-Reste à faire pour cette étape : accord d'Elio pour pousser, commit de version `0.3.0` (`Cargo.toml` + `Cargo.lock`, notes de version), tag `v0.3.0`, vérification de la CI et des 5 assets de la release ; essai de l'installeur Windows sur une vraie machine ; vérification d'une mise à jour réelle depuis la fenêtre lors d'une release ultérieure ; RAM non remesurée après l'ajout de l'encart.
+Reste à faire pour cette étape : essai de l'installeur Windows sur une vraie machine ; vérification d'une mise à jour réelle depuis la fenêtre lors d'une release ultérieure ; RAM non remesurée après l'ajout de l'encart.
 
 ### Ce que la refonte a livré (plan `2026-12-15-ui-ux-revamp.md`)
 
