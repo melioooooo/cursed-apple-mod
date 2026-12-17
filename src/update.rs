@@ -2,9 +2,6 @@
 //! replaced, and a download must match the release's SHA-256 checksum before
 //! it can touch anything.
 
-// Downloaded and installed from the window in the next task; tested here first.
-#![allow(dead_code)]
-
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -301,6 +298,7 @@ impl Sha256 {
     }
 }
 
+#[cfg(test)]
 pub fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(bytes);

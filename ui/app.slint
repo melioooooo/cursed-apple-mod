@@ -298,7 +298,8 @@ export component AppWindow inherits Window {
     in-out property <bool> notice-error: false;
     in-out property <string> notice-code: "";
     in-out property <string> notice-arg: "";
-    in-out property <bool> notice-action: false;
+    // 0 none, 1 Undo, 2 Open page.
+    in-out property <int> notice-action: 0;
     callback notice-act();
     property <string> notice-text:
         root.notice-code == "profile-on" ? @tr("Profile “{}” on", root.notice-arg)
@@ -309,12 +310,14 @@ export component AppWindow inherits Window {
         : root.notice-code == "imported" ? @tr("Imported {}", root.notice-arg)
         : root.notice-code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
         : root.notice-code == "import-cancelled" ? @tr("Import cancelled: {} downloaded mod(s) kept", root.notice-arg)
+        : root.notice-code == "update-failed" ? @tr("Update failed: {}", root.notice-arg)
         : root.notice;
     in-out property <bool> game-running: false;
     in-out property <string> update-version: "";
-    in-out property <string> update-url: "";
+    in-out property <int> update-state: 0;
+    in-out property <int> update-progress: 0;
     in-out property <string> version: "";
-    callback open-update();
+    callback start-update();
     callback open-log();
 
     in-out property <bool> first-run: false;
@@ -497,6 +500,8 @@ export component AppWindow inherits Window {
             page: root.page;
             update-count: root.update-count;
             update-version: root.update-version;
+            update-state: root.update-state;
+            update-progress: root.update-progress;
             symbol: root.brand-symbol;
             wordmark: root.brand-wordmark;
             profile-name: root.profile >= 0 && root.profile < root.profile-names.length ? root.profile-names[root.profile] : "";
@@ -512,7 +517,7 @@ export component AppWindow inherits Window {
             }
             play => { root.play(false); }
             play-vanilla => { root.play-vanilla(); }
-            open-update => { root.open-update(); }
+            start-update => { root.start-update(); }
             folded(open) => { root.set-sidebar(open); }
         }
 
@@ -665,7 +670,7 @@ export component AppWindow inherits Window {
             NoticeBar {
                 text: root.notice-text;
                 error: root.notice-error;
-                action: root.notice-action ? @tr("Undo") : "";
+                action: root.notice-action == 1 ? @tr("Undo") : root.notice-action == 2 ? @tr("Open page") : "";
                 act => { root.notice-act(); }
             }
         }

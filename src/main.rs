@@ -70,11 +70,15 @@ struct App {
     lib_view: LibView,
     /// Deadlock closed within a minute of starting with mods on.
     quick_exit: bool,
+    /// Newer release offered in the sidebar, and whether its install runs.
+    update_offer: Option<update::Offer>,
+    updating: bool,
 }
 
 #[derive(Clone, Debug)]
 enum NoticeAction {
     Restore(String),
+    OpenUpdatePage,
 }
 
 /// What My mods shows. Empty strings mean "all".
@@ -281,6 +285,8 @@ fn main() -> Result<(), slint::PlatformError> {
         check_run: 0,
         lib_view: Default::default(),
         quick_exit: false,
+        update_offer: None,
+        updating: false,
     };
     // A new game build: the launch repairs above already ran, say so once.
     if let Some(steam) = app.game.as_ref().and_then(game::steam_state)
@@ -491,7 +497,7 @@ fn main() -> Result<(), slint::PlatformError> {
         store::one_click(&ui, &mut state.borrow_mut(), mod_id, file);
     }
     watch_game(&ui);
-    check_app_update(&ui);
+    check_app_update(&ui, &state);
     check_whats_new(&ui, show_notes);
 
     let result = ui.run();
@@ -525,12 +531,14 @@ fn check_whats_new(ui: &AppWindow, show: bool) {
 }
 
 /// Look for a newer release once per launch and show it in the sidebar.
-fn check_app_update(ui: &AppWindow) {
-    ui.on_open_update({
+fn check_app_update(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_start_update({
+        let state = state.clone();
         let weak = ui.as_weak();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            let _ = open_url(&ui.get_update_url());
+            let mut app = state.borrow_mut();
+            start_update(&ui, &mut app);
         }
     });
     let weak = ui.as_weak();
@@ -539,9 +547,90 @@ fn check_app_update(ui: &AppWindow) {
             return;
         };
         log::line(&format!("update available: v{}", offer.version));
-        on_ui(&weak, move |ui, _| {
+        on_ui(&weak, move |ui, app| {
+            if app.updating {
+                return;
+            }
             ui.set_update_version(offer.version.clone().into());
-            ui.set_update_url(offer.page_url.clone().into());
+            app.update_offer = Some(offer);
+        });
+    });
+}
+
+/// Download, verify, swap the binary and restart the app. One run at a time;
+/// errors return to the offer with a notice that opens the release page.
+fn start_update(ui: &AppWindow, app: &mut App) {
+    if app.updating {
+        return;
+    }
+    let Some(offer) = app.update_offer.clone() else {
+        return;
+    };
+    if offer.asset_url.is_none() || offer.sums_url.is_none() || offer.asset_name.is_none() {
+        // No file to swap on this platform or in this release: open its page.
+        let _ = open_url(&offer.page_url);
+        return;
+    }
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => {
+            app.say_code("update-failed", format!("cannot find the app file: {e}"));
+            app.notice_action = Some(NoticeAction::OpenUpdatePage);
+            return show_notice(ui, app);
+        }
+    };
+    let downloaded = {
+        let Some(dir) = exe.parent() else {
+            app.say_code("update-failed", "the app file has no folder");
+            app.notice_action = Some(NoticeAction::OpenUpdatePage);
+            return show_notice(ui, app);
+        };
+        let mut name = exe.file_name().unwrap_or_default().to_os_string();
+        name.push(".new");
+        dir.join(name)
+    };
+    app.updating = true;
+    app.clear_notice();
+    show_notice(ui, app);
+    ui.set_update_state(1);
+    ui.set_update_progress(0);
+    log::line(&format!("updating to v{}", offer.version));
+    let weak = ui.as_weak();
+    let pid = std::process::id();
+    std::thread::spawn(move || {
+        let mut last = -1i32;
+        let result = update::download(&offer, &downloaded, &mut |done, total| {
+            let percent = (done * 100)
+                .checked_div(total)
+                .unwrap_or(0)
+                .min(100) as i32;
+            if percent == last {
+                return;
+            }
+            last = percent;
+            on_ui(&weak, move |ui, app| {
+                if app.updating {
+                    ui.set_update_progress(percent);
+                }
+            });
+        })
+        .and_then(|()| update::install(&downloaded, &exe, pid));
+        on_ui(&weak, move |ui, app| match result {
+            Ok(()) => {
+                log::line(&format!("updated to v{}, restarting", offer.version));
+                ui.set_update_progress(100);
+                ui.set_update_state(2);
+                let _ = slint::quit_event_loop();
+            }
+            Err(e) => {
+                log::line(&format!("update failed: {e}"));
+                app.updating = false;
+                ui.set_update_state(0);
+                ui.set_update_progress(0);
+                app.say_code("update-failed", e);
+                app.notice_action = Some(NoticeAction::OpenUpdatePage);
+                show_notice(ui, app);
+            }
         });
     });
 }
@@ -993,8 +1082,21 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let mut app = state.borrow_mut();
-            if let Some(NoticeAction::Restore(id)) = app.notice_action.take() {
-                restore_mod(&ui, &mut app, &id);
+            match app.notice_action.take() {
+                Some(NoticeAction::Restore(id)) => restore_mod(&ui, &mut app, &id),
+                Some(NoticeAction::OpenUpdatePage) => {
+                    let url = app
+                        .update_offer
+                        .as_ref()
+                        .map(|offer| offer.page_url.clone())
+                        .unwrap_or_default();
+                    let opened = !url.is_empty() && open_url(&url).is_ok();
+                    if opened {
+                        app.clear_notice();
+                        show_notice(&ui, &app);
+                    }
+                }
+                None => {}
             }
         }
     });
@@ -1882,15 +1984,19 @@ fn show_notice(ui: &AppWindow, app: &App) {
     } else if !code.is_empty() {
         log::line(&format!("notice: {code} {arg}"));
     }
-    let action = coded && app.notice_action.is_some();
+    let action = match (coded, &app.notice_action) {
+        (true, Some(NoticeAction::Restore(_))) => 1,
+        (true, Some(NoticeAction::OpenUpdatePage)) => 2,
+        _ => 0,
+    };
     let showing = !text.is_empty() || !code.is_empty();
     ui.set_notice(text.into());
     ui.set_notice_error(error);
     ui.set_notice_code(code.into());
     ui.set_notice_arg(arg.into());
     ui.set_notice_action(action);
-    // Plain information goes away by itself; errors and "Undo" stay.
-    if !error && !action && showing {
+    // Plain information goes away by itself; errors, "Undo" and "Open page" stay.
+    if !error && action == 0 && showing {
         let shown = (app.notice.clone(), app.notice_code.clone());
         let weak = ui.as_weak();
         slint::Timer::single_shot(std::time::Duration::from_secs(6), move || {

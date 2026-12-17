@@ -79,6 +79,9 @@ export component Sidebar inherits Rectangle {
     in-out property <int> page;
     in property <int> update-count;
     in property <string> update-version;
+    // 0 offered, 1 downloading, 2 restarting.
+    in property <int> update-state;
+    in property <int> update-progress;
     in property <image> symbol;
     in property <image> wordmark;
     in property <string> profile-name;
@@ -89,7 +92,7 @@ export component Sidebar inherits Rectangle {
     callback profiles;
     callback play;
     callback play-vanilla;
-    callback open-update;
+    callback start-update;
     callback folded(bool);
 
     // Play: what it does follows the state of the game and the mods.
@@ -330,16 +333,55 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        if root.open && root.update-version != "": Text {
-            text: @tr("Version {} is out ↗", root.update-version);
-            color: new-touch.has-hover ? Theme.cream : Theme.link;
-            font-size: 12px;
-            font-family: Theme.font-family;
-            wrap: word-wrap;
-            accessible-role: button;
-            new-touch := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.open-update(); }
+        // Update offer: one click downloads, checks and restarts.
+        if root.open && root.update-version != "": Rectangle {
+            height: root.update-state == 0 ? 40px : 48px;
+            animate height { duration: 200ms; easing: ease-out; }
+            Tilt {
+                angle: Theme.tilt-button;
+                paint: update-touch.has-hover && root.update-state == 0 ? Theme.smoke.brighter(0.28) : Theme.smoke;
+                animate paint { duration: 140ms; easing: ease-out; }
+            }
+            Rectangle {
+                x: 0;
+                y: 8px;
+                width: 3px;
+                height: parent.height - 16px;
+                background: root.update-state == 2 ? Theme.yellow : Theme.blue;
+            }
+            VerticalLayout {
+                x: 14px;
+                width: parent.width - 24px;
+                height: parent.height;
+                alignment: center;
+                spacing: 6px;
+                Text {
+                    text: root.update-state == 0 ? @tr("Get version {}", root.update-version)
+                        : root.update-state == 1 ? @tr("Downloading… {} %", root.update-progress)
+                        : @tr("Restarting…");
+                    color: root.update-state == 0 ? Theme.link : Theme.cream;
+                    font-size: 12px;
+                    font-weight: 800;
+                    font-family: Theme.font-family;
+                    horizontal-alignment: left;
+                    overflow: elide;
+                }
+                if root.update-state > 0: Rectangle {
+                    height: 4px;
+                    background: Theme.ash;
+                    Rectangle {
+                        width: parent.width * clamp(root.update-progress, 0, 100) / 100;
+                        background: root.update-state == 2 ? Theme.yellow : Theme.blue;
+                        animate width { duration: 200ms; easing: linear; }
+                    }
+                }
+            }
+            update-touch := TouchArea {
+                enabled: root.update-state == 0;
+                mouse-cursor: root.update-state == 0 ? pointer : default;
+                accessible-role: button;
+                accessible-label: @tr("Get version {}", root.update-version);
+                clicked => { root.start-update(); }
             }
         }
     }

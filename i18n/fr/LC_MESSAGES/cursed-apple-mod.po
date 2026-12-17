@@ -626,8 +626,20 @@ msgstr "Annuler le téléchargement"
 msgid "Dismiss"
 msgstr "Fermer"
 
-msgid "Version {} is out ↗"
-msgstr "La version {} est sortie ↗"
+msgid "Get version {}"
+msgstr "Passer à la version {}"
+
+msgid "Downloading… {} %"
+msgstr "Téléchargement… {} %"
+
+msgid "Restarting…"
+msgstr "Redémarrage…"
+
+msgid "Update failed: {}"
+msgstr "Échec de la mise à jour : {}"
+
+msgid "Open page"
+msgstr "Ouvrir la page"
 
 msgid "Open the log"
 msgstr "Ouvrir le journal"
