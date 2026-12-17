@@ -1,8 +1,23 @@
-# Reprise du travail (état au 2026-12-17)
+# Reprise du travail (état au 2026-12-17, soir)
 
-## Où on en est
+## Reprise immédiate — audit du 17/12 et prochaine décision
 
-- Branche `master`, commit de version `e0db790`, tag `v0.3.0` : **tout est poussé sur `origin` et la release v0.3.0 est publiée** (CI `50081618777` verte, 5 assets + `SHA256SUMS` vérifiés, notes de version en français).
+- **Commit actuel : `e2cdb01`** (`fix: flat SVG icon so Qt and KDE render it`), poussé sur `origin/master`. Working tree propre. **Aucune release ni tag au-delà de `v0.3.0`.** La v0.3.0 publiée contient encore l'ancien SVG (icône cassée sous KDE).
+- **Audit complet fait avant toute nouvelle release : `docs/AUDIT-2026-12-17.md`** (à lire en premier). Rien n'a été corrigé d'autre que l'icône. Points saillants :
+  1. **Mise en page cassée aux tailles réelles** : à la taille par défaut `1060×680`, titre « TOUS MES MO… » tronqué, lignes « LONG … »/bouton « PASSER DEVANT », rangée Loadout de l'Accueil coupée en bas, carte FPS coupée au ras de la barre du bas ; `compact` masque les libellés de type (filtres en icônes seules, nom du type dans les lignes) pour toute fenêtre < ~1440 px. À `860×560` (minimum déclaré), Mes mods/Boutique/Partage débordent à droite, « SANS MODS » et le bas des Réglages sont coupés, et 560 px dépasse la hauteur logique d'un 1366×768 à 150 %.
+  2. **Fichiers corrompus écrasés au démarrage** : `library.json` invalide → bibliothèque vide réécrite par `sync()` ; `settings.json` invalide → défauts réécrits aussitôt (`last_seen`). Aucune sauvegarde `.corrupt`. Testé dans un XDG temporaire.
+  3. **Anglais dans l'UI française** : 52 `app.notice = Some((…))` bruts en anglais dans `main.rs`/`store.rs`, statuts d'onboarding codés en dur en anglais, détail anglais des erreurs de mise à jour (« checksum mismatch… » tronqué), résumés Partage et erreurs des couches basses en anglais. Les 246 `@tr` des `.slint` sont traduits ; les codes `notice-code` aussi.
+  4. **CI / release** : la CI ne se déclenche pas sur `master` (`branches: [main, v1]`), pas de clippy en CI, `contents: write` global, actions non épinglées par SHA, notes de release non automatisées (`body_path` absent, `gh release edit` manuel). Pas de `rust-toolchain.toml` ni d'audit de dépendances.
+  5. **Divers** : pulsation 650 ms en boucle dans la Boutique (hors spec 120–360 ms ease-out) ; accessibilité quasi absente (10 attributs `accessible-*`, pas de navigation Tab/focus) ; sélecteur de fichiers Linux silencieux sans `kdialog`/`zenity` ; archives/téléchargements sans plafond de taille ; « SANS MODS » laisse le jeu sans mods si on relance par Steam ; ~49 entrées `.po` mortes ; README français dit encore « Première version. » ; RAM v0.3.0 au repos ~17 Mo RSS.
+- **Décision en attente (utilisateur)** : sortir une **v0.3.1** rapide avec le seul correctif d'icône, ou regrouper d'abord les P1 (sauvegarde des fichiers corrompus, i18n des notices, mise en page). Ne pas taguer/pousser de release sans son accord.
+- **Si v0.3.1** : bumper `Cargo.toml` (+ `Cargo.lock` via build), vérifier `cargo test --locked` + `cargo clippy --all-targets --locked`, commit `chore: v0.3.1 …`, tag `v0.3.1`, pousser tag + master, CI, ajouter les notes françaises (`gh release edit` ou `docs/releases/v0.3.1.md` + `body_path` une fois la CI améliorée), télécharger et vérifier `sha256sum -c` + `.run` dans un HOME temporaire, installer sur la machine de dev et vérifier l'icône dans Plasma. Une mise à jour depuis la fenêtre (v0.3.0 → v0.3.1) réécrira `~/.local/share/icons/.../cursed-apple-mod.svg` au lancement suivant via `desktop::install` (SVG embarqué neuf), donc l'icône se corrige sans réinstallation.
+- **Machine de dev** : v0.3.0 installée dans `~/.local/bin/cursed-apple-mod` (+ `cursed-apple-mod-uninstall`), icône SVG déjà remplacée à la main par la version plate dans `~/.local/share/icons/hicolor/scalable/apps/cursed-apple-mod.svg`. Captures et outils d'audit dans `/tmp/opencode/audit/` et `/tmp/opencode/icons/render_qt` (Qt6Svg, `QT_QPA_PLATFORM=offscreen ./render_qt <svg> <png>`) — temporaires.
+
+---
+
+## Où on en est (v0.3.0)
+
+- Branche `master`, commit de version `e0db790`, tag `v0.3.0` : **la release v0.3.0 est publiée** (CI `50081618777` verte, 5 assets + `SHA256SUMS` vérifiés, notes de version en français). Dernier commit sur `master` : `e2cdb01` (icône plate, non publiée).
 - **Installeurs et mise à jour intégrée : tâches 1 à 7 du plan `docs/superpowers/plans/2026-12-17-installer-and-update.md` faites et commitées** (spec `docs/superpowers/specs/2026-12-17-installer-and-update-design.md`).
   - 1 (`9828d70`) : `--version` / `--help` sans fenêtre (`cli_text` dans `src/main.rs`).
   - 2 (`6269c1f`) : `src/update.rs` : SHA-256 pur (sans dépendance), `Offer`/`parse_release`/`parse_sums`, `download` en flux vérifié par SHA-256, `install` Linux (rename atomique + `sh` détaché qui attend le PID puis relance) / Windows (`.ps1` caché : attend le PID, `Move-Item -Force`, `Start-Process`), `latest()`, `CURSED_UPDATE_API` pour un faux serveur local. `newer()`/`LATEST`/`TAGS` remplacés par `latest()`/`api_root()`.
@@ -14,7 +29,7 @@
 - **Icône unifiée** (commit `fix: embed the app icon in the Windows exe`) : `ui/brand/icon.png` = rendu de `packaging/cursed-apple-mod.svg` (icône du menu Linux), `.ico` générée depuis ce SVG, et `packaging/cursed-apple-mod-icon.obj` (généré par `packaging/make-windows-icon.sh`, lié par `build.rs` sous Windows) incruste l'icône dans l'exe Windows brut ; la CI Windows vérifie l'icône de l'exe installé.
 - **Correction icône Linux (après v0.3.0)** : `packaging/cursed-apple-mod.svg` contenait un `<svg>` imbriqué ignoré par Qt/KDE (icône = carré sombre dans Plasma). SVG aplati (rendu rsvg identique à `icon.png`, vérifié avec Qt6Svg), test CI `un seul <svg>` ajouté. **À sortir en v0.3.1** (la v0.3.0 publiée contient l'ancien SVG).
 - **v0.3.0 est sortie le 2026-12-17** (tag `v0.3.0` sur `e0db790`, CI `50081618777` verte). Vérifié depuis la release : `sha256sum -c` OK sur les 4 fichiers, `.run` installé dans un `HOME` temporaire (`--version` → `cursed-apple-mod 0.3.0`, icône présente, désinstallation OK), notes de version en français sur GitHub.
-- **Prochaine étape : essayer l'installeur Windows sur une vraie machine** (installation, raccourcis, icône, lien `cursed-apple-mod:`, `--version`, désinstallation) ; installer le `.run` sur la machine de dev et regarder le menu/icône ; puis, à la prochaine version, vérifier la mise à jour réelle depuis la fenêtre (v0.3.0 → v0.3.x). Ne jamais pousser, taguer ni publier sans demander.
+- **Prochaine étape : essayer l'installeur Windows sur une vraie machine** (installation, raccourcis, icône, lien `cursed-apple-mod:`, `--version`, désinstallation) ; le `.run` v0.3.0 est déjà installé sur la machine de dev (icône Plasma cassée → cause trouvée et corrigée dans `e2cdb01`, voir l'audit) ; puis, à la prochaine version, vérifier la mise à jour réelle depuis la fenêtre (v0.3.0 → v0.3.x). Ne jamais pousser, taguer ni publier sans demander (le commit de docs/audit du 17/12 soir a été poussé sur `master` uniquement pour permettre la reprise ailleurs).
 - La mise à jour réelle depuis la fenêtre (v0.3.0 → version suivante) reste à voir à la sortie d'une version plus récente (ou d'un tag de test) ; le flux complet a été validé localement avec un faux serveur : encart, clic, téléchargement, SHA-256, remplacement, relance, et échec d'empreinte (binaire inchangé, notice + « Ouvrir la page »). Pour refaire l'essai : `CURSED_UPDATE_API=http://127.0.0.1:<port>` sert `/latest` et `/tags/v<version>` avec des assets pointant vers le serveur, dont `SHA256SUMS`.
 - RAM non remesurée depuis l'ajout de l'encart (a priori négligeable).
 
@@ -218,6 +233,7 @@ hauteur de la fenêtre (`y = max(12, height - menu_height - 176)`).
 
 ## Liens
 
+- **Audit du 17/12/2026 (fonctionnalités, glitches, bonnes pratiques) : `docs/AUDIT-2026-12-17.md`**
 - Spec installeurs et mise à jour : `docs/superpowers/specs/2026-12-17-installer-and-update-design.md`
 - Plan installeurs et mise à jour : `docs/superpowers/plans/2026-12-17-installer-and-update.md`
 - Spec refonte : `docs/superpowers/specs/2026-12-15-ui-ux-revamp-design.md`
