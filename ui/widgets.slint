@@ -234,6 +234,19 @@ export component SmoothFlick inherits Flickable {
         }
         @children
     }
+    // Scroll bar, so a page that goes on below the window says so. It lives
+    // in the content, hence the -content-y to keep it on screen.
+    property <length> overflow: root.content-height - root.height;
+    property <length> thumb: max(28px, root.height * root.height / max(1px, root.content-height));
+    if root.overflow > 1px: Rectangle {
+        x: root.width - 6px;
+        y: -root.content-y + (root.height - root.thumb) * (-root.content-y) / root.overflow;
+        width: 4px;
+        height: root.thumb;
+        border-radius: 2px;
+        background: Theme.mute;
+        opacity: 0.45;
+    }
     Timer {
         interval: 16ms;
         running: root.gliding;
@@ -338,6 +351,8 @@ export component ActionButton inherits Rectangle {
     in property <bool> danger: false;
     in property <bool> active: true;
     in property <image> icon;
+    // What a screen reader says; needed when the button is an icon only.
+    in property <string> spoken: root.label;
     callback clicked;
 
     height: 36px;
@@ -380,6 +395,9 @@ export component ActionButton inherits Rectangle {
 
     touch := TouchArea {
         mouse-cursor: root.active ? pointer : default;
+        accessible-role: button;
+        accessible-label: root.spoken;
+        accessible-enabled: root.active;
         clicked => {
             if (root.active) {
                 root.clicked();

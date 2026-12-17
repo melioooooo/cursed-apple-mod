@@ -7,9 +7,10 @@ component NavItem inherits Rectangle {
     in property <bool> active;
     in property <bool> open;
     in property <int> badge;
+    in property <bool> tight;
     callback clicked;
 
-    height: 44px;
+    height: root.tight ? 36px : 44px;
     Tilt {
         paint: root.active ? Theme.blue : touch.has-hover ? Theme.ash : transparent;
         animate paint { duration: 150ms; easing: ease-out; }
@@ -75,7 +76,7 @@ component NavItem inherits Rectangle {
 
 /// Logo, pages, and Play at the bottom of every page. Folds to icons only.
 export component Sidebar inherits Rectangle {
-    in-out property <bool> open: true;
+    in property <bool> open: true;
     in-out property <int> page;
     in property <int> update-count;
     in property <string> update-version;
@@ -102,6 +103,8 @@ export component Sidebar inherits Rectangle {
     animate width { duration: 250ms; easing: ease-out; }
     background: Theme.char;
     clip: true;
+    // Short windows (a laptop at 125–150 %): smaller rows so Play stays in view.
+    property <bool> tight: root.height < 640px;
 
     Rectangle {
         x: parent.width - 1px;
@@ -109,9 +112,13 @@ export component Sidebar inherits Rectangle {
         background: Theme.smoke;
     }
 
-    VerticalLayout {
-        padding-top: 24px;
-        padding-bottom: 22px;
+    // Shorter still than the tight rows: the column scrolls instead of cutting Play off.
+    flick := Flickable {
+    viewport-height: max(flick.height, column.min-height);
+    column := VerticalLayout {
+        height: flick.viewport-height;
+        padding-top: root.tight ? 14px : 24px;
+        padding-bottom: root.tight ? 14px : 22px;
         padding-left: 16px;
         padding-right: 16px;
         spacing: 4px;
@@ -172,13 +179,12 @@ export component Sidebar inherits Rectangle {
             fold := TouchArea {
                 mouse-cursor: pointer;
                 clicked => {
-                    root.open = !root.open;
-                    root.folded(root.open);
+                    root.folded(!root.open);
                 }
             }
         }
 
-        Rectangle { height: 10px; }
+        Rectangle { height: root.tight ? 2px : 10px; }
 
         for item[i] in [
             { label: @tr("Home"), icon: @image-url("icons/home.svg") },
@@ -191,6 +197,7 @@ export component Sidebar inherits Rectangle {
             label: item.label;
             icon: item.icon;
             open: root.open;
+            tight: root.tight;
             active: root.page == i;
             badge: i == 1 ? root.update-count : 0;
             clicked => {
@@ -256,7 +263,7 @@ export component Sidebar inherits Rectangle {
         Rectangle { height: 4px; }
 
         Rectangle {
-            height: root.open ? 62px : 52px;
+            height: root.tight ? 48px : root.open ? 62px : 52px;
             animate height { duration: 250ms; easing: ease-out; }
             Tilt {
                 angle: play-touch.has-hover && root.can-play ? 0 : Theme.tilt-bar * 2;
@@ -384,5 +391,6 @@ export component Sidebar inherits Rectangle {
                 clicked => { root.start-update(); }
             }
         }
+    }
     }
 }

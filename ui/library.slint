@@ -230,7 +230,10 @@ component ModLine inherits Rectangle {
         }
         if root.entry.beaten-by != "" && root.entry.enabled: ActionButton {
             y: (parent.height - self.height) / 2;
-            label: @tr("Put first");
+            // Narrow list: the arrow alone, so the name keeps its room.
+            label: root.compact ? "" : @tr("Put first");
+            spoken: @tr("Put first");
+            icon: root.compact ? @image-url("icons/first.svg") : @image-url("");
             clicked => {
                 root.put-first();
             }
@@ -286,10 +289,15 @@ export component LibraryPage inherits Rectangle {
     property <string> hero-name: root.hero == "" ? @tr("All my mods")
         : root.hero == "misc" ? @tr("No hero")
         : root.hero-label;
-    property <length> panel: clamp(root.width * 0.36, 248px, 452px);
+    // The list gets the room first; portraits grow only once it has plenty.
+    property <length> panel: clamp(root.width - 700px, 248px, min(452px, root.width * 0.36));
     property <int> cols: clamp(floor((root.panel - 40px + 4px) / 52px), 4, 8);
     // Type chips drop their names when the list column is narrow.
-    property <bool> compact: root.width - root.panel < 760px;
+    property <length> list-room: root.width - root.panel - 64px;
+    property <bool> compact: root.list-room < 470px;
+    property <bool> split-kinds: !root.compact && root.list-room < 780px;
+    // Rows need more room than the chips: square picture, arrow-only button.
+    property <bool> compact-rows: root.list-room < 600px;
 
     HorizontalLayout {
         // Hero select and filters.
@@ -487,7 +495,7 @@ export component LibraryPage inherits Rectangle {
                             color: Theme.cream;
                             // A hero the game has no lettering for yet: its
                             // poster font, as tall as the lettering.
-                            font-size: root.picked-hero ? 96px : 52px;
+                            font-size: root.picked-hero ? 96px : clamp((root.width - root.panel - 64px) / 10, 32px, 52px);
                             font-weight: root.picked-hero ? 700 : 900;
                             font-italic: !root.picked-hero;
                             font-family: root.picked-hero ? "VALVE Pulp" : Theme.font-family;
@@ -557,10 +565,27 @@ export component LibraryPage inherits Rectangle {
 
             VerticalLayout {
                 spacing: 8px;
+                // Type filters: one row when it fits, else two, and icons
+                // alone only when even two rows of names would not fit.
                 HorizontalLayout {
                     spacing: 6px;
                     alignment: start;
-                    for k in Kinds.all: Chip {
+                    for k[i] in root.split-kinds ? Kinds.all-first : Kinds.all: Chip {
+                        label: root.compact ? "" : Kinds.name(k);
+                        icon: Kinds.icon(k);
+                        tint: Kinds.color(k);
+                        current: root.kind == k;
+                        opacity: root.kind == "" || root.kind == k ? 1 : 0.5;
+                        animate opacity { duration: 150ms; easing: ease-out; }
+                        clicked => {
+                            root.filter("kind", root.kind == k ? "" : k);
+                        }
+                    }
+                }
+                if root.split-kinds: HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for k in Kinds.all-rest: Chip {
                         label: root.compact ? "" : Kinds.name(k);
                         icon: Kinds.icon(k);
                         tint: Kinds.color(k);
@@ -600,7 +625,7 @@ export component LibraryPage inherits Rectangle {
                     for row in root.rows: ModLine {
                         entry: row;
                         show-hero: !root.picked-hero;
-                        compact: root.compact;
+                        compact: root.compact-rows;
                         toggle => { root.toggle(row.id); }
                         update => { root.update(row.id); }
                         put-first => { root.put-first(row.id); }

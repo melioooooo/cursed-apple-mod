@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Diamond, PageTitle, SectionLabel, TextField } from "widgets.slint";
+import { ActionButton, Diamond, PageTitle, SectionLabel, SmoothFlick, TextField } from "widgets.slint";
 
 component LanguageOption inherits Rectangle {
     in property <string> label;
@@ -52,7 +52,10 @@ export component SettingsPage inherits Rectangle {
 
     background: transparent;
 
-    VerticalLayout {
+    // A short window (or Advanced open) scrolls instead of cutting the bottom off.
+    SmoothFlick {
+    content-height: max(self.height, body.preferred-height);
+    body := VerticalLayout {
         padding: Theme.space-l;
         spacing: Theme.space-m;
 
@@ -187,5 +190,6 @@ export component SettingsPage inherits Rectangle {
                 overflow: elide;
             }
         }
+    }
     }
 }

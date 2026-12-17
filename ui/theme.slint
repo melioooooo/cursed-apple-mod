@@ -88,4 +88,7 @@ export global Kinds {
         return @tr("Other");
     }
     out property <[string]> all: ["skin", "audio", "ui", "qol", "model", "map", "other"];
+    // The same, as two rows for a narrow My mods list.
+    out property <[string]> all-first: ["skin", "audio", "ui", "qol"];
+    out property <[string]> all-rest: ["model", "map", "other"];
 }

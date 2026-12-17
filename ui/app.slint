@@ -215,8 +215,8 @@ export component AppWindow inherits Window {
     title: "Cursed Apple's Mods";
     icon: @image-url("brand/icon.png");
     min-width: 860px;
-    min-height: 560px;
-    preferred-width: 1060px;
+    min-height: 520px;
+    preferred-width: 1200px;
     preferred-height: 680px;
     background: Theme.background;
 
@@ -241,6 +241,10 @@ export component AppWindow inherits Window {
 
     in-out property <int> page: 0;
     in-out property <bool> sidebar-open: true;
+    // Narrow windows fold the sidebar on their own; the player can still open
+    // it there, without changing the saved choice for wide windows.
+    property <bool> narrow: root.width < 1000px;
+    property <bool> narrow-open: false;
     in-out property <int> update-count: 0;
     in-out property <int> updates-auto: 0;
     in-out property <int> updates-choose: 0;
@@ -536,7 +540,7 @@ export component AppWindow inherits Window {
 
     HorizontalLayout {
         Sidebar {
-            open <=> root.sidebar-open;
+            open: root.narrow ? root.narrow-open : root.sidebar-open;
             page: root.page;
             update-count: root.update-count;
             update-version: root.update-version;
@@ -558,7 +562,14 @@ export component AppWindow inherits Window {
             play => { root.play(false); }
             play-vanilla => { root.play-vanilla(); }
             start-update => { root.start-update(); }
-            folded(open) => { root.set-sidebar(open); }
+            folded(open) => {
+                if (root.narrow) {
+                    root.narrow-open = open;
+                } else {
+                    root.sidebar-open = open;
+                    root.set-sidebar(open);
+                }
+            }
         }
 
         VerticalLayout {
