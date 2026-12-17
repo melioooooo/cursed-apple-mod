@@ -446,7 +446,7 @@ export component AppWindow inherits Window {
     callback store-set-hide(bool);
     callback store-clear-filters();
     callback store-load-more();
-    callback store-view(int);
+    callback store-view(int, int);
     callback store-zoom(int);
     callback store-open(int);
     callback store-close-detail();
@@ -619,7 +619,7 @@ export component AppWindow inherits Window {
                 set-category(i) => { root.store-set-category(i); }
                 set-hero(i) => { root.store-set-hero(i); }
                 load-more => { root.store-load-more(); }
-                view(b) => { root.store-view(b); }
+                view(from, to) => { root.store-view(from, to); }
                 open(id) => { root.store-open(id); }
                 cancel(name) => { root.store-cancel(name); }
             } }

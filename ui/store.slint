@@ -317,7 +317,8 @@ export component StorePage inherits Rectangle {
     callback set-hide(bool);
     callback clear-filters;
     callback load-more();
-    callback view(int);
+    // Cards to keep a thumbnail for: from..to, card indices.
+    callback view(int, int);
     callback open(int);
     callback cancel(string);
 
@@ -609,11 +610,16 @@ export component StorePage inherits Rectangle {
                             root.load-more();
                         }
                     }
-                    // Which block of 20 cards is on screen: only nearby thumbnails stay.
-                    property <int> block: floor(max(0, floor(-self.content-y / (card-h + gap))) * cols / 20);
-                    changed block => {
-                        root.view(self.block);
-                    }
+                    // Rows on screen plus one above and one below keep their
+                    // thumbnails, whatever the screen size; the rest are dropped.
+                    property <length> row-h: max(1px, card-h + gap);
+                    property <int> first-row: max(0, floor(-self.content-y / self.row-h));
+                    property <int> last-row: floor((-self.content-y + self.height) / self.row-h);
+                    property <int> keep-from: max(0, self.first-row - 1) * cols;
+                    property <int> keep-to: (self.last-row + 2) * cols;
+                    init => { root.view(self.keep-from, self.keep-to); }
+                    changed keep-from => { root.view(self.keep-from, self.keep-to); }
+                    changed keep-to => { root.view(self.keep-from, self.keep-to); }
 
                     for c[i] in root.cards: Tile {
                         x: mod(i, grid.cols) * (grid.card-w + grid.gap);

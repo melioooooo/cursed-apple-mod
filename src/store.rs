@@ -20,8 +20,6 @@ use crate::{App, AppWindow, Category, DownloadRow, FileRow, StoreCard, images, o
 
 const SKINS: &str = "Skins";
 const DETAIL_IMAGES: usize = 8;
-/// Cards per block; thumbnails are kept for the blocks around the screen.
-const BLOCK: usize = 20;
 /// Thumbnails fetched at the same time.
 const THUMB_WORKERS: usize = 6;
 
@@ -35,8 +33,9 @@ pub struct StoreState {
     /// The audio section (GameBanana "Sounds").
     audio: bool,
     hide_installed: bool,
-    /// Block of cards on screen.
-    block: usize,
+    /// Cards that keep a thumbnail: those on screen plus one row above and
+    /// below, as the grid reports them (`from..to`, card indices).
+    view: (usize, usize),
     /// Bumped when the list restarts, so late results are dropped.
     generation: u64,
     /// Same for the mod page being read.
@@ -171,9 +170,15 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     });
     ui.on_store_view({
         let (state, weak) = (state.clone(), ui.as_weak());
-        move |block| {
+        move |from, to| {
             let mut app = state.borrow_mut();
-            app.store.block = block.max(0) as usize;
+            let view = (from.max(0) as usize, to.max(0) as usize);
+            // Both ends often move at once and report the same view twice:
+            // loading it again would fetch the same thumbnails twice.
+            if view == app.store.view {
+                return;
+            }
+            app.store.view = view;
             show_thumbs(&weak.unwrap(), &app);
         }
     });
@@ -339,7 +344,7 @@ fn show_filters(ui: &AppWindow, app: &App) {
 fn reload(ui: &AppWindow, app: &mut App) {
     app.store.generation += 1;
     app.store.page = 0;
-    app.store.block = 0;
+    // The view stays: the grid reports it again whenever it moves.
     app.store.summaries.clear();
     show_filters(ui, app);
     ui.set_store_cards(ModelRc::default());
@@ -410,16 +415,16 @@ fn fetch(ui: &AppWindow, app: &mut App) {
     });
 }
 
-/// Which cards keep a decoded thumbnail, given the block on screen.
-fn thumb_range(block: usize, len: usize) -> std::ops::Range<usize> {
-    (block.saturating_sub(1) * BLOCK).min(len)..((block + 2) * BLOCK).min(len)
+/// Which cards keep a decoded thumbnail: the grid's view, within the list.
+fn thumb_range((from, to): (usize, usize), len: usize) -> std::ops::Range<usize> {
+    from.min(len)..to.min(len)
 }
 
 /// Drop thumbnails far from the screen and load the missing nearby ones, so
 /// scrolling a long list does not grow memory.
 fn show_thumbs(ui: &AppWindow, app: &App) {
     let cards = ui.get_store_cards();
-    let keep = thumb_range(app.store.block, cards.row_count());
+    let keep = thumb_range(app.store.view, cards.row_count());
     let mut missing = Vec::new();
     for index in 0..cards.row_count() {
         let Some(mut card) = cards.row_data(index) else {
@@ -452,7 +457,7 @@ fn show_thumbs(ui: &AppWindow, app: &App) {
                 };
                 on_ui(&weak, move |ui, app| {
                     let cards = ui.get_store_cards();
-                    if thumb_range(app.store.block, cards.row_count()).contains(&index)
+                    if thumb_range(app.store.view, cards.row_count()).contains(&index)
                         && let Some(mut card) = cards.row_data(index)
                         && card.id == id
                     {
@@ -1336,9 +1341,10 @@ mod tests {
 
     #[test]
     fn thumbnails_kept_near_the_screen_only() {
-        assert_eq!(thumb_range(0, 500), 0..40);
-        assert_eq!(thumb_range(5, 500), 80..140);
-        assert_eq!(thumb_range(9, 40), 40..40);
+        assert_eq!(thumb_range((0, 70), 500), 0..70);
+        assert_eq!(thumb_range((80, 160), 500), 80..160);
+        assert_eq!(thumb_range((60, 120), 40), 40..40);
+        assert_eq!(thumb_range((20, 120), 50), 20..50);
     }
 
     #[test]
