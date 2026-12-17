@@ -124,7 +124,34 @@ fn on_ui(weak: &slint::Weak<AppWindow>, f: impl FnOnce(&AppWindow, &mut App) + S
     });
 }
 
+/// `--version` and `--help` answer on the standard output without opening a
+/// window. Anything else (a 1-click link) is left to the app.
+fn cli_text(arg: Option<&str>) -> Option<String> {
+    let version = env!("CARGO_PKG_VERSION");
+    match arg {
+        Some("--version" | "-V") => Some(format!("cursed-apple-mod {version}\n")),
+        Some("--help" | "-h") => Some(format!(
+            "Cursed Apple's Mods {version}\n\
+             A light mod manager for Deadlock.\n\n\
+             Usage: cursed-apple-mod [--version | --help]\n\n\
+             \x20 --version, -V   print the version and exit\n\
+             \x20 --help, -h      show this help\n\n\
+             A cursed-apple-mod:https://gamebanana.com/mmdl/... link opens the\n\
+             Store on that mod and installs it.\n"
+        )),
+        _ => None,
+    }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
+    // The browser starts us with a GameBanana 1-click link as argument.
+    let arg = std::env::args().nth(1);
+    if let Some(text) = cli_text(arg.as_deref()) {
+        use std::io::Write;
+        let _ = std::io::stdout().write_all(text.as_bytes());
+        return Ok(());
+    }
+
     // glibc keeps freed memory in per-thread arenas and stops returning large
     // buffers: decoding artwork and thumbnails would stay resident.
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
@@ -147,8 +174,6 @@ fn main() -> Result<(), slint::PlatformError> {
 
     // A second launch brings the open window forward instead. Debug builds
     // skip it so headless captures can run next to the app.
-    // The browser starts us with a GameBanana 1-click link as argument.
-    let arg = std::env::args().nth(1);
     let instance = if cfg!(debug_assertions) {
         None
     } else {
@@ -2656,6 +2681,19 @@ fn hero_label(hero: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn version_and_help_are_plain_cli_answers() {
+        let version = cli_text(Some("--version")).unwrap();
+        assert_eq!(version, format!("cursed-apple-mod {}\n", env!("CARGO_PKG_VERSION")));
+        assert_eq!(cli_text(Some("-V")), Some(version));
+        let help = cli_text(Some("--help")).unwrap();
+        assert!(help.contains("--version"));
+        assert!(help.contains("cursed-apple-mod:https://gamebanana.com/mmdl/"));
+        assert_eq!(cli_text(Some("-h")), Some(help));
+        assert_eq!(cli_text(None), None);
+        assert_eq!(cli_text(Some("cursed-apple-mod:https://gamebanana.com/mmdl/1,Mod,2")), None);
+    }
 
     fn installed(id: &str, kind: Kind, hero: Option<&str>, enabled: bool) -> InstalledMod {
         InstalledMod {
