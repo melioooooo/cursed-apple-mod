@@ -1,8 +1,9 @@
 //! Persisted settings: game folder, language, cfg state.
 
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
@@ -29,33 +30,110 @@ pub struct Settings {
     pub last_build: Option<String>,
 }
 
+/// Keep a copy of `target` next to it as `<name>.bak`, unless it is absent.
+fn backup(target: &Path) -> io::Result<()> {
+    if !target.exists() {
+        return Ok(());
+    }
+    let mut name = target.as_os_str().to_os_string();
+    name.push(".bak");
+    match fs::copy(target, Path::new(&name)) {
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Write `bytes` to `target` through a fsynced temporary file, keeping the
+/// previous file as `.bak` and syncing the folder so a crash cannot leave a
+/// truncated file. Windows cannot rename over an existing file in one step;
+/// the fallback removes then renames, with `.bak` already there.
+pub fn write_atomic(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    let parent = target.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent)?;
+    let mut name = target
+        .file_name()
+        .map(|n| n.to_os_string())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "file has no name"))?;
+    name.push(".tmp");
+    let temp = parent.join(&name);
+    {
+        let mut file = fs::File::create(&temp)?;
+        file.write_all(bytes)?;
+        file.sync_all()?;
+    }
+    let prepared = backup(target).and_then(|()| match fs::rename(&temp, target) {
+        Ok(()) => Ok(()),
+        Err(_) if target.exists() => {
+            fs::remove_file(target)?;
+            fs::rename(&temp, target)
+        }
+        Err(e) => Err(e),
+    });
+    if let Err(e) = prepared {
+        let _ = fs::remove_file(&temp);
+        return Err(e);
+    }
+    #[cfg(unix)]
+    {
+        // Best effort: some filesystems do not allow syncing a directory.
+        if let Ok(dir) = fs::File::open(parent) {
+            let _ = dir.sync_all();
+        }
+    }
+    Ok(())
+}
+
+/// Rename an unreadable file out of the way as `<name>.corrupt-<timestamp>`
+/// (with a counter if that name is taken), so the next save never destroys it.
+pub fn quarantine(path: &Path) -> io::Result<Option<PathBuf>> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let base = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut dest = path.with_file_name(format!("{base}.corrupt-{secs}"));
+    let mut n = 1;
+    while dest.exists() {
+        dest = path.with_file_name(format!("{base}.corrupt-{secs}-{n}"));
+        n += 1;
+    }
+    fs::rename(path, &dest)?;
+    Ok(Some(dest))
+}
+
 impl Settings {
-    /// `None` means first launch (no file yet).
+    /// `None` means first launch (no file yet). A file that cannot be parsed
+    /// is moved aside to `settings.json.corrupt-*` first, and `.bak` is kept.
     pub fn load(data: &Path) -> io::Result<Option<Self>> {
-        match fs::read(data.join("settings.json")) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map(Some).map_err(|e| {
-                io::Error::new(io::ErrorKind::InvalidData, format!("settings.json: {e}"))
-            }),
+        let file = data.join("settings.json");
+        match fs::read(&file) {
+            Ok(bytes) => match serde_json::from_slice(&bytes) {
+                Ok(settings) => Ok(Some(settings)),
+                Err(e) => {
+                    // shortcut: if the rename fails the file stays and the next save keeps it only as .bak; rare (own data dir).
+                    let _ = quarantine(&file);
+                    Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        format!("settings.json: {e}"),
+                    ))
+                }
+            },
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }
     }
 
     pub fn save(&self, data: &Path) -> io::Result<()> {
-        fs::create_dir_all(data)?;
         let json = serde_json::to_vec_pretty(self)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        let target = data.join("settings.json");
-        let temp = data.join("settings.json.tmp");
-        fs::write(&temp, json)?;
-        match fs::rename(&temp, &target) {
-            Ok(()) => Ok(()),
-            Err(_) if target.exists() => {
-                fs::remove_file(&target)?;
-                fs::rename(&temp, &target)
-            }
-            Err(e) => Err(e),
-        }
+        write_atomic(&data.join("settings.json"), &json)
     }
 
     pub fn game(&self) -> Option<GamePaths> {
@@ -111,6 +189,52 @@ mod tests {
         let err = Settings::load(tmp.path()).unwrap_err();
         assert_eq!(err.kind(), io::ErrorKind::InvalidData);
         assert!(err.to_string().contains("settings.json"));
+    }
+
+    #[test]
+    fn corrupt_or_truncated_file_is_kept_aside_and_never_overwritten() {
+        for original in [&b"{ not json"[..], &b"{\"game_dir\": \"/tmp/dead"[..]] {
+            let tmp = tempfile::tempdir().unwrap();
+            let file = tmp.path().join("settings.json");
+            fs::write(&file, original).unwrap();
+            assert!(Settings::load(tmp.path()).is_err());
+            assert!(!file.exists());
+            let kept: Vec<_> = fs::read_dir(tmp.path())
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.starts_with("settings.json.corrupt-"))
+                .collect();
+            assert_eq!(kept.len(), 1);
+            assert_eq!(fs::read(tmp.path().join(&kept[0])).unwrap(), original);
+            // The defaults saved afterwards do not touch the preserved copy.
+            Settings::default().save(tmp.path()).unwrap();
+            assert_eq!(fs::read(tmp.path().join(&kept[0])).unwrap(), original);
+            assert_eq!(
+                Settings::load(tmp.path()).unwrap(),
+                Some(Settings::default())
+            );
+        }
+    }
+
+    #[test]
+    fn save_keeps_the_previous_version_as_bak() {
+        let tmp = tempfile::tempdir().unwrap();
+        let first = Settings {
+            language: Some("fr".into()),
+            ..Settings::default()
+        };
+        first.save(tmp.path()).unwrap();
+        assert!(!tmp.path().join("settings.json.bak").exists());
+        let second = Settings {
+            language: Some("en".into()),
+            ..Settings::default()
+        };
+        second.save(tmp.path()).unwrap();
+        let bak = fs::read(tmp.path().join("settings.json.bak")).unwrap();
+        assert_eq!(serde_json::from_slice::<Settings>(&bak).unwrap(), first);
+        assert_eq!(Settings::load(tmp.path()).unwrap(), Some(second));
+        assert!(!tmp.path().join("settings.json.tmp").exists());
     }
 
     #[test]

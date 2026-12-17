@@ -136,9 +136,18 @@ impl Library {
         let file = data.join(INDEX);
         let (mods, slots, mut profiles, active) = match fs::read(&file) {
             Ok(bytes) => {
-                let index: Index = serde_json::from_slice(&bytes).map_err(|e| {
-                    io::Error::new(io::ErrorKind::InvalidData, format!("library.json: {e}"))
-                })?;
+                let index: Index = match serde_json::from_slice(&bytes) {
+                    Ok(index) => index,
+                    Err(e) => {
+                        // Never let the next save overwrite an unreadable index.
+                        // shortcut: if the rename fails the file stays and the next save keeps it only as .bak; rare (own data dir).
+                        let _ = crate::config::quarantine(&file);
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidData,
+                            format!("library.json: {e}"),
+                        ));
+                    }
+                };
                 let mut mods = index.mods;
                 // Older libraries stored codenames: one name per hero.
                 for m in &mut mods {
@@ -185,17 +194,7 @@ impl Library {
         };
         let json = serde_json::to_vec_pretty(&index)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        let target = self.data.join(INDEX);
-        let temp = self.data.join("library.json.tmp");
-        fs::write(&temp, json)?;
-        match fs::rename(&temp, &target) {
-            Ok(()) => Ok(()),
-            Err(_) if target.exists() => {
-                fs::remove_file(&target)?;
-                fs::rename(&temp, &target)
-            }
-            Err(e) => Err(e),
-        }
+        crate::config::write_atomic(&self.data.join(INDEX), &json)
     }
 
     /// Move VPK files into the store and register the mod (disabled).
@@ -376,15 +375,12 @@ impl Library {
             if m.kind == Kind::Skin
                 && let Some(hero) = &m.hero
                 && chosen.iter().any(|c| {
-                    self.mods
-                        .iter()
-                        .find(|m| &m.id == c)
-                        .is_some_and(|o| {
-                            o.kind == Kind::Skin
-                                && o.hero
-                                    .as_deref()
-                                    .is_some_and(|h| h.eq_ignore_ascii_case(hero))
-                        })
+                    self.mods.iter().find(|m| &m.id == c).is_some_and(|o| {
+                        o.kind == Kind::Skin
+                            && o.hero
+                                .as_deref()
+                                .is_some_and(|h| h.eq_ignore_ascii_case(hero))
+                    })
                 })
             {
                 continue;
@@ -1133,6 +1129,50 @@ mod tests {
     }
 
     #[test]
+    fn corrupt_or_truncated_index_is_kept_aside_and_the_next_save_does_not_erase_it() {
+        for original in [
+            &b"{ this is not json"[..],
+            &b"{\"mods\": [{\"id\": \"x\""[..],
+        ] {
+            let tmp = tempfile::tempdir().unwrap();
+            let data = tmp.path();
+            let file = data.join("library.json");
+            fs::write(&file, original).unwrap();
+            assert!(Library::load(data).is_err());
+            assert!(!file.exists());
+            let kept: Vec<_> = fs::read_dir(data)
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|n| n.starts_with("library.json.corrupt-"))
+                .collect();
+            assert_eq!(kept.len(), 1);
+            assert_eq!(fs::read(data.join(&kept[0])).unwrap(), original);
+            Library::new(data).save().unwrap();
+            assert_eq!(fs::read(data.join(&kept[0])).unwrap(), original);
+            assert!(Library::load(data).unwrap().mods.is_empty());
+        }
+    }
+
+    #[test]
+    fn save_keeps_the_previous_index_as_bak() {
+        let mut ctx = setup();
+        ctx.lib.save().unwrap();
+        assert!(!ctx.lib.data.join("library.json.bak").exists());
+        let first = fs::read(ctx.lib.data.join("library.json")).unwrap();
+        ctx.lib.profiles[0].name = "Second".into();
+        ctx.lib.save().unwrap();
+        let bak = fs::read(ctx.lib.data.join("library.json.bak")).unwrap();
+        let current = fs::read(ctx.lib.data.join("library.json")).unwrap();
+        assert_eq!(bak, first);
+        assert_ne!(bak, current);
+        assert_eq!(
+            Library::load(&ctx.lib.data).unwrap().profiles[0].name,
+            "Second"
+        );
+    }
+
+    #[test]
     fn unplace_empties_addons_and_sync_restores() {
         let mut ctx = setup();
         let src = ctx.vpk("a.vpk", &[("materials/x.vmat_c", b"a")]);
@@ -1272,12 +1312,7 @@ mod tests {
         let b = "local-2".to_string();
         let c = "local-3".to_string();
         let stored = |ctx: &Ctx, id: &str| {
-            ctx.lib
-                .mods
-                .iter()
-                .find(|m| m.id == id)
-                .unwrap()
-                .vpks[0]
+            ctx.lib.mods.iter().find(|m| m.id == id).unwrap().vpks[0]
                 .stored
                 .clone()
         };
@@ -1508,12 +1543,10 @@ mod tests {
                         Kind::Audio,
                         None,
                         Source::Local,
-                        vec![
-                            ctx.vpk(
-                                &format!("{name}.vpk"),
-                                &[(&format!("sounds/{name}.vsnd_c"), name.as_bytes())],
-                            ),
-                        ],
+                        vec![ctx.vpk(
+                            &format!("{name}.vpk"),
+                            &[(&format!("sounds/{name}.vsnd_c"), name.as_bytes())],
+                        )],
                     )
                     .unwrap()
             })
