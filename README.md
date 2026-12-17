@@ -76,7 +76,7 @@ It only talks to GameBanana, and to GitHub: once per launch to see whether a new
 
 Linux needs the fontconfig and xkbcommon development packages (Fedora: `fontconfig-devel libxkbcommon-devel`; Debian/Ubuntu: `libfontconfig1-dev libxkbcommon-dev`; Arch: `fontconfig libxkbcommon`). The default renderer is software to keep memory low; `SLINT_BACKEND=winit-femtovg` opts into GPU rendering.
 
-The release installers are built by the CI: `packaging/make-linux-installer.sh <binary> <version> <output.run>` makes the Linux installer, and Inno Setup 6 with `packaging/cursed-apple-mod.iss` makes the Windows one (see `.github/workflows/ci.yml`).
+The release installers are built by the CI: `packaging/make-linux-installer.sh <binary> <version> <output.run>` makes the Linux installer, and Inno Setup 6 with `packaging/cursed-apple-mod.iss` makes the Windows one (see `.github/workflows/ci.yml`). The app icon comes from `packaging/cursed-apple-mod.svg` (identical to `ui/brand/icon.png`, the in-window icon); `packaging/make-windows-icon.sh` rebuilds `packaging/cursed-apple-mod-icon.obj` from the `.ico`, which `build.rs` links into the Windows binary so Explorer, shortcuts and the taskbar show it too.
 
 ## Licences
 

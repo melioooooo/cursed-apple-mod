@@ -81,6 +81,17 @@ jobs:
           if ($setup.ExitCode -ne 0) { throw "installer failed: $($setup.ExitCode)" }
           $exe = Join-Path $dir "cursed-apple-mod.exe"
           if (-not (Test-Path $exe)) { throw "installed exe missing" }
+          Add-Type -AssemblyName System.Drawing
+          $bmp = [System.Drawing.Icon]::ExtractAssociatedIcon($exe).ToBitmap()
+          $gold = 0
+          for ($y = 0; $y -lt $bmp.Height; $y++) {
+            for ($x = 0; $x -lt $bmp.Width; $x++) {
+              $c = $bmp.GetPixel($x, $y)
+              if ($c.A -gt 128 -and $c.R -gt 140 -and $c.G -gt 100 -and $c.B -lt 130) { $gold++ }
+            }
+          }
+          Write-Host "exe icon gold pixels: $gold"
+          if ($gold -lt 10) { throw "exe icon is not the app icon" }
           $out = (& $exe --version | Out-String).Trim()
           Write-Host "installed version: $out"
           if ($out -ne "cursed-apple-mod $version") { throw "unexpected version: $out" }
