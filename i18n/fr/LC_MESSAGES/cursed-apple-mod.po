@@ -10,12 +10,6 @@ msgstr ""
 msgid "Store"
 msgstr "Boutique"
 
-msgid "Library"
-msgstr "Bibliothèque"
-
-msgid "Cfg"
-msgstr "Cfg"
-
 msgid "Share"
 msgstr "Partage"
 
@@ -24,12 +18,6 @@ msgstr "Réglages"
 
 msgid "Off"
 msgstr "Désactivé"
-
-msgid "FPS settings are written into gameinfo.gi, which Deadlock reads at launch. No launch option needed. They are written again after every game update."
-msgstr "Les réglages FPS sont écrits dans gameinfo.gi, que Deadlock lit au lancement. Aucune option de lancement n'est nécessaire. Ils sont réécrits après chaque mise à jour du jeu."
-
-msgid "LOOKS ⟷ FRAMES"
-msgstr "BEAUTÉ ⟷ FLUIDITÉ"
 
 msgid "{} settings"
 msgstr "{} réglages"
@@ -67,29 +55,11 @@ msgstr "Carte"
 msgid "Other"
 msgstr "Autre"
 
-msgid "Update available"
-msgstr "Mise à jour dispo"
-
-msgid "Uninstall"
-msgstr "Désinstaller"
-
 msgid "No Deadlock folder yet — set it in Settings to enable mods."
 msgstr "Aucun dossier Deadlock — indique-le dans Réglages pour activer les mods."
 
 msgid "No mods installed yet. Browse the Store to add some."
 msgstr "Aucun mod installé. Parcours la Boutique pour en ajouter."
-
-msgid "CURSED APPLE'S MODS"
-msgstr "CURSED APPLE'S MODS"
-
-msgid "FIRST LAUNCH"
-msgstr "PREMIER LANCEMENT"
-
-msgid "Deadlock is ready. Your addons folder and gameinfo.gi will be updated when you continue."
-msgstr "Deadlock est prêt. Ton dossier addons et gameinfo.gi seront mis à jour quand tu continueras."
-
-msgid "Deadlock was not found. Point to the folder that contains game/citadel, or continue and set it later in Settings."
-msgstr "Deadlock n'a pas été trouvé. Indique le dossier qui contient game/citadel, ou continue et règle-le plus tard dans Réglages."
 
 msgid "DEADLOCK FOLDER"
 msgstr "DOSSIER DEADLOCK"
@@ -102,18 +72,6 @@ msgstr "Utiliser"
 
 msgid "Detect"
 msgstr "Détecter"
-
-msgid "DEADLOCK MOD MANAGER"
-msgstr "DEADLOCK MOD MANAGER"
-
-msgid "{} mod(s) installed by Deadlock Mod Manager were found. Quit DMM first: its open window can rewrite the addons folder."
-msgstr "{} mod(s) installé(s) par Deadlock Mod Manager. Quitte DMM d'abord : sa fenêtre ouverte peut réécrire le dossier addons."
-
-msgid "Take over {} mod(s)"
-msgstr "Reprendre {} mod(s)"
-
-msgid "Start"
-msgstr "Commencer"
 
 msgid "Set up later"
 msgstr "Configurer plus tard"
@@ -187,32 +145,14 @@ msgstr "Retour"
 msgid "Loading…"
 msgstr "Chargement…"
 
-msgid "FILES · PICK ONE OR MORE"
-msgstr "FICHIERS · CHOISIS-EN UN OU PLUSIEURS"
-
-msgid "FILE"
-msgstr "FICHIER"
-
 msgid "Install"
 msgstr "Installer"
-
-msgid "Search GameBanana"
-msgstr "Rechercher sur GameBanana"
-
-msgid "Popular"
-msgstr "Populaires"
-
-msgid "Latest"
-msgstr "Récents"
 
 msgid "Updated"
 msgstr "Mis à jour"
 
 msgid "All"
 msgstr "Tous"
-
-msgid "Page {}"
-msgstr "Page {}"
 
 msgid "Home"
 msgstr "Accueil"
@@ -241,9 +181,6 @@ msgstr "Une mise à jour du jeu a effacé tes réglages FPS."
 msgid "Deadlock Mod Manager still manages this folder: keep it closed."
 msgstr "Deadlock Mod Manager gère encore ce dossier : garde-le fermé."
 
-msgid "Two mods change the same files, the first one wins: {}"
-msgstr "Deux mods touchent les mêmes fichiers, le premier gagne : {}"
-
 msgid "Another program's file overrides these mods, remove it from the addons folder: {}"
 msgstr "Un fichier d'un autre programme écrase ces mods, retire-le du dossier addons : {}"
 
@@ -267,18 +204,6 @@ msgid_plural "{n} mods are older than the last game update: check them in game."
 msgstr[0] "{n} mod est plus ancien que la dernière mise à jour du jeu : vérifie-le en jeu."
 msgstr[1] "{n} mods sont plus anciens que la dernière mise à jour du jeu : vérifie-les en jeu."
 
-msgid "Checking your mods…"
-msgstr "Je vérifie tes mods…"
-
-msgid "I can't find Deadlock."
-msgstr "Je ne trouve pas Deadlock."
-
-msgid "Almost ready to play."
-msgstr "Presque prêt à jouer."
-
-msgid "Your Deadlock is ready."
-msgstr "Ton Deadlock est prêt."
-
 msgid "Point me to the game folder in Settings."
 msgstr "Indique-moi le dossier du jeu dans les Réglages."
 
@@ -299,47 +224,14 @@ msgstr "Les FPS sont réglés sur {}."
 msgid "Open Settings"
 msgstr "Ouvrir les réglages"
 
-msgid "Play with my mods"
-msgstr "Jouer avec mes mods"
-
 msgid "Repair"
 msgstr "Réparer"
 
 msgid "Play anyway"
 msgstr "Jouer quand même"
 
-msgid "Play without mods"
-msgstr "Jouer sans mods"
-
-msgid "Find a skin"
-msgstr "Trouver un skin"
-
-msgid "Browse GameBanana"
-msgstr "Parcourir GameBanana"
-
-msgid "Get more FPS"
-msgstr "Gagner des FPS"
-
-msgid "Nothing applied yet"
-msgstr "Rien d'appliqué pour l'instant"
-
-msgid "Current: {}"
-msgstr "Réglage actuel : {}"
-
-msgid "Share my list"
-msgstr "Partager ma liste"
-
-msgid "One file for your friends"
-msgstr "Un fichier pour tes amis"
-
-msgid "YOUR DRESSED HEROES"
-msgstr "TES HÉROS HABILLÉS"
-
 msgid "Close"
 msgstr "Fermer"
-
-msgid "Nothing found."
-msgstr "Rien trouvé."
 
 msgid "That's all."
 msgstr "C'est tout."
@@ -353,17 +245,8 @@ msgstr "Arrêter"
 msgid "Listen"
 msgstr "Écouter"
 
-msgid "Add a mod from your disk: .vpk, zip, 7z or rar"
-msgstr "Ajoute un mod depuis ton disque : .vpk, zip, 7z ou rar"
-
-msgid "Browse…"
-msgstr "Parcourir…"
-
 msgid "Adding…"
 msgstr "Ajout…"
-
-msgid "Add"
-msgstr "Ajouter"
 
 msgid "The game looks as shipped. Lower input lag, menus capped at 120 fps."
 msgstr "Le jeu garde son rendu d'origine. Moins de latence, menus limités à 120 images/s."
@@ -380,15 +263,6 @@ msgstr "Sans ombres des lumières, herbe, décors superflus, brouillard ni horiz
 msgid "Everything off that can be: no anti-aliasing, blurry textures, minimal particles."
 msgstr "Tout ce qui peut l'être est coupé : pas d'anticrénelage, textures floues, particules au minimum."
 
-msgid "Keeps the game good looking while pushing performance."
-msgstr "Garde un jeu joli tout en poussant les performances."
-
-msgid "The most frames, looks a bit rough."
-msgstr "Le plus d'images par seconde, rendu un peu rude."
-
-msgid "Maximum performance, the game looks quite bad."
-msgstr "Performances maximales, le jeu devient assez moche."
-
 msgid "Eskay's own version of Sqooky's config."
 msgstr "La version d'Eskay de la config de Sqooky."
 
@@ -401,15 +275,6 @@ msgstr "Masquer la liste"
 msgid "Show every setting"
 msgstr "Voir tous les réglages"
 
-msgid "COMMUNITY CONFIGS"
-msgstr "CONFIGS DE LA COMMUNAUTÉ"
-
-msgid "From Sqooky's OptimizationLock on GameBanana (GPL-3.0), downloaded when you click. They replace the level above and apply the authors' choices, which can include camera and visibility settings."
-msgstr "Issues d'OptimizationLock de Sqooky sur GameBanana (GPL-3.0), téléchargées à ton clic. Elles remplacent le cran ci-dessus et appliquent les choix de leurs auteurs, qui peuvent toucher à la caméra et à la visibilité."
-
-msgid "Use"
-msgstr "Utiliser"
-
 msgid "Mods for Deadlock"
 msgstr "Mods pour Deadlock"
 
@@ -419,29 +284,14 @@ msgstr "Activé"
 msgid "Type of mod"
 msgstr "Type de mod"
 
-msgid "{} of {} switched on"
-msgstr "{} activés sur {}"
-
 msgid "Skins"
 msgstr "Skins"
-
-msgid "Sounds"
-msgstr "Sons"
 
 msgid "Interface"
 msgstr "Interface"
 
 msgid "Comfort"
 msgstr "Confort"
-
-msgid "Maps"
-msgstr "Cartes"
-
-msgid "YOUR LOADOUT"
-msgstr "TON ÉQUIPEMENT"
-
-msgid "NEW ON GAMEBANANA"
-msgstr "NOUVEAU SUR GAMEBANANA"
 
 msgid "The game as Valve ships it: nothing of ours is written."
 msgstr "Le jeu tel que Valve le livre : rien de notre part n'est écrit."
@@ -602,20 +452,11 @@ msgstr "Voir la boutique"
 msgid "Done"
 msgstr "Terminé"
 
-msgid "{} downloads"
-msgstr "{} téléchargements"
-
-msgid "{} likes"
-msgstr "{} j'aime"
-
 msgid "“{}” only recolors another mod, which is not installed. Install the original mod from its GameBanana page, and keep the recolor first."
 msgstr "« {} » ne fait que recolorer un autre mod, qui n'est pas installé. Installe le mod d'origine (voir sa page GameBanana) et garde la recoloration devant."
 
 msgid "Deadlock is running: close it to change your mods."
 msgstr "Deadlock est lancé : ferme-le pour modifier tes mods."
-
-msgid "Deadlock is running."
-msgstr "Deadlock est lancé."
 
 msgid "Have a good game. Close it to change your mods."
 msgstr "Bonne partie. Ferme-le pour modifier tes mods."
@@ -634,9 +475,6 @@ msgstr "Téléchargement… {} %"
 
 msgid "Restarting…"
 msgstr "Redémarrage…"
-
-msgid "Update failed: {}"
-msgstr "Échec de la mise à jour : {}"
 
 msgid "Open page"
 msgstr "Ouvrir la page"
@@ -676,9 +514,6 @@ msgstr "Presque prêt"
 
 msgid "Ready to play"
 msgstr "Prêt à jouer"
-
-msgid "{} mod(s) have a new version on GameBanana."
-msgstr "{} mod(s) ont une nouvelle version sur GameBanana."
 
 msgid "See"
 msgstr "Voir"
@@ -910,3 +745,102 @@ msgstr "« {} » passe devant « {} » : mêmes fichiers."
 
 msgid "Downloading… {}%"
 msgstr "Téléchargement… {} %"
+
+msgid "{} installed"
+msgstr "{} installé"
+
+msgid "The update failed and nothing was changed. Details are in the log."
+msgstr "La mise à jour a échoué, rien n'a été modifié. Les détails sont dans le journal."
+
+msgid "Set the Deadlock folder in Settings first."
+msgstr "Indique d'abord le dossier de Deadlock dans les Réglages."
+
+msgid "Set the Deadlock folder first."
+msgstr "Indique d'abord le dossier de Deadlock."
+
+msgid "No Deadlock install found through Steam. Pick the folder manually."
+msgstr "Aucune installation de Deadlock trouvée via Steam. Choisis le dossier à la main."
+
+msgid "No Deadlock install at “{}”. Pick the folder that contains game/citadel."
+msgstr "Pas d'installation de Deadlock dans « {} ». Choisis le dossier qui contient game/citadel."
+
+msgid "Your settings could not be read: a copy was kept next to them (settings.json.corrupt-…) and defaults are used."
+msgstr "Tes réglages étaient illisibles : une copie est gardée à côté (settings.json.corrupt-…) et les réglages par défaut sont utilisés."
+
+msgid "Your mod list could not be read: a copy was kept next to it (library.json.corrupt-…)."
+msgstr "Ta liste de mods était illisible : une copie est gardée à côté (library.json.corrupt-…)."
+
+msgid "Could not update the addons folder: {}"
+msgstr "Impossible de mettre à jour le dossier addons : {}"
+
+msgid "Could not write the FPS settings: {}"
+msgstr "Impossible d'écrire les réglages FPS : {}"
+
+msgid "FPS settings written. Active from the next launch."
+msgstr "Réglages FPS enregistrés. Actifs au prochain lancement."
+
+msgid "Could not save settings: {}"
+msgstr "Impossible d'enregistrer les réglages : {}"
+
+msgid "Could not take the mods out: {}"
+msgstr "Impossible de retirer les mods : {}"
+
+msgid "Steam is starting Deadlock."
+msgstr "Steam lance Deadlock."
+
+msgid "Could not start Steam: {}"
+msgstr "Impossible de lancer Steam : {}"
+
+msgid "Repaired."
+msgstr "Réparé."
+
+msgid "Could not repair: {}"
+msgstr "Réparation impossible : {}"
+
+msgid "Unknown mod type."
+msgstr "Type de mod inconnu."
+
+msgid "Could not open {}"
+msgstr "Impossible d'ouvrir {}"
+
+msgid "Could not play this preview."
+msgstr "Impossible de lire cet aperçu."
+
+msgid "Pick at least one file to install."
+msgstr "Choisis au moins un fichier à installer."
+
+msgid "Installed, but could not enable: {}"
+msgstr "Installé, mais impossible de l'activer : {}"
+
+msgid "Could not write the .cursed file: {}"
+msgstr "Impossible d'écrire le fichier .cursed : {}"
+
+msgid "Could not read this config: {}"
+msgstr "Impossible de lire cette config : {}"
+
+msgid "This .cursed file cannot be read."
+msgstr "Ce fichier .cursed est illisible."
+
+msgid "This .cursed file comes from a newer version of the app. Update it first."
+msgstr "Ce fichier .cursed vient d'une version plus récente de l'appli. Mets-la à jour d'abord."
+
+msgid "Some steps failed: {}"
+msgstr "Certaines étapes ont échoué : {}"
+
+msgid "Took over {} mod(s) from Deadlock Mod Manager."
+msgstr "{} mod(s) repris de Deadlock Mod Manager."
+
+msgid "{} mod(s) taken over."
+msgstr "{} mod(s) repris."
+
+msgid "No Deadlock Mod Manager install to take over."
+msgstr "Aucune installation de Deadlock Mod Manager à reprendre."
+
+msgid "Reading mod names from GameBanana…"
+msgstr "Lecture des noms de mods sur GameBanana…"
+
+msgid "No mod files were left to take over. DMM may have removed them."
+msgstr "Plus aucun fichier de mod à reprendre. DMM les a peut-être supprimés."
+
+msgid "Takeover failed: {}"
+msgstr "La reprise a échoué : {}"

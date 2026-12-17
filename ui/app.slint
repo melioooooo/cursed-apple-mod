@@ -294,24 +294,61 @@ export component AppWindow inherits Window {
     in-out property <string> language: "system";
     in-out property <string> data-path: "";
     in-out property <string> cache-path: "";
-    in-out property <string> notice: "";
     in-out property <bool> notice-error: false;
     in-out property <string> notice-code: "";
     in-out property <string> notice-arg: "";
     // 0 none, 1 Undo, 2 Open page.
     in-out property <int> notice-action: 0;
     callback notice-act();
-    property <string> notice-text:
-        root.notice-code == "profile-on" ? @tr("Profile “{}” on", root.notice-arg)
-        : root.notice-code == "removed" ? @tr("“{}” removed", root.notice-arg)
-        : root.notice-code == "restored" ? @tr("“{}” restored", root.notice-arg)
-        : root.notice-code == "updated" ? @tr("{} updated", root.notice-arg)
-        : root.notice-code == "shared" ? @tr("{} mod(s) shared", root.notice-arg)
-        : root.notice-code == "imported" ? @tr("Imported {}", root.notice-arg)
-        : root.notice-code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
-        : root.notice-code == "import-cancelled" ? @tr("Import cancelled: {} downloaded mod(s) kept", root.notice-arg)
-        : root.notice-code == "update-failed" ? @tr("Update failed: {}", root.notice-arg)
-        : root.notice;
+    property <string> notice-text: root.say(root.notice-code, root.notice-arg);
+    // Every message Rust sends as a code (src/main.rs Notice, onboarding and
+    // Share statuses), in the player's language. "" for an empty code.
+    pure function say(code: string, arg: string) -> string {
+        code == "" ? ""
+        : code == "profile-on" ? @tr("Profile “{}” on", arg)
+        : code == "removed" ? @tr("“{}” removed", arg)
+        : code == "restored" ? @tr("“{}” restored", arg)
+        : code == "updated" ? @tr("{} updated", arg)
+        : code == "installed" ? @tr("{} installed", arg)
+        : code == "shared" ? @tr("{} mod(s) shared", arg)
+        : code == "imported" ? @tr("Imported {}", arg)
+        : code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
+        : code == "import-cancelled" ? @tr("Import cancelled: {} downloaded mod(s) kept", arg)
+        : code == "update-failed" ? @tr("The update failed and nothing was changed. Details are in the log.")
+        : code == "no-game" ? @tr("Set the Deadlock folder in Settings first.")
+        : code == "no-game-first" ? @tr("Set the Deadlock folder first.")
+        : code == "not-found-steam" ? @tr("No Deadlock install found through Steam. Pick the folder manually.")
+        : code == "not-found-at" ? @tr("No Deadlock install at “{}”. Pick the folder that contains game/citadel.", arg)
+        : code == "settings-reset" ? @tr("Your settings could not be read: a copy was kept next to them (settings.json.corrupt-…) and defaults are used.")
+        : code == "library-reset" ? @tr("Your mod list could not be read: a copy was kept next to it (library.json.corrupt-…).")
+        : code == "addons-failed" ? @tr("Could not update the addons folder: {}", arg)
+        : code == "fps-failed" ? @tr("Could not write the FPS settings: {}", arg)
+        : code == "fps-written" ? @tr("FPS settings written. Active from the next launch.")
+        : code == "save-failed" ? @tr("Could not save settings: {}", arg)
+        : code == "unplace-failed" ? @tr("Could not take the mods out: {}", arg)
+        : code == "steam-starting" ? @tr("Steam is starting Deadlock.")
+        : code == "steam-failed" ? @tr("Could not start Steam: {}", arg)
+        : code == "repaired" ? @tr("Repaired.")
+        : code == "repair-failed" ? @tr("Could not repair: {}", arg)
+        : code == "unknown-kind" ? @tr("Unknown mod type.")
+        : code == "open-failed" ? @tr("Could not open {}", arg)
+        : code == "preview-failed" ? @tr("Could not play this preview.")
+        : code == "pick-files" ? @tr("Pick at least one file to install.")
+        : code == "enable-failed" ? @tr("Installed, but could not enable: {}", arg)
+        : code == "cursed-failed" ? @tr("Could not write the .cursed file: {}", arg)
+        : code == "config-read-failed" ? @tr("Could not read this config: {}", arg)
+        : code == "share-invalid" ? @tr("This .cursed file cannot be read.")
+        : code == "share-too-new" ? @tr("This .cursed file comes from a newer version of the app. Update it first.")
+        : code == "import-problems" ? @tr("Some steps failed: {}", arg)
+        : code == "dmm-taken" ? @tr("Took over {} mod(s) from Deadlock Mod Manager.", arg)
+        : code == "dmm-count" ? @tr("{} mod(s) taken over.", arg)
+        : code == "no-dmm" ? @tr("No Deadlock Mod Manager install to take over.")
+        : code == "dmm-reading" ? @tr("Reading mod names from GameBanana…")
+        : code == "dmm-none-left" ? @tr("No mod files were left to take over. DMM may have removed them.")
+        : code == "dmm-failed" ? @tr("Takeover failed: {}", arg)
+        // "failed" and any code without a text: the detail as it is.
+        : arg
+    }
     in-out property <bool> game-running: false;
     in-out property <string> update-version: "";
     in-out property <int> update-state: 0;
@@ -328,9 +365,12 @@ export component AppWindow inherits Window {
     in-out property <int> onboarding-dmm: 0;
     in-out property <bool> onboarding-busy: false;
     in-out property <string> onboarding-status: "";
+    in-out property <string> onboarding-arg: "";
 
     in-out property <string> share-export-summary: "";
     in-out property <string> share-import-summary: "";
+    in-out property <string> share-export-arg: "";
+    in-out property <string> share-import-arg: "";
     in-out property <bool> share-busy: false;
     in-out property <bool> share-export-done: false;
     in-out property <int> share-exported: 0;
@@ -624,8 +664,8 @@ export component AppWindow inherits Window {
             } }
 
             if root.page == 4: Reveal { SharePage {
-                export-error: root.share-export-summary;
-                import-error: root.share-import-summary;
+                export-error: root.say(root.share-export-summary, root.share-export-arg);
+                import-error: root.say(root.share-import-summary, root.share-import-arg);
                 export-done: root.share-export-done;
                 exported: root.share-exported;
                 skipped: root.share-skipped;
@@ -945,7 +985,7 @@ export component AppWindow inherits Window {
         game-path <=> root.onboarding-path;
         dmm-count: root.onboarding-dmm;
         busy: root.onboarding-busy;
-        status: root.onboarding-status;
+        status: root.say(root.onboarding-status, root.onboarding-arg);
         symbol: root.brand-symbol;
         wordmark: root.brand-wordmark;
         detect => {

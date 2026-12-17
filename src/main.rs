@@ -40,15 +40,39 @@ use slint::{Image, ModelRc, VecModel};
 use classify::Kind;
 use library::{InstalledMod, Library};
 
+/// A message Slint translates itself (`notice-text` in ui/app.slint): its
+/// code, its one value, and whether it is an error.
+#[derive(Clone, PartialEq, Debug)]
+struct Notice {
+    code: &'static str,
+    arg: String,
+    error: bool,
+}
+
+impl Notice {
+    fn info(code: &'static str, arg: impl Into<String>) -> Self {
+        Notice {
+            code,
+            arg: arg.into(),
+            error: false,
+        }
+    }
+    fn error(code: &'static str, arg: impl Into<String>) -> Self {
+        Notice {
+            code,
+            arg: arg.into(),
+            error: true,
+        }
+    }
+}
+
 struct App {
     data: PathBuf,
     cache: PathBuf,
     settings: config::Settings,
     game: Option<game::GamePaths>,
     lib: Library,
-    notice: Option<(String, bool)>,
-    /// A message Slint translates itself: its code and its one value.
-    notice_code: Option<(String, String)>,
+    notice: Option<Notice>,
     notice_action: Option<NoticeAction>,
     store: store::StoreState,
     first_run: bool,
@@ -95,19 +119,23 @@ struct LibView {
 impl App {
     fn clear_notice(&mut self) {
         self.notice = None;
-        self.notice_code = None;
         self.notice_action = None;
     }
 
     /// A notice Slint shows in the player's language from its code.
-    fn say_code(&mut self, code: &str, arg: impl Into<String>) {
-        self.notice = None;
-        self.notice_code = Some((code.to_string(), arg.into()));
+    fn say_code(&mut self, code: &'static str, arg: impl Into<String>) {
+        self.notice = Some(Notice::info(code, arg));
+        self.notice_action = None;
+    }
+
+    /// Same, shown as an error that stays until dismissed.
+    fn say_error(&mut self, code: &'static str, arg: impl Into<String>) {
+        self.notice = Some(Notice::error(code, arg));
         self.notice_action = None;
     }
 
     /// A coded notice with an "Undo" action that restores `id`.
-    fn say_restore(&mut self, code: &str, arg: impl Into<String>, id: String) {
+    fn say_restore(&mut self, code: &'static str, arg: impl Into<String>, id: String) {
         self.say_code(code, arg);
         self.notice_action = Some(NoticeAction::Restore(id));
     }
@@ -199,10 +227,8 @@ fn main() -> Result<(), slint::PlatformError> {
         Ok(Some(settings)) => (settings, false),
         Ok(None) => (config::Settings::default(), true),
         Err(e) => {
-            notice = Some((
-                format!("Settings could not be read, using defaults: {e}"),
-                true,
-            ));
+            log::line(&format!("settings unreadable: {e}"));
+            notice = Some(Notice::error("settings-reset", ""));
             (config::Settings::default(), false)
         }
     };
@@ -222,7 +248,8 @@ fn main() -> Result<(), slint::PlatformError> {
     let mut lib = match Library::load(&data) {
         Ok(lib) => lib,
         Err(e) => {
-            notice = Some((format!("Library could not be read: {e}"), true));
+            log::line(&format!("library unreadable: {e}"));
+            notice = Some(Notice::error("library-reset", ""));
             Library::new(&data)
         }
     };
@@ -247,7 +274,7 @@ fn main() -> Result<(), slint::PlatformError> {
         && let Err(e) = lib.sync(game)
         && !busy(&e)
     {
-        notice = Some((format!("Could not update the addons folder: {e}"), true));
+        notice = Some(Notice::error("addons-failed", e.to_string()));
     }
     // Same for the FPS convars: a game update drops them from gameinfo.gi.
     if let Some(game) = &game
@@ -255,7 +282,7 @@ fn main() -> Result<(), slint::PlatformError> {
         && let Err(e) = cfg::write(game, &settings.cfg)
         && !busy(&e)
     {
-        notice = Some((format!("Could not write the FPS settings: {e}"), true));
+        notice = Some(Notice::error("fps-failed", e.to_string()));
     }
 
     let dmm = game
@@ -270,7 +297,6 @@ fn main() -> Result<(), slint::PlatformError> {
         game,
         lib,
         notice,
-        notice_code: None,
         notice_action: None,
         store: Default::default(),
         first_run,
@@ -301,7 +327,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // Remember this launch, so the next app update knows to show its notes.
     app.settings.last_seen = Some(version);
     if let Err(e) = app.settings.save(&app.data) {
-        app.notice = Some((format!("Could not save settings: {e}"), true));
+        app.say_error("save-failed", e.to_string());
     }
     let language = app
         .settings
@@ -574,14 +600,16 @@ fn start_update(ui: &AppWindow, app: &mut App) {
     let exe = match std::env::current_exe() {
         Ok(exe) => exe,
         Err(e) => {
-            app.say_code("update-failed", format!("cannot find the app file: {e}"));
+            log::line(&format!("update failed: cannot find the app file: {e}"));
+            app.say_error("update-failed", "");
             app.notice_action = Some(NoticeAction::OpenUpdatePage);
             return show_notice(ui, app);
         }
     };
     let downloaded = {
         let Some(dir) = exe.parent() else {
-            app.say_code("update-failed", "the app file has no folder");
+            log::line("update failed: the app file has no folder");
+            app.say_error("update-failed", "");
             app.notice_action = Some(NoticeAction::OpenUpdatePage);
             return show_notice(ui, app);
         };
@@ -624,7 +652,7 @@ fn start_update(ui: &AppWindow, app: &mut App) {
                 app.updating = false;
                 ui.set_update_state(0);
                 ui.set_update_progress(0);
-                app.say_code("update-failed", e);
+                app.say_error("update-failed", "");
                 app.notice_action = Some(NoticeAction::OpenUpdatePage);
                 show_notice(ui, app);
             }
@@ -681,20 +709,14 @@ fn bring_forward(ui: &AppWindow) {
     });
 }
 
-fn resolve_game(settings: &config::Settings) -> (Option<game::GamePaths>, Option<(String, bool)>) {
+fn resolve_game(settings: &config::Settings) -> (Option<game::GamePaths>, Option<Notice>) {
     if let Some(dir) = std::env::var_os("CURSED_GAME_DIR") {
         let path = PathBuf::from(dir);
         return match game::validate(&path) {
             Some(found) => (Some(found), None),
             None => (
                 None,
-                Some((
-                    format!(
-                        "CURSED_GAME_DIR is not a Deadlock folder: {}",
-                        path.display()
-                    ),
-                    true,
-                )),
+                Some(Notice::error("not-found-at", path.display().to_string())),
             ),
         };
     }
@@ -703,13 +725,7 @@ fn resolve_game(settings: &config::Settings) -> (Option<game::GamePaths>, Option
     }
     match game::discover() {
         Some(found) => (Some(found), None),
-        None => (
-            None,
-            Some((
-                "Deadlock was not found. Set the game folder in Settings.".into(),
-                false,
-            )),
-        ),
+        None => (None, Some(Notice::info("no-game", ""))),
     }
 }
 
@@ -850,10 +866,10 @@ fn launch_game(ui: &AppWindow, app: &mut App) {
                 .map(drop)
         }
     });
-    app.notice = Some(match started {
-        Ok(_) => ("Steam is starting Deadlock.".into(), false),
-        Err(e) => (format!("Could not start Steam: {e}"), true),
-    });
+    match started {
+        Ok(_) => app.say_code("steam-starting", ""),
+        Err(e) => app.say_error("steam-failed", e.to_string()),
+    }
     show_notice(ui, app);
 }
 
@@ -948,13 +964,12 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 // game update may have dropped: the mount and the FPS convars.
                 if let Some(game) = app.game.clone() {
                     if let Err(e) = app.lib.sync(&game) {
-                        app.notice =
-                            Some((format!("Could not update the addons folder: {e}"), true));
+                        app.say_error("addons-failed", e.to_string());
                         show_notice(&ui, &app);
                     } else if app.settings.cfg != cfg::CfgState::default()
                         && let Err(e) = cfg::write(&game, &app.settings.cfg)
                     {
-                        app.notice = Some((format!("Could not write the FPS settings: {e}"), true));
+                        app.say_error("fps-failed", e.to_string());
                         show_notice(&ui, &app);
                     }
                 }
@@ -973,7 +988,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             match app.lib.unplace(&game) {
                 Ok(()) => launch_game(&ui, &mut app),
                 Err(e) => {
-                    app.notice = Some((format!("Could not take the mods out: {e}"), true));
+                    app.say_error("unplace-failed", e.to_string());
                     show_notice(&ui, &app);
                 }
             }
@@ -988,12 +1003,10 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             let app = &mut *app;
             let Some(game) = app.game.clone() else { return };
-            app.notice = Some(
-                match health::repair(&game, &mut app.lib, &app.settings.cfg, &app.problems) {
-                    Ok(()) => ("Repaired.".into(), false),
-                    Err(e) => (format!("Could not repair: {e}"), true),
-                },
-            );
+            match health::repair(&game, &mut app.lib, &app.settings.cfg, &app.problems) {
+                Ok(()) => app.say_code("repaired", ""),
+                Err(e) => app.say_error("repair-failed", e.to_string()),
+            }
             refresh_all(&ui, app);
             run_check(&ui, app, false);
         }
@@ -1007,7 +1020,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             app.clear_notice();
             let id = id.to_string();
             let Some(game) = app.game.clone() else {
-                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                app.say_error("no-game", "");
                 return show_library(&weak, &app);
             };
             let enabled = app
@@ -1017,7 +1030,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 .find(|m| m.id == id)
                 .is_some_and(|m| m.enabled);
             if let Err(e) = app.lib.set_enabled(&id, !enabled, &game) {
-                app.notice = Some((e.to_string(), true));
+                app.say_error("failed", e.to_string());
             }
             show_library(&weak, &app);
         }
@@ -1030,11 +1043,11 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             app.clear_notice();
             let Some(game) = app.game.clone() else {
-                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                app.say_error("no-game", "");
                 return show_library(&weak, &app);
             };
             if let Err(e) = app.lib.put_first(&id, &game) {
-                app.notice = Some((e.to_string(), true));
+                app.say_error("failed", e.to_string());
             }
             show_library(&weak, &app);
         }
@@ -1048,7 +1061,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             app.clear_notice();
             let id = id.to_string();
             let Some(game) = app.game.clone() else {
-                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                app.say_error("no-game", "");
                 return show_library(&weak, &app);
             };
             let name = app
@@ -1060,7 +1073,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 .unwrap_or_default();
             match app.lib.remove(&id, &game) {
                 Ok(()) => app.say_restore("removed", name, id),
-                Err(e) => app.notice = Some((e.to_string(), true)),
+                Err(e) => app.say_error("failed", e.to_string()),
             }
             show_library(&weak, &app);
         }
@@ -1117,11 +1130,11 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             app.clear_notice();
             let Some(kind) = kind_from_id(&kind) else {
-                app.notice = Some(("Unknown mod type.".into(), true));
+                app.say_error("unknown-kind", "");
                 return show_library(&weak, &app);
             };
             if let Err(e) = app.lib.set_kind(&id, kind) {
-                app.notice = Some((e.to_string(), true));
+                app.say_error("failed", e.to_string());
             }
             show_library(&weak, &app);
         }
@@ -1195,20 +1208,12 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 Some(game) => match cfg::write(game, &cfg_state) {
                     Ok(_) => {
                         app.settings.cfg = cfg_state;
-                        app.notice = Some((
-                            "FPS settings written to gameinfo.gi. Active from the next launch."
-                                .into(),
-                            false,
-                        ));
+                        app.say_code("fps-written", "");
                         save_settings(&mut app);
                     }
-                    Err(e) => {
-                        app.notice = Some((format!("Could not write gameinfo.gi: {e}"), true))
-                    }
+                    Err(e) => app.say_error("fps-failed", e.to_string()),
                 },
-                None => {
-                    app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true))
-                }
+                None => app.say_error("no-game", ""),
             }
             ui.set_custom_text(custom.join("\n").into());
             refresh_cfg(&ui, &app);
@@ -1230,18 +1235,8 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             };
             match selected {
                 Some(found) => switch_game(&mut app, found),
-                None if input.is_empty() => {
-                    app.notice = Some((
-                        "Steam libraries were checked, no Deadlock install found. Set the path manually.".into(),
-                        true,
-                    ));
-                }
-                None => {
-                    app.notice = Some((
-                        format!("No Deadlock install found at {input:?} — try the folder containing game/citadel."),
-                        true,
-                    ));
-                }
+                None if input.is_empty() => app.say_error("not-found-steam", ""),
+                None => app.say_error("not-found-at", input),
             }
             save_settings(&mut app);
             show_settings(&weak, &app);
@@ -1255,7 +1250,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             let file = log::path(&app.cache);
             if let Err(e) = open_url(&file.to_string_lossy()) {
-                app.notice = Some((format!("Could not open {}: {e}", file.display()), true));
+                app.say_error("open-failed", format!("{}: {e}", file.display()));
                 show_notice(&weak.unwrap(), &app);
             }
         }
@@ -1268,12 +1263,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             app.clear_notice();
             match game::discover() {
                 Some(found) => switch_game(&mut app, found),
-                None => {
-                    app.notice = Some((
-                        "Steam libraries were checked, no Deadlock install found. Set the path manually.".into(),
-                        true,
-                    ));
-                }
+                None => app.say_error("not-found-steam", ""),
             }
             save_settings(&mut app);
             show_settings(&weak, &app);
@@ -1296,7 +1286,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             app.clear_notice();
             let Some(game) = app.game.clone() else {
-                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                app.say_error("no-game", "");
                 return show_library(&weak, &app);
             };
             let index = index.max(0) as usize;
@@ -1307,7 +1297,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 .map(|p| p.name.clone())
                 .unwrap_or_default();
             if let Err(e) = app.lib.switch_profile(index, &game) {
-                app.notice = Some((e.to_string(), true));
+                app.say_error("failed", e.to_string());
             } else {
                 app.say_code("profile-on", name);
             }
@@ -1322,11 +1312,11 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             app.clear_notice();
             let Some(game) = app.game.clone() else {
-                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                app.say_error("no-game", "");
                 return show_library(&weak, &app);
             };
             if let Err(e) = crate::game::ensure_closed() {
-                app.notice = Some((e.to_string(), true));
+                app.say_error("failed", e.to_string());
                 return show_library(&weak, &app);
             }
             match app.lib.create_profile(&name) {
@@ -1334,10 +1324,10 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                     let created = app.lib.profiles()[index].name.clone();
                     match app.lib.switch_profile(index, &game) {
                         Ok(()) => app.say_code("profile-on", created),
-                        Err(e) => app.notice = Some((e.to_string(), true)),
+                        Err(e) => app.say_error("failed", e.to_string()),
                     }
                 }
-                Err(e) => app.notice = Some((e.to_string(), true)),
+                Err(e) => app.say_error("failed", e.to_string()),
             }
             show_library(&weak, &app);
         }
@@ -1351,7 +1341,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             app.clear_notice();
             let index = app.lib.active();
             if let Err(e) = app.lib.rename_profile(index, &name) {
-                app.notice = Some((e.to_string(), true));
+                app.say_error("failed", e.to_string());
             }
             show_library(&weak, &app);
         }
@@ -1364,12 +1354,12 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             app.clear_notice();
             let Some(game) = app.game.clone() else {
-                app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+                app.say_error("no-game", "");
                 return show_library(&weak, &app);
             };
             let index = app.lib.active();
             if let Err(e) = app.lib.delete_profile(index, &game) {
-                app.notice = Some((e.to_string(), true));
+                app.say_error("failed", e.to_string());
             }
             show_library(&weak, &app);
         }
@@ -1410,7 +1400,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 }
                 app.clear_notice();
                 ui.set_share_export_done(false);
-                ui.set_share_export_summary("".into());
+                share_status(&ui, true, "", "");
                 show_notice(&ui, &app);
             }
             let weak = ui.as_weak();
@@ -1436,7 +1426,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                     return;
                 }
                 app.clear_notice();
-                ui.set_share_import_summary("".into());
+                share_status(&ui, false, "", "");
                 show_notice(&ui, &app);
             }
             let weak = ui.as_weak();
@@ -1469,9 +1459,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let Some(ui) = weak.upgrade() else { return };
             match game::discover() {
                 Some(found) => onboarding_game(&ui, &mut app, found),
-                None => ui.set_onboarding_status(
-                    "No Deadlock install found through Steam. Pick the folder manually.".into(),
-                ),
+                None => onboarding_status(&ui, "not-found-steam", ""),
             }
         }
     });
@@ -1490,15 +1478,8 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             };
             match selected {
                 Some(found) => onboarding_game(&ui, &mut app, found),
-                None if input.is_empty() => ui.set_onboarding_status(
-                    "No Deadlock install found through Steam. Pick the folder manually.".into(),
-                ),
-                None => ui.set_onboarding_status(
-                    format!(
-                        "No Deadlock install at {input:?}. Point to the folder containing game/citadel."
-                    )
-                    .into(),
-                ),
+                None if input.is_empty() => onboarding_status(&ui, "not-found-steam", ""),
+                None => onboarding_status(&ui, "not-found-at", input),
             }
         }
     });
@@ -1533,7 +1514,7 @@ fn onboarding_game(ui: &AppWindow, app: &mut App, found: game::GamePaths) {
     refresh_onboarding(ui, app);
     refresh_settings(ui, app);
     // The step itself now says the game was found.
-    ui.set_onboarding_status("".into());
+    onboarding_status(ui, "", "");
 }
 
 fn takeover_dmm(weak: &slint::Weak<AppWindow>, state: &Rc<RefCell<App>>) {
@@ -1541,13 +1522,13 @@ fn takeover_dmm(weak: &slint::Weak<AppWindow>, state: &Rc<RefCell<App>>) {
         let app = state.borrow();
         let Some(mods) = app.dmm.clone() else {
             if let Some(ui) = weak.upgrade() {
-                ui.set_onboarding_status("No Deadlock Mod Manager install to take over.".into());
+                onboarding_status(&ui, "no-dmm", "");
             }
             return;
         };
         let Some(game) = app.game.clone() else {
             if let Some(ui) = weak.upgrade() {
-                ui.set_onboarding_status("Set the Deadlock folder first.".into());
+                onboarding_status(&ui, "no-game-first", "");
             }
             return;
         };
@@ -1559,7 +1540,7 @@ fn takeover_dmm(weak: &slint::Weak<AppWindow>, state: &Rc<RefCell<App>>) {
 
     if let Some(ui) = weak.upgrade() {
         ui.set_onboarding_busy(true);
-        ui.set_onboarding_status("Reading mod names from GameBanana…".into());
+        onboarding_status(&ui, "dmm-reading", "");
     }
     let weak = weak.clone();
     std::thread::spawn(move || {
@@ -1577,20 +1558,15 @@ fn takeover_dmm(weak: &slint::Weak<AppWindow>, state: &Rc<RefCell<App>>) {
                 Ok(count) if count > 0 => {
                     app.dmm = None;
                     ui.set_onboarding_dmm(0);
-                    ui.set_onboarding_status(format!("{count} mod(s) taken over.").into());
-                    app.notice = Some((
-                        format!("Took over {count} mod(s) from Deadlock Mod Manager."),
-                        false,
-                    ));
+                    onboarding_status(ui, "dmm-count", count.to_string());
+                    app.say_code("dmm-taken", count.to_string());
                     refresh_library(ui, app);
                 }
                 Ok(_) => {
-                    ui.set_onboarding_status(
-                        "No mod files were left to take over. DMM may have removed them.".into(),
-                    );
+                    onboarding_status(ui, "dmm-none-left", "");
                 }
                 Err(e) => {
-                    ui.set_onboarding_status(format!("Takeover failed: {e}").into());
+                    onboarding_status(ui, "dmm-failed", e.to_string());
                 }
             }
             show_notice(ui, app);
@@ -1636,8 +1612,8 @@ fn export_share(ui: &AppWindow, app: &mut App, mut path: PathBuf) {
         }
         Err(e) => {
             ui.set_share_export_done(false);
-            ui.set_share_export_summary(format!("Could not write the file: {e}").into());
-            app.notice = Some((format!("Could not write the .cursed file: {e}"), true));
+            share_status(ui, true, "cursed-failed", e.to_string());
+            app.say_error("cursed-failed", e.to_string());
         }
     }
     show_notice(ui, app);
@@ -1649,21 +1625,28 @@ fn import_share(ui: &AppWindow, app: &mut App, input: String) {
         return;
     }
     if app.game.is_none() {
-        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        app.say_error("no-game", "");
         return show_notice(ui, app);
     }
     let text = match std::fs::read_to_string(&input) {
         Ok(text) => text,
         Err(e) => {
-            ui.set_share_import_summary(format!("Could not read {input}: {e}").into());
+            share_status(ui, false, "open-failed", format!("{input}: {e}"));
             return;
         }
     };
     let file = match share::parse(&text) {
         Ok(file) => file,
         Err(e) => {
-            ui.set_share_import_summary(e.clone().into());
-            app.notice = Some((e, true));
+            log::line(&format!("share file refused: {e}"));
+            // share::parse says "newer" when the file comes from a later version.
+            let code = if e.contains("newer") {
+                "share-too-new"
+            } else {
+                "share-invalid"
+            };
+            share_status(ui, false, code, "");
+            app.say_error(code, "");
             return show_notice(ui, app);
         }
     };
@@ -1684,7 +1667,7 @@ fn import_share(ui: &AppWindow, app: &mut App, input: String) {
     ui.set_share_busy(true);
     ui.set_share_total(total as i32);
     ui.set_share_step(0);
-    ui.set_share_import_summary("".into());
+    share_status(ui, false, "", "");
 
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -1784,7 +1767,7 @@ fn finish_import(
     app.import_cancel = None;
     ui.set_share_busy(false);
     let Some(game) = app.game.clone() else {
-        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        app.say_error("no-game", "");
         return show_notice(ui, app);
     };
 
@@ -1839,7 +1822,7 @@ fn finish_import(
         let _ = app.lib.sync(&game);
         refresh_library(ui, app);
         show_notice(ui, app);
-        ui.set_share_import_summary("".into());
+        share_status(ui, false, "", "");
         app.say_code("import-cancelled", downloaded.to_string());
         return show_notice(ui, app);
     }
@@ -1871,14 +1854,14 @@ fn finish_import(
     save_settings(app);
 
     if errors.is_empty() {
-        ui.set_share_import_summary("".into());
+        share_status(ui, false, "", "");
         if let Some(created) = activated {
             app.say_code("profile-on", created);
         }
     } else {
-        let summary = format!("{} problem(s): {}", errors.len(), errors.join(" · "));
-        ui.set_share_import_summary(summary.clone().into());
-        app.notice = Some((summary, true));
+        let summary = errors.join(" · ");
+        share_status(ui, false, "import-problems", summary.clone());
+        app.say_error("import-problems", summary);
     }
     refresh_library(ui, app);
     refresh_cfg(ui, app);
@@ -1904,13 +1887,13 @@ fn switch_game(app: &mut App, found: game::GamePaths) {
     if let Some(game) = &app.game
         && let Err(e) = app.lib.sync(game)
     {
-        app.notice = Some((format!("Could not update the addons folder: {e}"), true));
+        app.say_error("addons-failed", e.to_string());
     }
 }
 
 fn save_settings(app: &mut App) {
     if let Err(e) = app.settings.save(&app.data) {
-        app.notice = Some((format!("Could not save settings: {e}"), true));
+        app.say_error("save-failed", e.to_string());
     }
 }
 
@@ -1946,7 +1929,7 @@ fn import_local(ui: &AppWindow, app: &mut App, path: String) {
             let _ = std::fs::remove_dir_all(&work);
             match added {
                 Ok(name) => app.say_code("imported", name),
-                Err(e) => app.notice = Some((e, true)),
+                Err(e) => app.say_error("failed", e),
             }
             refresh_library(ui, app);
             show_notice(ui, app);
@@ -1957,7 +1940,7 @@ fn import_local(ui: &AppWindow, app: &mut App, path: String) {
 fn restore_mod(ui: &AppWindow, app: &mut App, id: &str) {
     app.clear_notice();
     let Some(game) = app.game.clone() else {
-        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        app.say_error("no-game", "");
         refresh_library(ui, app);
         return show_notice(ui, app);
     };
@@ -1970,50 +1953,58 @@ fn restore_mod(ui: &AppWindow, app: &mut App, id: &str) {
         .unwrap_or_else(|| id.to_string());
     match app.lib.restore(id, &game) {
         Ok(()) => app.say_code("restored", name),
-        Err(e) => app.notice = Some((e.to_string(), true)),
+        Err(e) => app.say_error("failed", e.to_string()),
     }
     refresh_library(ui, app);
     show_notice(ui, app);
 }
 
+/// Onboarding line under the steps, translated by Slint from its code.
+fn onboarding_status(ui: &AppWindow, code: &str, arg: impl Into<String>) {
+    ui.set_onboarding_status(code.into());
+    ui.set_onboarding_arg(arg.into().into());
+}
+
+/// The Share page's export (`export` true) or import error line, as a code.
+fn share_status(ui: &AppWindow, export: bool, code: &str, arg: impl Into<String>) {
+    let arg: slint::SharedString = arg.into().into();
+    if export {
+        ui.set_share_export_summary(code.into());
+        ui.set_share_export_arg(arg);
+    } else {
+        ui.set_share_import_summary(code.into());
+        ui.set_share_import_arg(arg);
+    }
+}
+
 fn show_notice(ui: &AppWindow, app: &App) {
-    let coded = app.notice.is_none() && app.notice_code.is_some();
-    let (text, error) = if coded {
-        (String::new(), false)
-    } else {
-        app.notice.clone().unwrap_or_default()
-    };
-    let (code, arg) = if coded {
-        app.notice_code.clone().unwrap_or_default()
-    } else {
-        (String::new(), String::new())
-    };
-    if !text.is_empty() {
+    let notice = app.notice.clone();
+    let (code, arg, error) = notice
+        .as_ref()
+        .map_or(("", "", false), |n| (n.code, n.arg.as_str(), n.error));
+    if !code.is_empty() {
         log::line(&format!(
-            "{} {text}",
+            "{} {code} {arg}",
             if error { "error:" } else { "notice:" }
         ));
-    } else if !code.is_empty() {
-        log::line(&format!("notice: {code} {arg}"));
     }
-    let action = match (coded, &app.notice_action) {
-        (true, Some(NoticeAction::Restore(_))) => 1,
-        (true, Some(NoticeAction::OpenUpdatePage)) => 2,
-        _ => 0,
+    let action = match &app.notice_action {
+        Some(NoticeAction::Restore(_)) => 1,
+        Some(NoticeAction::OpenUpdatePage) => 2,
+        None => 0,
     };
-    let showing = !text.is_empty() || !code.is_empty();
-    ui.set_notice(text.into());
+    let showing = !code.is_empty();
     ui.set_notice_error(error);
     ui.set_notice_code(code.into());
     ui.set_notice_arg(arg.into());
     ui.set_notice_action(action);
     // Plain information goes away by itself; errors, "Undo" and "Open page" stay.
     if !error && action == 0 && showing {
-        let shown = (app.notice.clone(), app.notice_code.clone());
+        let shown = notice;
         let weak = ui.as_weak();
         slint::Timer::single_shot(std::time::Duration::from_secs(6), move || {
             on_ui(&weak, move |ui, app| {
-                if (app.notice.clone(), app.notice_code.clone()) == shown {
+                if app.notice == shown {
                     app.clear_notice();
                     show_notice(ui, app);
                 }
@@ -2594,7 +2585,7 @@ fn focus_stop(ui: &AppWindow, app: &App, id: &str) {
                     true
                 }
                 Err(e) => {
-                    app.notice = Some((format!("Could not read this config: {e}"), true));
+                    app.say_error("config-read-failed", e.to_string());
                     show_notice(ui, app);
                     false
                 }
@@ -2613,7 +2604,7 @@ fn focus_stop(ui: &AppWindow, app: &App, id: &str) {
 fn apply_stop(ui: &AppWindow, app: &mut App) {
     let id = ui.get_cfg_focus().to_string();
     let Some(game) = app.game.clone() else {
-        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        app.say_error("no-game", "");
         return show_notice(ui, app);
     };
     let custom = app.settings.cfg.custom.clone();
@@ -2634,14 +2625,14 @@ fn apply_stop(ui: &AppWindow, app: &mut App) {
             community: None,
         },
     };
-    app.notice = Some(match cfg::write(&game, &state) {
+    match cfg::write(&game, &state) {
         Ok(_) => {
             app.settings.cfg = state;
             save_settings(app);
-            ("Written. Active from the next launch.".into(), false)
+            app.say_code("fps-written", "");
         }
-        Err(e) => (format!("Could not write gameinfo.gi: {e}"), true),
-    });
+        Err(e) => app.say_error("fps-failed", e.to_string()),
+    }
     refresh_cfg(ui, app);
     show_notice(ui, app);
 }
@@ -2791,6 +2782,58 @@ fn hero_label(hero: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every quoted string that follows `marker` in `text`.
+    fn quoted_after(text: &str, marker: &str) -> Vec<String> {
+        text.split(marker)
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .map(|s| s.replace("\\\"", "\""))
+            .collect()
+    }
+
+    #[test]
+    fn every_ui_text_has_a_french_translation_and_every_code_a_text() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let po =
+            std::fs::read_to_string(root.join("i18n/fr/LC_MESSAGES/cursed-apple-mod.po")).unwrap();
+        let ids = quoted_after(&po, "\nmsgid \"");
+        let mut slint = String::new();
+        for entry in std::fs::read_dir(root.join("ui")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "slint") {
+                slint += &std::fs::read_to_string(path).unwrap();
+            }
+        }
+        for text in quoted_after(&slint, "@tr(\"") {
+            assert!(ids.contains(&text), "no French for {text:?}");
+        }
+        let app = std::fs::read_to_string(root.join("ui/app.slint")).unwrap();
+        let known = quoted_after(&app, "code == \"");
+        let mut rust = String::new();
+        for file in ["src/main.rs", "src/store.rs"] {
+            rust += &std::fs::read_to_string(root.join(file)).unwrap();
+        }
+        for marker in [
+            "say_code(\"",
+            "say_error(\"",
+            "say_restore(\"",
+            "Notice::info(\"",
+            "Notice::error(\"",
+            "onboarding_status(&ui, \"",
+            "onboarding_status(ui, \"",
+            "share_status(ui, true, \"",
+            "share_status(ui, false, \"",
+        ] {
+            for code in quoted_after(&rust, marker) {
+                // "failed" shows the detail as it is (an OS or GameBanana message).
+                assert!(
+                    code.is_empty() || code == "failed" || known.contains(&code),
+                    "code {code:?} has no text in ui/app.slint"
+                );
+            }
+        }
+    }
 
     #[test]
     fn version_and_help_are_plain_cli_answers() {

@@ -601,7 +601,7 @@ fn listen(ui: &AppWindow, app: &mut App) {
             app.store.player = file.ok().and_then(|f| crate::audio::play(&f));
             if app.store.player.is_none() {
                 ui.set_detail_playing(false);
-                app.notice = Some(("Could not play this preview.".into(), true));
+                app.say_error("preview-failed", "");
                 crate::show_notice(ui, app);
                 return;
             }
@@ -829,11 +829,11 @@ fn install(ui: &AppWindow, app: &mut App) {
         .map(|(f, _)| f.clone())
         .collect();
     if files.is_empty() {
-        app.notice = Some(("Pick at least one file to install.".into(), true));
+        app.say_error("pick-files", "");
         return crate::show_notice(ui, app);
     }
     if app.game.is_none() {
-        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        app.say_error("no-game", "");
         return crate::show_notice(ui, app);
     }
     let update = app.store.updates.contains_key(&profile.summary.id);
@@ -848,7 +848,7 @@ fn install(ui: &AppWindow, app: &mut App) {
 /// Download and install `files` of `profile` (new install or update).
 fn start_download(ui: &AppWindow, app: &mut App, profile: ModProfile, files: Vec<GbFile>) {
     if app.game.is_none() {
-        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        app.say_error("no-game", "");
         return crate::show_notice(ui, app);
     }
     app.store.active_downloads += 1;
@@ -972,7 +972,7 @@ pub fn update_one(ui: &AppWindow, app: &mut App, mod_id: u64) {
 /// for the player to pick on their page.
 pub fn update_all(ui: &AppWindow, app: &mut App) {
     if app.game.is_none() {
-        app.notice = Some(("Set the Deadlock folder in Settings first.".into(), true));
+        app.say_error("no-game", "");
         return crate::show_notice(ui, app);
     }
     let mods: Vec<u64> = app
@@ -1118,9 +1118,9 @@ fn add_to_library(
     let picture = profile.images.first().cloned().unwrap_or_default();
     let _ = app.lib.set_image(&id, picture);
     if let Err(e) = app.lib.set_enabled(&id, true, &game) {
-        app.notice = Some((format!("Installed, but could not enable: {e}"), true));
+        app.say_error("enable-failed", e.to_string());
     } else {
-        app.notice = Some((format!("Installed {}", profile.summary.name), false));
+        app.say_code("installed", profile.summary.name.clone());
     }
     Ok(())
 }
