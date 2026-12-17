@@ -58,6 +58,8 @@ jobs:
           test -f "$home/.local/share/applications/cursed-apple-mod.desktop"
           grep -q '^Exec="' "$home/.local/share/applications/cursed-apple-mod.desktop"
           test -f "$home/.local/share/icons/hicolor/scalable/apps/cursed-apple-mod.svg"
+          # One <svg> root only: Qt/KDE's SVG renderer ignores nested <svg>.
+          test "$(grep -o '<svg' "$home/.local/share/icons/hicolor/scalable/apps/cursed-apple-mod.svg" | wc -l)" -eq 1
           got=$(HOME="$home" "$home/.local/bin/cursed-apple-mod" --version)
           echo "$got"
           test "$got" = "cursed-apple-mod $version"

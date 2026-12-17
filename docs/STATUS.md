@@ -46,6 +46,8 @@ Spec : `docs/superpowers/specs/2026-12-17-installer-and-update-design.md` ; plan
 
 Vérifié localement le 2026-12-17 : `cargo test --locked` (153 passés, 14 ignorés), `cargo clippy --all-targets --locked` propre ; installeur Linux dans un `HOME` temporaire (chemin avec espace, guillemets, `$` et `%`) : installation, `Exec` correct, `--version`, réinstallation, désinstallation sans perte des données, `--purge` ; flux de mise à jour complet sur une copie du binaire debug dans `/tmp` avec un faux serveur local : clic sur l'encart → téléchargement → vérification SHA-256 → remplacement → relance du nouveau fichier ; échec (mauvaise empreinte) : binaire inchangé, encart revenu à 0, notice « Échec de la mise à jour : … » et action « Ouvrir la page » (URL de la release transmise à `xdg-open`) ; captures FR de l'encart proposé, du téléchargement à 42 % et de l'échec.
 
+Correction post-v0.3.0 : le SVG de l'icône (`packaging/cursed-apple-mod.svg`) contenait un `<svg>` imbriqué que le moteur SVG de Qt/KDE ignore, d'où une icône réduite au carré sombre dans le menu et la barre des tâches sous Plasma. Le SVG est maintenant plat (même rendu qu'avant avec rsvg, vérifié avec Qt6Svg) ; la CI vérifie qu'il n'a qu'un seul `<svg>`. À publier dans une v0.3.1.
+
 Reste à faire pour cette étape : essai de l'installeur Windows sur une vraie machine ; vérification d'une mise à jour réelle depuis la fenêtre lors d'une release ultérieure ; RAM non remesurée après l'ajout de l'encart.
 
 ### Ce que la refonte a livré (plan `2026-12-15-ui-ux-revamp.md`)
