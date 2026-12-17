@@ -931,9 +931,12 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let weak = weak.clone();
             std::thread::spawn(move || {
                 let picked = local::pick_file();
-                on_ui(&weak, move |ui, app| {
-                    if let Some(path) = picked {
-                        import_local(ui, app, path);
+                on_ui(&weak, move |ui, app| match picked {
+                    Ok(Some(path)) => import_local(ui, app, path),
+                    Ok(None) => {}
+                    Err(local::NoDialog) => {
+                        app.say_error("no-dialog", "");
+                        show_notice(ui, app);
                     }
                 });
             });
@@ -1406,9 +1409,12 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let weak = ui.as_weak();
             std::thread::spawn(move || {
                 let picked = local::save_file("cursed-apple-mods.cursed");
-                on_ui(&weak, move |ui, app| {
-                    if let Some(path) = picked {
-                        export_share(ui, app, PathBuf::from(path));
+                on_ui(&weak, move |ui, app| match picked {
+                    Ok(Some(path)) => export_share(ui, app, PathBuf::from(path)),
+                    Ok(None) => {}
+                    Err(local::NoDialog) => {
+                        app.say_error("no-dialog", "");
+                        show_notice(ui, app);
                     }
                 });
             });
@@ -1432,9 +1438,12 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let weak = ui.as_weak();
             std::thread::spawn(move || {
                 let picked = local::pick_file_with(&["cursed"]);
-                on_ui(&weak, move |ui, app| {
-                    if let Some(path) = picked {
-                        import_share(ui, app, path);
+                on_ui(&weak, move |ui, app| match picked {
+                    Ok(Some(path)) => import_share(ui, app, path),
+                    Ok(None) => {}
+                    Err(local::NoDialog) => {
+                        app.say_error("no-dialog", "");
+                        show_notice(ui, app);
                     }
                 });
             });

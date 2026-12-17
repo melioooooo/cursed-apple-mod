@@ -337,6 +337,7 @@ export component AppWindow inherits Window {
         : code == "unknown-kind" ? @tr("Unknown mod type.")
         : code == "open-failed" ? @tr("Could not open {}", arg)
         : code == "preview-failed" ? @tr("Could not play this preview.")
+        : code == "no-dialog" ? @tr("No file dialog found: install kdialog or zenity.")
         : code == "pick-files" ? @tr("Pick at least one file to install.")
         : code == "enable-failed" ? @tr("Installed, but could not enable: {}", arg)
         : code == "cursed-failed" ? @tr("Could not write the .cursed file: {}", arg)

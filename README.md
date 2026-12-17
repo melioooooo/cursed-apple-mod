@@ -88,7 +88,7 @@ Deadlock, its fonts and its hero art belong to Valve. The app reads them from th
 
 ## En français
 
-Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ 40 Mo de RAM en fenêtre (à peu près 39 Mo RSS mesurés sous Linux). **Première version.**
+Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ 40 Mo de RAM en fenêtre (à peu près 39 Mo RSS mesurés sous Linux). **Encore jeune : signale les bugs dans les issues GitHub.**
 
 **[Télécharger la dernière version](https://github.com/melioooooo/cursed-apple-mod/releases/latest)**
 

@@ -625,7 +625,7 @@ export component StorePage inherits Rectangle {
                     // First page on its way: ghost tiles that pulse until it lands.
                     property <bool> pulse: false;
                     Timer {
-                        interval: 650ms;
+                        interval: 900ms;
                         running: root.cards.length == 0 && root.loading;
                         triggered => { grid.pulse = !grid.pulse; }
                     }
@@ -641,7 +641,7 @@ export component StorePage inherits Rectangle {
                             border-width: 1px;
                             border-color: Theme.paper-rule;
                             opacity: grid.pulse ? 0.45 : 0.9;
-                            animate opacity { duration: 650ms; easing: ease-in-out; }
+                            animate opacity { duration: 320ms; easing: ease-out; }
                             Rectangle {
                                 x: 6px;
                                 y: 6px;

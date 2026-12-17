@@ -70,14 +70,18 @@ pub fn helper(program: &str) -> Command {
     command
 }
 
+/// No file dialog program on this system (Linux without kdialog or zenity).
+#[derive(Debug, PartialEq)]
+pub struct NoDialog;
+
 /// The system's own file dialog, run as a separate program so it costs the
-/// app no memory. `None` when cancelled or when there is no dialog tool.
-pub fn pick_file() -> Option<String> {
+/// app no memory. `Ok(None)` when cancelled.
+pub fn pick_file() -> Result<Option<String>, NoDialog> {
     pick_file_with(&["vpk", "zip", "7z", "rar"])
 }
 
 /// Open dialog restricted to the given extensions (no leading dot).
-pub fn pick_file_with(filter: &[&str]) -> Option<String> {
+pub fn pick_file_with(filter: &[&str]) -> Result<Option<String>, NoDialog> {
     let run = |program: &str, args: &[&str]| {
         let out = helper(program).args(args).output().ok()?;
         let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -92,22 +96,24 @@ pub fn pick_file_with(filter: &[&str]) -> Option<String> {
             if ($d.ShowDialog() -eq 'OK') {{ $d.FileName }}",
             patterns.join(";")
         );
-        return run("powershell", &["-NoProfile", "-STA", "-Command", &script])?;
+        return run("powershell", &["-NoProfile", "-STA", "-Command", &script]).ok_or(NoDialog);
     }
     let kdialog_filter = patterns.join(" ");
     let zenity_filter = patterns.join(" ");
     // The first dialog tool that exists answers, cancel included.
-    run("kdialog", &["--getopenfilename", ".", &kdialog_filter]).or_else(|| {
-        run(
-            "zenity",
-            &["--file-selection", "--file-filter", &zenity_filter],
-        )
-    })?
+    run("kdialog", &["--getopenfilename", ".", &kdialog_filter])
+        .or_else(|| {
+            run(
+                "zenity",
+                &["--file-selection", "--file-filter", &zenity_filter],
+            )
+        })
+        .ok_or(NoDialog)
 }
 
 /// "Save as" dialog, started at `default_name` in the Downloads folder.
-/// `None` when cancelled or when there is no dialog tool.
-pub fn save_file(default_name: &str) -> Option<String> {
+/// `Ok(None)` when cancelled.
+pub fn save_file(default_name: &str) -> Result<Option<String>, NoDialog> {
     let run = |program: &str, args: &[&str]| {
         let out = helper(program).args(args).output().ok()?;
         let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
@@ -122,24 +128,26 @@ pub fn save_file(default_name: &str) -> Option<String> {
             $d.Filter = 'Cursed Apple setup|*.cursed'; \
             if ($d.ShowDialog() -eq 'OK') {{ $d.FileName }}"
         );
-        return run("powershell", &["-NoProfile", "-STA", "-Command", &script])?;
+        return run("powershell", &["-NoProfile", "-STA", "-Command", &script]).ok_or(NoDialog);
     }
     let folder = dirs::download_dir().unwrap_or_else(|| PathBuf::from("."));
     let start = folder.join(default_name).display().to_string();
     let filter = format!("--filename={start}");
-    run("kdialog", &["--getsavefilename", &start, "*.cursed"]).or_else(|| {
-        run(
-            "zenity",
-            &[
-                "--file-selection",
-                "--save",
-                "--confirm-overwrite",
-                "--file-filter",
-                "*.cursed",
-                &filter,
-            ],
-        )
-    })?
+    run("kdialog", &["--getsavefilename", &start, "*.cursed"])
+        .or_else(|| {
+            run(
+                "zenity",
+                &[
+                    "--file-selection",
+                    "--save",
+                    "--confirm-overwrite",
+                    "--file-filter",
+                    "*.cursed",
+                    &filter,
+                ],
+            )
+        })
+        .ok_or(NoDialog)
 }
 
 #[cfg(test)]
