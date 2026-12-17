@@ -350,13 +350,15 @@ export component StorePage inherits Rectangle {
                     y: parent.on || rail.has-hover ? 0px : 1px;
                     width: parent.on ? parent.width - 8px : parent.width - 20px;
                     height: parent.height - 3px;
-                    paint: k == "" ? Theme.cream : Kinds.color(k);
+                    // Dimmed by color, never by opacity: a see-through paper
+                    // shows its own shadow and facets, which flicker as it fades.
+                    property <color> full: k == "" ? Theme.cream : Kinds.color(k);
+                    paint: parent.on || rail.has-hover ? self.full : self.full.mix(Theme.background, 0.84);
                     flip: mod(idx, 2) == 1;
-                    opacity: parent.on || rail.has-hover ? 1 : 0.84;
                     animate x { duration: 200ms; easing: ease-out; }
                     animate y { duration: 160ms; easing: ease-out; }
                     animate width { duration: 200ms; easing: ease-out; }
-                    animate opacity { duration: 160ms; easing: ease-out; }
+                    animate paint { duration: 160ms; easing: ease-out; }
                 }
                 Icon {
                     x: (parent.width - self.width) / 2;
