@@ -19,9 +19,11 @@ jobs:
           - os: ubuntu-22.04
             bin: cursed-apple-mod
             asset: cursed-apple-mod-linux-x86_64
+            installer: cursed-apple-mod-installer-linux-x86_64.run
           - os: windows-latest
             bin: cursed-apple-mod.exe
             asset: cursed-apple-mod-windows-x86_64.exe
+            installer: cursed-apple-mod-setup-windows-x86_64.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -44,12 +46,79 @@ jobs:
           need=$(objdump -T ${{ matrix.asset }} | grep -oE 'GLIBC_[0-9.]+' | sort -V | tail -1)
           echo "needs $need"
           test "$(printf '%s\nGLIBC_2.35\n' "$need" | sort -V | tail -1)" = GLIBC_2.35
+      - name: Linux installer
+        if: runner.os == 'Linux'
+        run: |
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -1)
+          ./packaging/make-linux-installer.sh "${{ matrix.asset }}" "$version" "${{ matrix.installer }}"
+          home="$RUNNER_TEMP/install home"
+          HOME="$home" XDG_DATA_HOME="$home/.local/share" LANG=C ./${{ matrix.installer }} --no-launch
+          test -x "$home/.local/bin/cursed-apple-mod"
+          test -x "$home/.local/bin/cursed-apple-mod-uninstall"
+          test -f "$home/.local/share/applications/cursed-apple-mod.desktop"
+          grep -q '^Exec="' "$home/.local/share/applications/cursed-apple-mod.desktop"
+          test -f "$home/.local/share/icons/hicolor/scalable/apps/cursed-apple-mod.svg"
+          got=$(HOME="$home" "$home/.local/bin/cursed-apple-mod" --version)
+          echo "$got"
+          test "$got" = "cursed-apple-mod $version"
+          HOME="$home" XDG_DATA_HOME="$home/.local/share" LANG=C "$home/.local/bin/cursed-apple-mod-uninstall"
+          test ! -e "$home/.local/bin/cursed-apple-mod"
+          test ! -e "$home/.local/share/applications/cursed-apple-mod.desktop"
+      - name: Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { $iscc = (Get-Command iscc).Source }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$version" "/DAppBinary=$(Join-Path $PWD "${{ matrix.asset }}")" "/DOutputDir=$PWD" "/DIconFile=$(Join-Path $PWD 'packaging\cursed-apple-mod.ico')" "packaging\cursed-apple-mod.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
+          $setupPath = Join-Path $PWD "${{ matrix.installer }}"
+          if (-not (Test-Path $setupPath)) { throw "installer not built" }
+          $dir = Join-Path $env:RUNNER_TEMP "Cursed Apple's Mods"
+          $setup = Start-Process -FilePath $setupPath -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$dir`"" -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "installer failed: $($setup.ExitCode)" }
+          $exe = Join-Path $dir "cursed-apple-mod.exe"
+          if (-not (Test-Path $exe)) { throw "installed exe missing" }
+          $out = (& $exe --version | Out-String).Trim()
+          Write-Host "installed version: $out"
+          if ($out -ne "cursed-apple-mod $version") { throw "unexpected version: $out" }
+          if (-not (Test-Path "HKCU:\Software\Classes\cursed-apple-mod\shell\open\command")) { throw "protocol not registered" }
+          $unins = Start-Process -FilePath (Join-Path $dir "unins000.exe") -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+          if ($unins.ExitCode -ne 0) { throw "uninstaller failed: $($unins.ExitCode)" }
+          Start-Sleep -Seconds 2
+          if (Test-Path $exe) { throw "exe still there after uninstall" }
+          if (Test-Path "HKCU:\Software\Classes\cursed-apple-mod") { throw "protocol still registered after uninstall" }
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
           path: ${{ matrix.asset }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.installer }}
+          path: ${{ matrix.installer }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: |
+          cd dist
+          ls -l
+          sha256sum \
+            cursed-apple-mod-linux-x86_64 \
+            cursed-apple-mod-windows-x86_64.exe \
+            cursed-apple-mod-installer-linux-x86_64.run \
+            cursed-apple-mod-setup-windows-x86_64.exe > SHA256SUMS
+          cat SHA256SUMS
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.asset }}
+          files: dist/*
