@@ -1,6 +1,6 @@
 # Reprise du travail (état au 2026-12-17, nuit)
 
-## Reprise immédiate — v0.3.1 prête, pas encore publiée
+## Reprise immédiate — v0.3.1 publiée
 
 - Décision prise : **on regroupe les P1 de l'audit dans la v0.3.1** (« on lance tout »). Fait depuis `ff07b2b`, un commit par sujet :
   - `6d55e11` fichiers corrompus : `config::write_atomic` (temp + fsync + `.bak` + sync du dossier), `config::quarantine` (`<nom>.corrupt-<horodatage>`), utilisés par `Settings` et `Library`. Testé aussi en vrai (XDG temporaire, `library.json` tronqué → mis de côté, notice en français).
@@ -12,7 +12,8 @@
   - `0631041` `local::NoDialog` (notice `no-dialog` sans kdialog/zenity), pulsation Boutique 320 ms ease-out / 900 ms, README FR.
   - Commit de version `chore: v0.3.1` + `docs/releases/v0.3.1.md`.
 - Outil de captures : `CURSED_SIZE`, `CURSED_PAGE`, `CURSED_SNAPSHOT` sur le profil `/tmp/opencode/audit/frfull` et le faux jeu `/tmp/opencode/audit/game/Deadlock` (toujours `CURSED_GAME_DIR` vers le faux jeu : sinon l'appli trouve le vrai Deadlock et `sync()` le dossier addons).
-- **Reste à faire pour publier** : pousser `master` (la CI tourne enfin sur `master`), attendre le vert, taguer `v0.3.1`, pousser le tag, vérifier la release (`sha256sum -c`, `.run` dans un HOME temporaire), puis tester la mise à jour depuis la fenêtre v0.3.0 installée sur la machine de dev.
+- **v0.3.1 publiée le 2026-12-17** : tag `v0.3.1` sur `ff7dbbd`, CI master `50106928168` puis release `50110735869` vertes (premier passage du nouveau workflow : fmt, clippy, notes depuis `docs/releases/v0.3.1.md`). Vérifié depuis la release : `sha256sum -c` OK sur les 4 fichiers, `.run` installé dans un HOME temporaire (`--version` → `cursed-apple-mod 0.3.1`, icône à un seul `<svg>`, désinstallation OK), `releases/latest` → `v0.3.1`.
+- **Prochaine vérification (à faire par l'utilisateur)** : ouvrir la v0.3.0 installée sur la machine de dev → l'encart « Passer à la version 0.3.1 » doit apparaître ; clic → téléchargement, SHA-256, relance en 0.3.1. Et l'installeur Windows sur une vraie machine.
 - **Pas fait (audit, à garder pour la suite)** : navigation clavier / focus visible, signature des binaires, `rust-toolchain.toml`, `cargo audit`, captures UI en CI, « SANS MODS » quand on relance par Steam, barre de notice qui recouvre le bas des pages, rail de catégories de la Boutique coupé sous ~560 px, restauration depuis `.bak` proposée dans l'appli, détails d'erreurs bas niveau en anglais.
 
 ---
