@@ -114,9 +114,9 @@ export component Sidebar inherits Rectangle {
 
     // Shorter still than the tight rows: the column scrolls instead of cutting Play off.
     flick := Flickable {
-    viewport-height: max(flick.height, column.min-height);
+    content-height: max(flick.height, column.min-height);
     column := VerticalLayout {
-        height: flick.viewport-height;
+        height: flick.content-height;
         padding-top: root.tight ? 14px : 24px;
         padding-bottom: root.tight ? 14px : 22px;
         padding-left: 16px;
