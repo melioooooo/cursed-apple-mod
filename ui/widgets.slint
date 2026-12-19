@@ -30,6 +30,36 @@ export component Tilt inherits Path {
     Close { }
 }
 
+/// Text turned with its card: Rust draws it as an SVG image (see label.rs).
+export global Labels {
+    pure callback tilted(string, length, float, length, length) -> image;
+    /// How far a `Tilt` card's middle line sits from the box's middle at
+    /// `u` (0 left .. 1 right) of its width; y goes down. Icons follow it.
+    public pure function drop(angle: float, u: float, w: length, h: length) -> length {
+        return (0.5 - u) * min(h / 3, w * tan(abs(angle) * 1deg)) * (angle < 0 ? 1 : -1);
+    }
+}
+
+/// White label image, coloured by `ink`, filling the box the layout gives it.
+/// (A bare Image would size the box from its own picture: a binding loop.)
+export component TiltLabel inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size: 13px;
+    in property <float> angle;
+    in property <color> ink: Theme.black;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    Image {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        source: Labels.tilted(root.text, root.font-size, root.angle, self.width, self.height);
+        colorize: root.ink;
+        image-fit: fill;
+    }
+}
+
 /// Ragged paper outline, shared by the paper and its shadow.
 component ScrapOutline inherits Path {
     in property <color> tint: Theme.cream;

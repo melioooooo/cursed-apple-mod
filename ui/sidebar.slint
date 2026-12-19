@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon, Tilt } from "widgets.slint";
+import { Icon, Labels, Tilt, TiltLabel } from "widgets.slint";
 
 component NavItem inherits Rectangle {
     in property <string> label;
@@ -8,31 +8,47 @@ component NavItem inherits Rectangle {
     in property <bool> open;
     in property <int> badge;
     in property <bool> tight;
+    // The game runs: nothing moves.
+    in property <bool> paused;
     callback clicked;
 
     height: root.tight ? 36px : 44px;
+    // A card, turned like Deadlock's, for the page shown and the tab hovered.
+    property <bool> card: root.active || touch.has-hover;
+    // Still pose at rest; under the pointer the poses cut one to the next
+    // every 550 ms, the first one at once.
+    property <int> step;
+    property <float> angle: !root.card ? 0 : touch.has-hover ? [-3.0, 1.6, -1.8, 2.6][root.step] : -1.2;
+    Timer {
+        interval: 550ms;
+        running: touch.has-hover && !root.paused;
+        triggered => { root.step = Math.mod(root.step + 1, 4); }
+    }
     Tilt {
+        angle: root.angle;
         paint: root.active ? Theme.blue : touch.has-hover ? Theme.ash : transparent;
         animate paint { duration: 150ms; easing: ease-out; }
     }
-    // Hover slides the row a touch to the right and lifts the icon; a press
-    // squashes it, and the page just picked pops back with an overshoot.
+    // A press squashes the icon, and the page just picked pops back with an overshoot.
     HorizontalLayout {
-        x: touch.has-hover && !root.active ? 4px : 0px;
-        animate x { duration: 180ms; easing: ease-out; }
         padding-left: 14px;
         padding-right: 14px;
         spacing: 14px;
         Icon {
-            y: (parent.height - self.height) / 2 - (touch.has-hover && !touch.pressed ? 2px : 0px);
+            y: (parent.height - self.height) / 2 + (root.card ? Labels.drop(root.angle, 24px / root.width, root.width, root.height) : 0px);
             source: root.icon;
             size: touch.pressed ? 17px : root.active || touch.has-hover ? 22px : 20px;
             color: root.active ? Theme.black : touch.has-hover ? Theme.cream : Theme.mute;
-            animate y { duration: 180ms; easing: ease-out; }
             animate size { duration: 260ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
             animate color { duration: 150ms; easing: ease-out; }
         }
-        if root.open: Text {
+        if root.open && root.card: TiltLabel {
+            text: root.label.to-uppercase();
+            angle: root.angle;
+            ink: root.active ? Theme.black : Theme.cream;
+            horizontal-stretch: 1;
+        }
+        if root.open && !root.card: Text {
             text: root.label.to-uppercase();
             color: root.active ? Theme.black : touch.has-hover ? Theme.cream : Theme.mute;
             animate color { duration: 150ms; easing: ease-out; }
@@ -68,6 +84,7 @@ component NavItem inherits Rectangle {
     }
     touch := TouchArea {
         mouse-cursor: pointer;
+        changed has-hover => { root.step = 0; }
         clicked => {
             root.clicked();
         }
@@ -98,6 +115,14 @@ export component Sidebar inherits Rectangle {
 
     // Play: what it does follows the state of the game and the mods.
     property <bool> can-play: !root.running && root.home-state != 0;
+    // Play: a calm pose at rest; hovered, Deadlock's cards cut pose every 550 ms.
+    property <int> play-step;
+    Timer {
+        interval: 550ms;
+        running: play-touch.has-hover && root.can-play;
+        triggered => { root.play-step = Math.mod(root.play-step + 1, 4); }
+    }
+    property <float> play-angle: !root.can-play ? Theme.tilt-bar * 2 : play-touch.has-hover ? [-4.0, 2.0, -2.6, 3.2][root.play-step] : -2.0;
 
     width: root.open ? 236px : 84px;
     animate width { duration: 250ms; easing: ease-out; }
@@ -199,6 +224,7 @@ export component Sidebar inherits Rectangle {
             open: root.open;
             tight: root.tight;
             active: root.page == i;
+            paused: root.running;
             badge: i == 1 ? root.update-count : 0;
             clicked => {
                 root.go(i);
@@ -265,8 +291,17 @@ export component Sidebar inherits Rectangle {
         Rectangle {
             height: root.tight ? 48px : root.open ? 62px : 52px;
             animate height { duration: 250ms; easing: ease-out; }
+            // Measures the label for the card's layout; never shown.
+            play-ghost := Text {
+                visible: false;
+                text: @tr("Play").to-uppercase();
+                font-size: 24px;
+                font-weight: 900;
+                font-family: Theme.font-family;
+                letter-spacing: 1px;
+            }
             Tilt {
-                angle: play-touch.has-hover && root.can-play ? 0 : Theme.tilt-bar * 2;
+                angle: root.play-angle;
                 paint: !root.can-play ? Theme.smoke : play-touch.has-hover ? Theme.blue.brighter(0.15) : Theme.blue;
                 animate paint { duration: 150ms; easing: ease-out; }
             }
@@ -274,12 +309,20 @@ export component Sidebar inherits Rectangle {
                 alignment: center;
                 spacing: 12px;
                 Icon {
-                    y: (parent.height - self.height) / 2;
+                    y: (parent.height - self.height) / 2 + (root.can-play ? Labels.drop(root.play-angle, (parent.width - (play-ghost.preferred-width + 36px)) / 2 / parent.width + 10px / parent.width, parent.width, parent.height) : 0px);
                     source: @image-url("icons/play.svg");
                     size: 20px;
                     color: root.can-play ? Theme.black : Theme.mute;
                 }
-                if root.open: Text {
+                if root.open && root.can-play: TiltLabel {
+                    text: @tr("Play").to-uppercase();
+                    font-size: 24px;
+                    angle: root.play-angle;
+                    min-width: play-ghost.preferred-width + 4px;
+                    preferred-width: play-ghost.preferred-width + 4px;
+                    horizontal-stretch: 0;
+                }
+                if root.open && !root.can-play: Text {
                     text: (root.running ? @tr("In game") : root.home-state == 0 ? @tr("Checking…") : @tr("Play")).to-uppercase();
                     color: root.can-play ? Theme.black : Theme.mute;
                     font-size: root.running || root.home-state == 0 ? 15px : 24px;
@@ -289,7 +332,10 @@ export component Sidebar inherits Rectangle {
                 }
             }
             play-touch := TouchArea {
+                changed has-hover => { root.play-step = 0; }
                 mouse-cursor: root.can-play ? pointer : default;
+                accessible-role: button;
+                accessible-label: @tr("Play");
                 clicked => {
                     if (!root.can-play) {
                         return;

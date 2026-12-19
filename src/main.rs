@@ -17,6 +17,7 @@ mod gamebanana;
 mod gameinfo;
 mod health;
 mod images;
+mod label;
 mod library;
 mod link;
 mod local;
@@ -365,6 +366,8 @@ fn main() -> Result<(), slint::PlatformError> {
         let _ = link::register(&exe);
     }
     let ui = AppWindow::new()?;
+    ui.global::<Labels>()
+        .on_tilted(|text, size, angle, w, h| label::image(&text, size, angle, w, h));
     if let Some(listener) = instance {
         let weak = ui.as_weak();
         single::listen(listener, move |arg| {
@@ -1920,6 +1923,7 @@ fn switch_game(app: &mut App, found: game::GamePaths) {
     app.settings.game_dir = Some(found.root.clone());
     let fonts = assets::load_fonts(Some(&found), &app.data);
     log::line(&format!("game fonts loaded: {fonts}"));
+    label::clear();
     app.game = Some(found);
     *app.portraits.borrow_mut() = assets::Portraits::new(&app.data);
     app.dmm = app
