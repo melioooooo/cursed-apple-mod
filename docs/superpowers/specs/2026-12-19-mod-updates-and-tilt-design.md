@@ -1,0 +1,23 @@
+# Mod update prompt and Deadlock-style tilted cards
+
+Approved by the user on 2026-12-19 (in chat). The page background stays as it is: the user will pick one later. The website comes later.
+
+## Why
+The app already checks GameBanana once per launch (`store::check_updates`) but only shows a yellow line on Home and My mods, and says nothing when the check fails. The player wants to be told at every launch, and to update in one click. Play and the sidebar tabs should move like Deadlock's tilted cards.
+
+## Update prompt
+- After the launch check, when at least one mod needs an update, a panel opens over any page. It lists the mods, with "Update all" and "Later". Nothing to update: no panel.
+- A mod whose page has several files cannot be updated alone: its row has a "Choose" button that opens the mod's page. "Update all" leaves those mods alone, as today.
+- Once per launch. Onboarding and "What's new" come first. Escape and "Later" close it. The yellow lines stay.
+- If no mod could be checked (offline), a notice says so. If only some failed, the log says so (a mod deleted from GameBanana must not nag at every launch).
+- `update_need` is unchanged: mods taken over from DMM (no file ids) are still never flagged.
+
+## Tilted cards
+Measured on the user's reference video, frame by frame: no easing at all. A card appears at once, holds a pose for about 0.55 s, then cuts to another angle, between about -6 and +4 degrees. The text turns with the card.
+- Only on Play (always, while it can be clicked) and on the sidebar tabs (the active one and the hovered one). Nothing else moves.
+- Stops while Deadlock runs.
+- The software renderer cannot rotate elements: the card is a `Tilt` path, the label an SVG `<text>` image rotated in Rust. Icons stay upright and follow the slope.
+
+## Approaches
+- Text: rotated SVG label (picked) / upright text on a moving card (cheaper, but not the game's look) / GPU renderer (about 109 MB of RAM, over the 50 MB target).
+- Prompt: a panel over the window (picked) / a sidebar card like the app's own update (easy to miss, no room for the list).
