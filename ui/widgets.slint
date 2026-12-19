@@ -49,8 +49,7 @@ export component TiltLabel inherits Rectangle {
     in property <length> font-size: 13px;
     in property <float> angle;
     in property <color> ink: Theme.black;
-    accessible-role: AccessibleRole.text;
-    accessible-label: root.text;
+    // Read through the button or tab it sits in, not a second time here.
     Image {
         x: 0;
         y: 0;

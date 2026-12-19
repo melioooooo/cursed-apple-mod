@@ -50,6 +50,12 @@ pub fn svg(text: &str, size: f32, angle: f32, width: f32, height: f32) -> String
 
 /// The label as an image; the same arguments give the same image.
 pub fn image(text: &str, size: f32, angle: f32, width: f32, height: f32) -> Image {
+    // Whole pixels: the fold animation passes fractional widths, and each
+    // would otherwise be cached for good.
+    let (width, height) = (width.round(), height.round());
+    if width < 1.0 || height < 1.0 {
+        return Image::default();
+    }
     let key = (
         text.to_string(),
         [size, angle, width, height].map(f32::to_bits),
@@ -86,6 +92,22 @@ mod tests {
         assert!(s.contains("width=\"142\"") && s.contains("height=\"44\""));
         assert!(s.contains("rotate(-3 "));
         assert!(s.contains("font-family=\"Reaver"));
+    }
+
+    #[test]
+    fn tiny_box_gives_empty_image_and_no_cache_entry() {
+        assert_eq!(image("Home", 13.0, 0.0, 0.4, 44.0).size().width, 0);
+        assert_eq!(image("Home", 13.0, 0.0, 142.0, 0.0).size().height, 0);
+        assert!(CACHE.with(|c| c.borrow().is_empty()));
+    }
+
+    #[test]
+    fn near_widths_share_one_cache_entry() {
+        image("Home", 13.0, 0.0, 142.2, 44.0);
+        image("Home", 13.0, 0.0, 141.8, 44.0);
+        assert_eq!(CACHE.with(|c| c.borrow().len()), 1);
+        // and the SVG is built from the rounded box
+        assert!(svg("Home", 13.0, 0.0, 142.0, 44.0).contains("width=\"142\""));
     }
 
     #[test]
