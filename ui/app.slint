@@ -514,7 +514,7 @@ export component AppWindow inherits Window {
                     keys.focus();
                     return accept;
                 }
-                if (root.updates-open) {
+                if (root.updates-open && !root.detail-open) {
                     root.updates-open = false;
                     keys.focus();
                     return accept;
