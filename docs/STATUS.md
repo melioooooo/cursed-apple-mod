@@ -1,6 +1,6 @@
 # Cursed Apple's Mods — où on en est
 
-Mis à jour le 2026-12-19. Branche de travail : `master`. Dernière release publiée : **`v0.3.3`** (Trouver des mods pour un héros → ses skins, mise à jour toujours visible ; voir `docs/releases/v0.3.3.md`). Avant : **`v0.3.2`** (correctifs Boutique, « Sans mods », Quoi de neuf ; voir `docs/releases/v0.3.2.md`). Avant : **`v0.3.1`** (tag sur `ff7dbbd`, CI `50110735869` verte, fichiers vérifiés) : corrections P1 de l'audit (fichiers corrompus, i18n, mise en page, CI, plafonds) ; détail dans le handoff et `docs/releases/v0.3.1.md`. **Audit et liste de fonctionnalités : [`docs/AUDIT-2026-12-17.md`](AUDIT-2026-12-17.md).**
+Mis à jour le 2026-12-19. Branche de travail : `feat/mod-updates-and-tilt` (5 tâches sur 13 faites, reprise à la tâche 6 : voir [`docs/superpowers/handoff.md`](superpowers/handoff.md)). La **v0.3.3** est commitée sur `master` mais ni taguée ni publiée (`docs/releases/v0.3.3.md`). Dernière release publiée : **`v0.3.2`** (correctifs Boutique, « Sans mods », Quoi de neuf ; voir `docs/releases/v0.3.2.md`). Avant : **`v0.3.1`** (tag sur `ff7dbbd`, CI `50110735869` verte, fichiers vérifiés) : corrections P1 de l'audit (fichiers corrompus, i18n, mise en page, CI, plafonds) ; détail dans le handoff et `docs/releases/v0.3.1.md`. **Audit et liste de fonctionnalités : [`docs/AUDIT-2026-12-17.md`](AUDIT-2026-12-17.md).**
 
 ## Le projet en bref
 

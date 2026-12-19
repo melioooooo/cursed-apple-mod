@@ -1,6 +1,48 @@
-# Reprise du travail (état au 2026-12-19, v0.3.3)
+# Reprise du travail (état au 2026-12-19, branche `feat/mod-updates-and-tilt`)
 
-## Reprise immédiate — v0.3.3
+## Reprise immédiate — branche `feat/mod-updates-and-tilt` (suite de la v0.3.3)
+
+**Rien n'est publié depuis la v0.3.2.** La v0.3.3 est commitée sur `master` (`b9901d4`) mais n'a ni tag ni release. La branche est poussée, sans PR ni fusion.
+
+- Plan : `docs/superpowers/plans/2026-12-19-mod-updates-and-tilt.md` (13 tâches). Spec : `docs/superpowers/specs/2026-12-19-mod-updates-and-tilt-design.md`.
+- Méthode : un sous-agent Sonnet par tâche, puis une relecture par un autre, puis les corrections. Une seule tâche à la fois (mêmes fichiers, 7 Go de RAM).
+- Sur la machine de dev seulement, hors git : l'audit du 19/12 (`.superpowers/AUDIT-2026-12-19.md`), le journal des tâches et le texte complet du plan (`.superpowers/sdd/2026-12-19-mod-updates-and-tilt/` : `progress.md`, `plan-full.md`, rapports). À lire avant de reprendre. Ne pas publier l'audit avant les corrections.
+
+### Fait (tâches 1 à 5)
+
+| # | Tâche | État |
+|---|---|---|
+| 1 | Encart au lancement : mods à mettre à jour, « Tout mettre à jour » | relu |
+| 2 | Jouer et onglets de la barre latérale inclinés, mouvement au survol seulement | relu |
+| 3 | Avertissement quand Deadlock est plus récent que le dernier build testé (`compat.json`, `src/compat.rs`) | relu et corrigé |
+| 4 | Titres de page : même bloc incliné immobile partout (`TitleTag`) | relu |
+| 5 | Accueil vivant : annonces Deadlock, nouveautés de l'appli, loadout, derniers mods (`src/news.rs`, `ui/news.slint`) | relu et corrigé |
+
+Dernier commit de code : `1e51a5e`. `cargo fmt`, `clippy -D warnings` et `cargo test` propres (185 passés, 14 ignorés). RAM sur l'Accueil, binaire release, 20 s après le lancement : 35 Mo avant, 44 Mo après la tâche 5 (cible : 50 Mo), non remesurée depuis. Essais sur un faux jeu et un profil temporaire, sous Linux seulement.
+
+### À faire, dans l'ordre (tâches 6 à 13 du plan)
+
+6. Placement des mods dans le jeu plus sûr, et seulement de ceux qui changent
+7. Ne jamais perdre un mod (corbeille, restauration, liste illisible)
+8. Montrer le contenu d'un fichier partagé ou d'un lien avant de l'appliquer
+9. Premier lancement, hors ligne, textes
+10. Un seul design system
+11. Responsive partout, de 860×480 à 2560×1400
+12. Clavier et lecteur d'écran
+13. Entretien, mémoire mesurée
+
+Déjà repéré pour la tâche 11 : sur grand écran l'annonce de l'Accueil reste à 400 px et la moitié droite est vide ; les deux alertes de mise à jour doivent tenir sur une ligne ; le panneau « Quoi de neuf » est trop grand quand il y a peu de texte ; `DeadlockNews` et `AppNotes` sont écrits deux fois dans `ui/home.slint`. Pour la tâche 12 : `Text` cachés (`ghost`, `play-ghost`) à exclure du lecteur d'écran, onglet survolé quand le jeu se ferme. Après la tâche 13 : relecture de toute la branche.
+
+### Avant une release
+
+- `compat.json` doit être sur `master` pour que l'avertissement marche (404 avant). Le numéro `27334807` est à confirmer par l'utilisateur après une vraie partie avec mods. Après une mise à jour de Deadlock sans souci, changer ce numéro sur `master` suffit.
+- À vérifier par l'utilisateur : la vraie police de Deadlock dans Jouer, les onglets et les titres ; Windows ; le vrai jeu.
+- Décisions en attente : le fond de l'appli. Le site web du gestionnaire vient ensuite.
+- Choix de l'utilisateur à garder : rien ne bouge au repos, pas de bord déchiré sous les titres, pas de halo, de pulsation ni de carte arrondie.
+
+---
+
+## v0.3.3 (état précédent)
 
 - Depuis v0.3.2 : `2a4c849` l'offre de mise à jour s'affiche aussi barre repliée (icône) et l'appli revérifie toutes les 6 h ; PR Dependabot n°4 à 8 fusionnées (sevenz-rust2 0.28, checkout 7, upload-artifact 7, download-artifact 8, action-gh-release 3 : premier passage du job release avec elles en v0.3.3) ; `acf82cd` + `c0546f6` « Trouver des mods pour X » → `store-find-hero(lib-hero)` : Skins + héros (`store::show_hero_skins`, `hero_position` via `classify::canonical_hero`), en attente dans `wanted_hero` si la liste des héros n'est pas arrivée ; `reload` l'efface.
 - Branches : nettoyées, seul `master` reste.
