@@ -176,7 +176,9 @@ pub fn adopt(
         fs::rename(&manifest, &adopted_marker)?;
     }
 
-    lib.sync(game)?;
+    crate::game::ensure_closed()?;
+    lib.save()?;
+    lib.sync_checked(game)?;
     Ok(adopted)
 }
 

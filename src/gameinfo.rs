@@ -2,14 +2,12 @@
 
 use std::fs;
 use std::io;
-use std::path::PathBuf;
 
 use crate::game::GamePaths;
 
 /// Suffix identifying the line we maintain.
 pub const MARK: &str = "// cursed-apple-mod";
 
-const BACKUP_SUFFIX: &str = ".cursed-backup";
 #[cfg(test)]
 const VANILLA: &str = include_str!("../tests/fixtures/gameinfo.gi");
 
@@ -114,18 +112,25 @@ pub fn patched(game: &GamePaths, text: &str) -> String {
 }
 
 /// Ensure the mount, writing the file when needed. Returns true when changed.
-/// The original is backed up once, before the first write.
-pub fn apply(game: &GamePaths) -> io::Result<bool> {
-    crate::game::ensure_closed()?;
+/// The caller has checked that Deadlock is closed. The original is kept beside
+/// it and refreshed when Steam moves to a new build; the write itself goes
+/// through `config::write_game_file`, the same path the FPS settings use.
+pub fn apply_checked(game: &GamePaths) -> io::Result<bool> {
     let path = game.gameinfo();
     let text = fs::read_to_string(&path)?;
     let patched = patched(game, &text);
     if patched == text {
         return Ok(false);
     }
-    backup_once(&path)?;
-    fs::write(&path, patched)?;
+    let build = crate::game::steam_state(game).map(|s| s.build);
+    crate::config::write_game_file(&path, &patched, build.as_deref())?;
     Ok(true)
+}
+
+/// True when the text holds a line this app wrote, either the addons mount or
+/// the FPS block. Such a file is never taken for the game's original.
+pub fn ours(text: &str) -> bool {
+    text.contains(MARK) || text.lines().any(|line| line.trim() == crate::cfg::BEGIN)
 }
 
 /// Comment out DMM's overlay mount. Its files stay on disk.
@@ -151,17 +156,6 @@ fn disable_dmm_overlay(text: &str) -> String {
             }
         })
         .collect()
-}
-
-/// Copy `gameinfo.gi` to `gameinfo.gi.cursed-backup` unless already done.
-pub fn backup_once(path: &std::path::Path) -> io::Result<()> {
-    let mut name = path.as_os_str().to_owned();
-    name.push(BACKUP_SUFFIX);
-    let backup = PathBuf::from(name);
-    if !backup.exists() {
-        fs::copy(path, &backup)?;
-    }
-    Ok(())
 }
 
 fn is_entry(line: &str, role: &str, path: &str) -> bool {
@@ -311,24 +305,58 @@ mod tests {
         assert_eq!(once.matches(MARK).count(), 5);
     }
 
+    fn manifest(steamapps: &std::path::Path, build: &str) {
+        std::fs::create_dir_all(steamapps).unwrap();
+        std::fs::write(
+            steamapps.join("appmanifest_1422450.acf"),
+            format!(
+                "\"AppState\"\n{{\n\t\"appid\"\t\t\"1422450\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"buildid\"\t\t\"{build}\"\n}}\n"
+            ),
+        )
+        .unwrap();
+    }
+
     #[test]
-    fn backup_written_once() {
+    fn backup_kept_and_refreshed_when_the_build_changes() {
         let tmp = tempfile::tempdir().unwrap();
-        let citadel = tmp.path().join("game/citadel");
+        let steamapps = tmp.path().join("steamapps");
+        let root = steamapps.join("common/Deadlock");
+        let citadel = root.join("game/citadel");
         fs::create_dir_all(&citadel).unwrap();
+        let game = GamePaths { root };
         let original = vanilla();
-        fs::write(citadel.join("gameinfo.gi"), &original).unwrap();
-        let game = GamePaths {
-            root: tmp.path().to_path_buf(),
-        };
+        fs::write(game.gameinfo(), &original).unwrap();
+        manifest(&steamapps, "100");
 
-        assert!(apply(&game).unwrap());
-        assert!(!apply(&game).unwrap());
-
+        assert!(apply_checked(&game).unwrap());
+        assert!(!apply_checked(&game).unwrap());
         let written = fs::read_to_string(game.gameinfo()).unwrap();
         assert!(written.contains(MARK));
         let backup = citadel.join("gameinfo.gi.cursed-backup");
-        assert_eq!(fs::read_to_string(backup).unwrap(), original);
+        assert_eq!(fs::read_to_string(&backup).unwrap(), original);
+
+        // The game updates: new file, new build. The backup follows.
+        let fresh = format!("{original}// build 200\n");
+        fs::write(game.gameinfo(), &fresh).unwrap();
+        manifest(&steamapps, "200");
+        assert!(apply_checked(&game).unwrap());
+        assert_eq!(fs::read_to_string(&backup).unwrap(), fresh);
+        assert!(fs::read_to_string(game.gameinfo()).unwrap().contains(MARK));
+    }
+
+    #[test]
+    fn a_file_holding_our_lines_is_never_taken_for_the_original() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("gameinfo.gi");
+        fs::write(&path, "vanilla").unwrap();
+        crate::config::write_game_file(&path, "patched // cursed-apple-mod", Some("1")).unwrap();
+        let backup = tmp.path().join("gameinfo.gi.cursed-backup");
+        assert_eq!(fs::read_to_string(&backup).unwrap(), "vanilla");
+
+        // The file on disk now holds our line: a new build must not copy it.
+        fs::write(&path, "patched // cursed-apple-mod edited").unwrap();
+        crate::config::write_game_file(&path, "patched again", Some("2")).unwrap();
+        assert_eq!(fs::read_to_string(&backup).unwrap(), "vanilla");
     }
 
     #[test]
@@ -337,7 +365,7 @@ mod tests {
         let game = GamePaths {
             root: tmp.path().to_path_buf(),
         };
-        assert!(apply(&game).is_err());
+        assert!(apply_checked(&game).is_err());
     }
 
     #[test]
@@ -375,20 +403,20 @@ mod tests {
 
         // DMM still manages the folder: leave its mount alone.
         fs::write(game.addons().join(".dmm.json"), "{}").unwrap();
-        assert!(!apply(&game).unwrap());
+        assert!(!apply_checked(&game).unwrap());
 
         fs::rename(
             game.addons().join(".dmm.json"),
             game.addons().join(".dmm.json.cursed-adopted"),
         )
         .unwrap();
-        assert!(apply(&game).unwrap());
+        assert!(apply_checked(&game).unwrap());
         let out = fs::read_to_string(game.gameinfo()).unwrap();
         assert!(
             out.contains("// cursed-apple-mod disabled: Game\t\tcitadel/dmm_localization_default")
         );
         assert!(out.contains("\n\t\t\tGame\t\tcitadel/addons"));
-        assert!(!apply(&game).unwrap());
+        assert!(!apply_checked(&game).unwrap());
     }
 
     #[test]

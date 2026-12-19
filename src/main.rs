@@ -288,19 +288,24 @@ fn main() -> Result<(), slint::PlatformError> {
     // While the game runs these wait: its banner says so, and the home check
     // offers the repair once it closes.
     let busy = |e: &std::io::Error| e.kind() == std::io::ErrorKind::ResourceBusy;
-    if let Some(game) = &game
-        && let Err(e) = lib.sync(game)
-        && !busy(&e)
-    {
-        notice = Some(Notice::error("addons-failed", e.to_string()));
-    }
-    // Same for the FPS convars: a game update drops them from gameinfo.gi.
-    if let Some(game) = &game
-        && settings.cfg != cfg::CfgState::default()
-        && let Err(e) = cfg::write(game, &settings.cfg)
-        && !busy(&e)
-    {
-        notice = Some(Notice::error("fps-failed", e.to_string()));
+    if let Some(game) = &game {
+        // One game check for both writes (each one starts `tasklist` on
+        // Windows).
+        match game::ensure_closed() {
+            Err(e) if busy(&e) => {}
+            Err(e) => notice = Some(Notice::error("addons-failed", e.to_string())),
+            Ok(()) => {
+                if let Err(e) = lib.sync_checked(game) {
+                    notice = Some(Notice::error("addons-failed", e.to_string()));
+                }
+                // Same for the FPS convars: a game update drops them.
+                if settings.cfg != cfg::CfgState::default()
+                    && let Err(e) = cfg::write_checked(game, &settings.cfg)
+                {
+                    notice = Some(Notice::error("fps-failed", e.to_string()));
+                }
+            }
+        }
     }
 
     let dmm = game
@@ -580,7 +585,8 @@ fn put_mods_back(app: &mut App) {
         return;
     }
     let Some(game) = app.game.clone() else { return };
-    match app.lib.sync(&game) {
+    // Callers have just checked that Deadlock is closed.
+    match app.lib.sync_checked(&game) {
         Ok(()) => {
             app.vanilla_run = false;
             log::line("mods put back after a run without mods");
@@ -1287,14 +1293,24 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 // Put back the paks "Play without mods" took out, and what a
                 // game update may have dropped: the mount and the FPS convars.
                 if let Some(game) = app.game.clone() {
-                    if let Err(e) = app.lib.sync(&game) {
-                        app.say_error("addons-failed", e.to_string());
-                        show_notice(&ui, &app);
-                    } else if app.settings.cfg != cfg::CfgState::default()
-                        && let Err(e) = cfg::write(&game, &app.settings.cfg)
-                    {
-                        app.say_error("fps-failed", e.to_string());
-                        show_notice(&ui, &app);
+                    // One game check for both writes (each one starts
+                    // `tasklist` on Windows).
+                    match game::ensure_closed() {
+                        Err(e) => {
+                            app.say_error("addons-failed", e.to_string());
+                            show_notice(&ui, &app);
+                        }
+                        Ok(()) => {
+                            if let Err(e) = app.lib.sync_checked(&game) {
+                                app.say_error("addons-failed", e.to_string());
+                                show_notice(&ui, &app);
+                            } else if app.settings.cfg != cfg::CfgState::default()
+                                && let Err(e) = cfg::write_checked(&game, &app.settings.cfg)
+                            {
+                                app.say_error("fps-failed", e.to_string());
+                                show_notice(&ui, &app);
+                            }
+                        }
                     }
                 }
                 run_check(&ui, &mut app, true);
@@ -1671,7 +1687,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             match app.lib.create_profile(&name) {
                 Ok(index) => {
                     let created = app.lib.profiles()[index].name.clone();
-                    match app.lib.switch_profile(index, &game) {
+                    match app.lib.switch_profile_checked(index, &game) {
                         Ok(()) => app.say_code("profile-on", created),
                         Err(e) => app.say_error("failed", e.to_string()),
                     }
@@ -2188,11 +2204,18 @@ fn finish_import(
         .filter(|(_, shared)| shared.enabled)
         .map(|(id, _)| id.clone())
         .collect();
+    // One game check for the profile switch and the FPS write.
+    let closed = crate::game::ensure_closed();
+    let closed_err = |e: &std::io::Error| std::io::Error::new(e.kind(), e.to_string());
     let mut activated = None;
     match app.lib.create_profile_with(&name, enabled) {
         Ok(index) => {
             let created = app.lib.profiles()[index].name.clone();
-            match app.lib.switch_profile(index, &game) {
+            let switched = match &closed {
+                Ok(()) => app.lib.switch_profile_checked(index, &game),
+                Err(e) => Err(closed_err(e)),
+            };
+            match switched {
                 Ok(()) => {
                     activated = Some(created);
                 }
@@ -2203,7 +2226,11 @@ fn finish_import(
     }
 
     app.settings.cfg = cfg_state;
-    if let Err(e) = cfg::write(&game, &app.settings.cfg) {
+    let written = match &closed {
+        Ok(()) => cfg::write_checked(&game, &app.settings.cfg),
+        Err(e) => Err(closed_err(e)),
+    };
+    if let Err(e) = written {
         errors.push(format!("gameinfo.gi: {e}"));
     }
     save_settings(app);

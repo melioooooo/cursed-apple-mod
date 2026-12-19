@@ -331,12 +331,18 @@ pub fn repair(
     state: &CfgState,
     found: &[Problem],
 ) -> io::Result<()> {
+    crate::game::ensure_closed()?;
+    let mut disabled = false;
     for p in found.iter().filter(|p| p.code == Code::Damaged) {
         lib.disable(&p.id);
+        disabled = true;
     }
-    lib.sync(game)?;
+    if disabled {
+        lib.save()?;
+    }
+    lib.sync_checked(game)?;
     if *state != CfgState::default() {
-        cfg::write(game, state)?;
+        cfg::write_checked(game, state)?;
     }
     Ok(())
 }

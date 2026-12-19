@@ -774,6 +774,9 @@ msgstr "La mise à jour a échoué, rien n'a été modifié. Les détails sont d
 msgid "Set the Deadlock folder in Settings first."
 msgstr "Indique d'abord le dossier de Deadlock dans les Réglages."
 
+msgid "Deadlock is running: close it to update your mods."
+msgstr "Deadlock tourne : ferme-le pour mettre à jour tes mods."
+
 msgid "Set the Deadlock folder first."
 msgstr "Indique d'abord le dossier de Deadlock."
 

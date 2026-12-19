@@ -50,11 +50,10 @@ fn backup(target: &Path) -> io::Result<()> {
     }
 }
 
-/// Write `bytes` to `target` through a fsynced temporary file, keeping the
-/// previous file as `.bak` and syncing the folder so a crash cannot leave a
-/// truncated file. Windows cannot rename over an existing file in one step;
-/// the fallback removes then renames, with `.bak` already there.
-pub fn write_atomic(target: &Path, bytes: &[u8]) -> io::Result<()> {
+/// Replace `target` through a fsynced temporary file and a rename, syncing
+/// the folder so a crash cannot leave a truncated file. Windows cannot rename
+/// over an existing file in one step; the fallback removes then renames.
+fn write_replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)?;
     let mut name = target
@@ -68,14 +67,14 @@ pub fn write_atomic(target: &Path, bytes: &[u8]) -> io::Result<()> {
         file.write_all(bytes)?;
         file.sync_all()?;
     }
-    let prepared = backup(target).and_then(|()| match fs::rename(&temp, target) {
+    let prepared = match fs::rename(&temp, target) {
         Ok(()) => Ok(()),
         Err(_) if target.exists() => {
             fs::remove_file(target)?;
             fs::rename(&temp, target)
         }
         Err(e) => Err(e),
-    });
+    };
     if let Err(e) = prepared {
         let _ = fs::remove_file(&temp);
         return Err(e);
@@ -86,6 +85,60 @@ pub fn write_atomic(target: &Path, bytes: &[u8]) -> io::Result<()> {
         if let Ok(dir) = fs::File::open(parent) {
             let _ = dir.sync_all();
         }
+    }
+    Ok(())
+}
+
+/// Write `bytes` to `target` through `write_replace`, keeping the previous
+/// file as `.bak` first.
+pub fn write_atomic(target: &Path, bytes: &[u8]) -> io::Result<()> {
+    backup(target)?;
+    write_replace(target, bytes)
+}
+
+const GAME_BACKUP: &str = ".cursed-backup";
+const GAME_BACKUP_BUILD: &str = ".cursed-backup-build";
+
+fn beside(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// Write a file Deadlock reads (today `gameinfo.gi`) through `write_replace`,
+/// after refreshing the original kept as `<name>.cursed-backup`.
+///
+/// The copy follows the Steam build: it is rewritten when the build recorded
+/// next to it changes, and only from a file that does not hold our own lines.
+/// A game update then never leaves a backup of the previous build as the
+/// "original".
+pub fn write_game_file(path: &Path, text: &str, build: Option<&str>) -> io::Result<()> {
+    if let Ok(current) = fs::read_to_string(path) {
+        refresh_game_backup(path, &current, build)?;
+    }
+    write_replace(path, text.as_bytes())
+}
+
+fn refresh_game_backup(path: &Path, current: &str, build: Option<&str>) -> io::Result<()> {
+    if crate::gameinfo::ours(current) {
+        return Ok(());
+    }
+    let backup = beside(path, GAME_BACKUP);
+    let stamp = beside(path, GAME_BACKUP_BUILD);
+    let recorded = fs::read_to_string(&stamp)
+        .ok()
+        .map(|s| s.trim().to_string());
+    let refresh = match build {
+        Some(build) => recorded.as_deref() != Some(build),
+        // Without a Steam manifest (copied folder), keep the first copy.
+        None => !backup.exists(),
+    };
+    if !refresh {
+        return Ok(());
+    }
+    write_replace(&backup, current.as_bytes())?;
+    if let Some(build) = build {
+        write_replace(&stamp, build.as_bytes())?;
     }
     Ok(())
 }
@@ -265,5 +318,34 @@ mod tests {
         assert_eq!(settings.game_dir, None);
         assert_eq!(settings.language, None);
         assert_eq!(settings.cfg, CfgState::default());
+    }
+
+    #[test]
+    fn a_failed_game_file_write_leaves_the_old_file_whole() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("gameinfo.gi");
+        fs::write(&path, "old").unwrap();
+        // A directory where the temporary file must go makes the write fail.
+        fs::create_dir(tmp.path().join("gameinfo.gi.tmp")).unwrap();
+        assert!(write_game_file(&path, "new", Some("1")).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+    }
+
+    #[test]
+    fn game_file_write_replaces_through_a_temporary_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("gameinfo.gi");
+        fs::write(&path, "old").unwrap();
+        write_game_file(&path, "new", Some("1")).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new");
+        assert!(!tmp.path().join("gameinfo.gi.tmp").exists());
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("gameinfo.gi.cursed-backup")).unwrap(),
+            "old"
+        );
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("gameinfo.gi.cursed-backup-build")).unwrap(),
+            "1"
+        );
     }
 }

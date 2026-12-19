@@ -345,6 +345,7 @@ export component AppWindow inherits Window {
         : code == "updates-unchecked" ? @tr("Could not check your mods for updates. Are you online?")
         : code == "update-failed" ? @tr("The update failed and nothing was changed. Details are in the log.")
         : code == "no-game" ? @tr("Set the Deadlock folder in Settings first.")
+        : code == "game-running" ? @tr("Deadlock is running: close it to update your mods.")
         : code == "no-game-first" ? @tr("Set the Deadlock folder first.")
         : code == "not-found-steam" ? @tr("No Deadlock install found through Steam. Pick the folder manually.")
         : code == "not-found-at" ? @tr("No Deadlock install at “{}”. Pick the folder that contains game/citadel.", arg)

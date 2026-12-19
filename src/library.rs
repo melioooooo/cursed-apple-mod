@@ -1,6 +1,6 @@
 //! Installed mods: store copies, addons `pakNN` slots, conflicts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -79,12 +79,26 @@ pub struct Profile {
     pub enabled: Vec<String>,
 }
 
+/// What the stored VPK looked like when it was placed in a slot, so a later
+/// `sync` can tell an untouched file from a changed or foreign one, even when
+/// the stored file itself is gone (mod removed or updated).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+struct SlotMeta {
+    len: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    modified: Option<(u64, u32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    inode: Option<u64>,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct Index {
     #[serde(default)]
     mods: Vec<InstalledMod>,
     #[serde(default)]
     slots: BTreeMap<u8, PathBuf>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    slot_meta: BTreeMap<u8, SlotMeta>,
     #[serde(default)]
     profiles: Vec<Profile>,
     #[serde(default)]
@@ -95,6 +109,7 @@ struct Index {
 pub struct Library {
     pub mods: Vec<InstalledMod>,
     slots: BTreeMap<u8, PathBuf>,
+    slot_meta: BTreeMap<u8, SlotMeta>,
     profiles: Vec<Profile>,
     active: usize,
     data: PathBuf,
@@ -113,6 +128,7 @@ impl Library {
         Self {
             mods: Vec::new(),
             slots: BTreeMap::new(),
+            slot_meta: BTreeMap::new(),
             profiles: vec![Profile {
                 name: "Principal".to_string(),
                 enabled: Vec::new(),
@@ -125,16 +141,17 @@ impl Library {
     /// Forget the slots we placed without touching any file. Used when the
     /// game folder changes so a stale map never deletes files in the new one.
     pub fn clear_slots(&mut self) {
-        if self.slots.is_empty() {
+        if self.slots.is_empty() && self.slot_meta.is_empty() {
             return;
         }
         self.slots.clear();
+        self.slot_meta.clear();
         let _ = self.save();
     }
 
     pub fn load(data: &Path) -> io::Result<Self> {
         let file = data.join(INDEX);
-        let (mods, slots, mut profiles, active) = match fs::read(&file) {
+        let (mods, slots, mut slot_meta, mut profiles, active) = match fs::read(&file) {
             Ok(bytes) => {
                 let index: Index = match serde_json::from_slice(&bytes) {
                     Ok(index) => index,
@@ -160,13 +177,29 @@ impl Library {
                         *version = m.vpks.first().map_or(0, |v| file_date(&v.stored));
                     }
                 }
-                (mods, index.slots, index.profiles, index.active)
+                (
+                    mods,
+                    index.slots,
+                    index.slot_meta,
+                    index.profiles,
+                    index.active,
+                )
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                (Vec::new(), BTreeMap::new(), Vec::new(), 0)
+                (Vec::new(), BTreeMap::new(), BTreeMap::new(), Vec::new(), 0)
             }
             Err(e) => return Err(e),
         };
+        // Libraries written before slot metadata existed: take it from the
+        // stored files still present.
+        slot_meta.retain(|nn, _| slots.contains_key(nn));
+        for (nn, from) in &slots {
+            if !slot_meta.contains_key(nn)
+                && let Some(meta) = fingerprint(from)
+            {
+                slot_meta.insert(*nn, meta);
+            }
+        }
         if profiles.is_empty() {
             profiles.push(Profile {
                 name: "Principal".to_string(),
@@ -177,6 +210,7 @@ impl Library {
         Ok(Self {
             mods,
             slots,
+            slot_meta,
             profiles,
             active,
             data: data.to_path_buf(),
@@ -189,6 +223,7 @@ impl Library {
         let index = Index {
             mods: self.mods.clone(),
             slots: self.slots.clone(),
+            slot_meta: self.slot_meta.clone(),
             profiles: self.profiles.clone(),
             active: self.active,
         };
@@ -356,6 +391,12 @@ impl Library {
 
     pub fn switch_profile(&mut self, index: usize, game: &GamePaths) -> io::Result<()> {
         crate::game::ensure_closed()?;
+        self.switch_profile_checked(index, game)
+    }
+
+    /// `switch_profile` for a caller that already checked that Deadlock is
+    /// closed.
+    pub fn switch_profile_checked(&mut self, index: usize, game: &GamePaths) -> io::Result<()> {
         if index >= self.profiles.len() {
             return Err(profile_not_found(index));
         }
@@ -406,7 +447,8 @@ impl Library {
                 m.order = rank;
             }
         }
-        self.sync(game)
+        self.save()?;
+        self.sync_checked(game)
     }
 
     pub fn unique_name(&self, base: &str) -> String {
@@ -505,7 +547,7 @@ impl Library {
         }
         self.save()?;
         let _ = fs::remove_dir_all(&old);
-        self.sync(game)
+        self.sync_checked(game)
     }
 
     /// Enable or disable a mod. Enabling a skin disables other skins of the
@@ -541,7 +583,7 @@ impl Library {
         }
         self.get_mut(id)?.enabled = on;
         self.save()?;
-        self.sync(game)
+        self.sync_checked(game)
     }
 
     /// Load `id` before every other mod so it wins all its conflicts, keeping
@@ -558,7 +600,8 @@ impl Library {
         for (rank, (_, mod_id)) in ids.iter().enumerate() {
             self.get_mut(mod_id)?.order = rank as u32 + 1;
         }
-        self.sync(game)
+        self.save()?;
+        self.sync_checked(game)
     }
 
     pub fn set_kind(&mut self, id: &str, kind: Kind) -> io::Result<()> {
@@ -603,7 +646,8 @@ impl Library {
             removed_at: now_unix(),
         };
         write_trash_entry(&trash_dir, &entry)?;
-        self.sync(game)
+        self.save()?;
+        self.sync_checked(game)
     }
 
     /// Removed mods, newest first.
@@ -696,52 +740,195 @@ impl Library {
 
     fn remove_placed(&mut self, addons: &Path) -> io::Result<()> {
         for nn in self.slots.keys() {
-            match fs::remove_file(addons.join(pak_name(*nn))) {
-                Ok(()) => {}
-                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
-                Err(e) => return Err(e),
-            }
+            remove_file(&addons.join(pak_name(*nn)))?;
         }
         self.slots.clear();
+        self.slot_meta.clear();
         Ok(())
     }
 
-    /// Remove our previously placed `pakNN` files, then place every enabled
-    /// VPK in the lowest free slot 1..=99 without ever touching foreign files.
+    /// The stored VPKs of the enabled mods, in load order.
+    fn wanted(&self) -> Vec<PathBuf> {
+        let mut enabled: Vec<&InstalledMod> = self.mods.iter().filter(|m| m.enabled).collect();
+        enabled.sort_by_key(|m| m.order);
+        enabled
+            .into_iter()
+            .flat_map(|m| m.vpks.iter().map(|v| v.stored.clone()))
+            .collect()
+    }
+
+    /// Put the enabled VPKs in `addons/`, in load order, touching only what
+    /// changed: an unchanged file keeps its slot, its inode and its mtime.
+    ///
+    /// The planned slots are written to `library.json` before any file is
+    /// placed (a stop leaves a map the next `sync` repairs, never a file
+    /// nobody knows about). Each file is linked or copied to a `.tmp` name,
+    /// then renamed, so a failed copy never leaves a truncated `pakNN`.
     pub fn sync(&mut self, game: &GamePaths) -> io::Result<()> {
         crate::game::ensure_closed()?;
+        self.sync_checked(game)
+    }
+
+    /// `sync` for a caller that already refused to run while Deadlock is
+    /// open. On Windows each check starts `tasklist`, so one action checks
+    /// the game once. Only the slot journal is saved here: a caller that
+    /// changed mods, profiles or order saves that itself first.
+    pub fn sync_checked(&mut self, game: &GamePaths) -> io::Result<()> {
         let addons = game.addons();
         fs::create_dir_all(&addons)?;
-        self.remove_placed(&addons)?;
+        sweep_tmp(&addons);
 
-        let mut enabled: Vec<usize> = (0..self.mods.len())
-            .filter(|&i| self.mods[i].enabled)
+        let previous_slots = self.slots.clone();
+        let previous_meta = self.slot_meta.clone();
+        let wanted = self.wanted();
+        let planned = match self.plan_slots(&wanted, &addons, &previous_slots, &previous_meta) {
+            Ok(planned) => planned,
+            Err(e) if e.kind() == io::ErrorKind::StorageFull => {
+                self.plan_fresh(&wanted, &addons, &previous_slots, &previous_meta)?
+            }
+            Err(e) => return Err(e),
+        };
+        let planned_meta: BTreeMap<u8, SlotMeta> = planned
+            .iter()
+            .filter_map(|(nn, stored)| {
+                let meta = fingerprint(stored).or_else(|| {
+                    if previous_slots.get(nn).is_some_and(|from| from == stored) {
+                        previous_meta.get(nn).cloned()
+                    } else {
+                        None
+                    }
+                })?;
+                Some((*nn, meta))
+            })
             .collect();
-        enabled.sort_by_key(|&i| self.mods[i].order);
 
-        for index in enabled {
-            let stored: Vec<PathBuf> = self.mods[index]
-                .vpks
-                .iter()
-                .map(|v| v.stored.clone())
-                .collect();
-            for stored in stored {
-                let nn = (1..=MAX_SLOT)
-                    .find(|nn| !addons.join(pak_name(*nn)).exists())
-                    .ok_or_else(|| {
-                        io::Error::new(io::ErrorKind::StorageFull, "no free pak slot (1..=99)")
-                    })?;
-                link_or_copy(&stored, &addons.join(pak_name(nn)))?;
-                self.slots.insert(nn, stored);
+        // Our files the new plan does not use go first. A stop between here
+        // and the journal leaves the old map, so the next sync puts them back
+        // rather than leaving a file nobody knows about.
+        for nn in previous_slots.keys() {
+            if planned.contains_key(nn) {
+                continue;
+            }
+            let dest = addons.join(pak_name(*nn));
+            if slot_is_ours(&previous_slots, &previous_meta, &addons, *nn) {
+                remove_file(&dest)?;
+            } else if dest.exists() {
+                crate::log::line(&format!("pak{nn:02} is not the file we placed: left alone"));
             }
         }
 
-        self.save()?;
+        // Journal: every planned slot is known before its file is there.
+        if self.slots != planned || self.slot_meta != planned_meta {
+            let old_slots = std::mem::replace(&mut self.slots, planned);
+            let old_meta = std::mem::replace(&mut self.slot_meta, planned_meta);
+            if let Err(e) = self.save() {
+                self.slots = old_slots;
+                self.slot_meta = old_meta;
+                return Err(e);
+            }
+        }
+
+        for (nn, from) in &self.slots {
+            let dest = addons.join(pak_name(*nn));
+            if slot_unchanged(&previous_slots, &previous_meta, &addons, *nn, from) {
+                continue;
+            }
+            place(from, &dest)?;
+        }
 
         if game.gameinfo().is_file() {
-            crate::gameinfo::apply(game)?;
+            crate::gameinfo::apply_checked(game)?;
         }
         Ok(())
+    }
+
+    /// Keep the slots that are already in load order, then give the other
+    /// VPKs the lowest slots that keep the order. Fails with `StorageFull`
+    /// when that needs a full renumbering, which `plan_fresh` does.
+    fn plan_slots(
+        &self,
+        wanted: &[PathBuf],
+        addons: &Path,
+        previous_slots: &BTreeMap<u8, PathBuf>,
+        previous_meta: &BTreeMap<u8, SlotMeta>,
+    ) -> io::Result<BTreeMap<u8, PathBuf>> {
+        let mut keep: BTreeMap<usize, u8> = BTreeMap::new();
+        let mut last = 0u8;
+        for (i, stored) in wanted.iter().enumerate() {
+            let existing = previous_slots
+                .iter()
+                .filter(|(nn, from)| {
+                    *from == stored
+                        && **nn > last
+                        && !keep.values().any(|slot| slot == *nn)
+                        && (slot_is_ours(previous_slots, previous_meta, addons, **nn)
+                            || !addons.join(pak_name(**nn)).exists())
+                })
+                .map(|(nn, _)| *nn)
+                .min();
+            if let Some(nn) = existing {
+                keep.insert(i, nn);
+                last = nn;
+            }
+        }
+        let kept: HashSet<u8> = keep.values().copied().collect();
+        // Ours, not kept, and still the file we placed: they will be removed,
+        // so their slots are free. A slot holding something else stays off
+        // limits, like a foreign pak.
+        let freed: HashSet<u8> = previous_slots
+            .keys()
+            .copied()
+            .filter(|nn| {
+                !kept.contains(nn) && slot_is_ours(previous_slots, previous_meta, addons, *nn)
+            })
+            .collect();
+
+        let mut planned = BTreeMap::new();
+        let mut last = 0u8;
+        for (i, stored) in wanted.iter().enumerate() {
+            let slot = match keep.get(&i) {
+                Some(nn) if *nn > last => *nn,
+                _ => (last + 1..=MAX_SLOT)
+                    .find(|nn| {
+                        !planned.contains_key(nn)
+                            && !kept.contains(nn)
+                            && (freed.contains(nn) || !addons.join(pak_name(*nn)).exists())
+                    })
+                    .ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::StorageFull, "no free pak slot (1..=99)")
+                    })?,
+            };
+            planned.insert(slot, stored.clone());
+            last = slot;
+        }
+        Ok(planned)
+    }
+
+    /// Give every enabled VPK the lowest free slot; our own files count as
+    /// free, foreign ones are skipped.
+    fn plan_fresh(
+        &self,
+        wanted: &[PathBuf],
+        addons: &Path,
+        previous_slots: &BTreeMap<u8, PathBuf>,
+        previous_meta: &BTreeMap<u8, SlotMeta>,
+    ) -> io::Result<BTreeMap<u8, PathBuf>> {
+        let mut planned = BTreeMap::new();
+        for stored in wanted {
+            let slot = (1..=MAX_SLOT)
+                .find(|nn| {
+                    if planned.contains_key(nn) {
+                        return false;
+                    }
+                    let dest = addons.join(pak_name(*nn));
+                    !dest.exists() || slot_is_ours(previous_slots, previous_meta, addons, *nn)
+                })
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::StorageFull, "no free pak slot (1..=99)")
+                })?;
+            planned.insert(slot, stored.clone());
+        }
+        Ok(planned)
     }
 
     /// Files touched by more than one enabled mod. The winner is the mod
@@ -877,6 +1064,131 @@ fn link_or_copy(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+fn remove_file(path: &Path) -> io::Result<()> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+    }
+}
+
+/// Same file, as far as a cheap check can tell: both exist and have one size.
+fn same_size(a: &Path, b: &Path) -> bool {
+    let (Ok(a), Ok(b)) = (fs::metadata(a), fs::metadata(b)) else {
+        return false;
+    };
+    a.is_file() && b.is_file() && a.len() == b.len()
+}
+
+/// Identity of a stored VPK, kept in the journal next to its slot.
+fn fingerprint(path: &Path) -> Option<SlotMeta> {
+    let meta = fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| (d.as_secs(), d.subsec_nanos()));
+    #[cfg(unix)]
+    let inode = Some(std::os::unix::fs::MetadataExt::ino(&meta));
+    #[cfg(not(unix))]
+    let inode = None;
+    Some(SlotMeta {
+        len: meta.len(),
+        modified,
+        inode,
+    })
+}
+
+/// The slot still holds `stored`, as placed: same journal entry and source,
+/// same stored file, same destination size. Copies across disks keep their
+/// size even without a shared inode.
+fn slot_unchanged(
+    previous_slots: &BTreeMap<u8, PathBuf>,
+    previous_meta: &BTreeMap<u8, SlotMeta>,
+    addons: &Path,
+    nn: u8,
+    stored: &Path,
+) -> bool {
+    if previous_slots.get(&nn).is_none_or(|from| from != stored) {
+        return false;
+    }
+    let dest = addons.join(pak_name(nn));
+    match previous_meta.get(&nn) {
+        Some(meta) => {
+            fingerprint(stored).as_ref() == Some(meta)
+                && fs::metadata(&dest).is_ok_and(|m| m.is_file() && m.len() == meta.len)
+        }
+        None => same_size(&dest, stored),
+    }
+}
+
+/// The file in `nn` is the one we placed there: its size still matches the
+/// recorded source (which may since have been removed or updated).
+fn slot_is_ours(
+    previous_slots: &BTreeMap<u8, PathBuf>,
+    previous_meta: &BTreeMap<u8, SlotMeta>,
+    addons: &Path,
+    nn: u8,
+) -> bool {
+    let dest = addons.join(pak_name(nn));
+    match previous_meta.get(&nn) {
+        Some(meta) => fs::metadata(&dest).is_ok_and(|m| m.is_file() && m.len() == meta.len),
+        None => previous_slots
+            .get(&nn)
+            .is_some_and(|from| same_size(&dest, from)),
+    }
+}
+
+/// Link or copy to `<dest>.tmp`, then rename over `dest`: a failure never
+/// leaves a partial `pakNN_dir.vpk`, and the old `dest` stays until the new
+/// copy is ready.
+fn place(from: &Path, dest: &Path) -> io::Result<()> {
+    let mut name = dest.as_os_str().to_os_string();
+    name.push(".tmp");
+    let temp = PathBuf::from(name);
+    let _ = fs::remove_file(&temp);
+    if let Err(e) = link_or_copy(from, &temp) {
+        let _ = fs::remove_file(&temp);
+        return Err(e);
+    }
+    #[cfg(windows)]
+    let renamed = match fs::rename(&temp, dest) {
+        Ok(()) => Ok(()),
+        Err(_) if dest.exists() => {
+            remove_file(dest)?;
+            fs::rename(&temp, dest)
+        }
+        Err(e) => Err(e),
+    };
+    #[cfg(not(windows))]
+    let renamed = fs::rename(&temp, dest);
+    if let Err(e) = renamed {
+        let _ = fs::remove_file(&temp);
+        return Err(e);
+    }
+    Ok(())
+}
+
+/// Remove `pakNN_dir.vpk.tmp` left behind by a stop during placement.
+fn sweep_tmp(addons: &Path) {
+    let Ok(entries) = fs::read_dir(addons) else {
+        return;
+    };
+    for item in entries.flatten() {
+        let path = item.path();
+        let name = item.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if name.starts_with("pak") && name.ends_with("_dir.vpk.tmp") && path.is_file() {
+            let _ = fs::remove_file(path);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -969,6 +1281,307 @@ mod tests {
         ctx.lib.set_enabled(&id, false, &ctx.game).unwrap();
         assert_eq!(fs::read(ctx.placed(1)).unwrap(), b"foreign");
         assert!(!ctx.placed(2).exists());
+    }
+
+    fn three_mods(ctx: &mut Ctx) -> [String; 3] {
+        ["a", "b", "c"].map(|name| {
+            // Distinct contents of the same length so a wrong file kept in a
+            // reused slot is caught.
+            let src = ctx.vpk(
+                &format!("{name}.vpk"),
+                &[("materials/x.vmat_c", name.as_bytes())],
+            );
+            ctx.lib
+                .add(name, Kind::Skin, None, Source::Local, vec![src])
+                .unwrap()
+        })
+    }
+
+    /// Every `pakNN` in `addons/` belongs to the journal, and no `.tmp` is left.
+    fn assert_nothing_orphaned(ctx: &Ctx) {
+        for item in fs::read_dir(ctx.game.addons()).unwrap() {
+            let name = item.unwrap().file_name().to_string_lossy().into_owned();
+            assert!(!name.ends_with(".tmp"), "leftover {name}");
+            let nn: u8 = name
+                .strip_prefix("pak")
+                .and_then(|rest| rest.strip_suffix("_dir.vpk"))
+                .expect("unknown file in addons")
+                .parse()
+                .unwrap();
+            assert!(
+                ctx.lib.placed().contains_key(&nn),
+                "pak{nn:02} is not in the journal"
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    fn identity(path: &Path) -> (u64, i64, i64) {
+        use std::os::unix::fs::MetadataExt;
+        let m = fs::metadata(path).unwrap();
+        (m.ino(), m.mtime(), m.mtime_nsec())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sync_with_nothing_to_change_touches_no_file() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        let pak = ctx.placed(1);
+        let index = ctx.lib.data.join("library.json");
+        let before = (identity(&pak), identity(&index));
+        ctx.lib.sync(&ctx.game).unwrap();
+        assert_eq!((identity(&pak), identity(&index)), before);
+    }
+
+    #[test]
+    fn a_failed_placement_leaves_no_unknown_pak_and_the_next_sync_repairs() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&ids[1], true, &ctx.game).unwrap();
+        let first = fs::read(&ctx.lib.mods[0].vpks[0].stored).unwrap();
+        let stored = ctx.lib.mods[2].vpks[0].stored.clone();
+        let bytes = fs::read(&stored).unwrap();
+        fs::remove_file(&stored).unwrap();
+
+        let err = ctx.lib.set_enabled(&ids[2], true, &ctx.game).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
+        // No truncated or unknown pakNN: the failed slot is only in the journal.
+        assert!(!ctx.placed(3).exists());
+        assert_nothing_orphaned(&ctx);
+        assert!(ctx.lib.placed().contains_key(&3));
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), first);
+        assert!(!ctx.lib.synced(&ctx.game));
+
+        fs::write(&stored, &bytes).unwrap();
+        ctx.lib.sync(&ctx.game).unwrap();
+        assert!(ctx.placed(3).is_file());
+        assert!(ctx.lib.synced(&ctx.game));
+        assert_nothing_orphaned(&ctx);
+    }
+
+    #[test]
+    fn the_journal_is_written_before_placing_so_a_stop_is_repaired_at_launch() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&ids[1], true, &ctx.game).unwrap();
+        let stored = ctx.lib.mods[2].vpks[0].stored.clone();
+        let bytes = fs::read(&stored).unwrap();
+        fs::remove_file(&stored).unwrap();
+        let _ = ctx.lib.set_enabled(&ids[2], true, &ctx.game);
+
+        // A new process reads the journal: the third mod is known to belong
+        // to slot 3 even though its file never arrived.
+        let mut reloaded = Library::load(&ctx.lib.data).unwrap();
+        assert_eq!(reloaded.placed().get(&3), Some(&stored));
+        assert!(!ctx.placed(3).exists());
+        assert_nothing_orphaned(&ctx);
+
+        fs::write(&stored, &bytes).unwrap();
+        reloaded.sync(&ctx.game).unwrap();
+        assert!(ctx.placed(3).is_file());
+        assert!(reloaded.synced(&ctx.game));
+        assert_nothing_orphaned(&ctx);
+    }
+
+    #[test]
+    fn switching_one_mod_off_touches_only_what_must_change() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        for id in &ids {
+            ctx.lib.set_enabled(id, true, &ctx.game).unwrap();
+        }
+        #[cfg(unix)]
+        let untouched = (identity(&ctx.placed(1)), identity(&ctx.placed(3)));
+
+        ctx.lib.set_enabled(&ids[1], false, &ctx.game).unwrap();
+        assert!(!ctx.placed(2).exists());
+        #[cfg(unix)]
+        assert_eq!(
+            (identity(&ctx.placed(1)), identity(&ctx.placed(3))),
+            untouched
+        );
+        let order: Vec<&PathBuf> = ctx.lib.placed().values().collect();
+        assert_eq!(
+            order,
+            vec![
+                &ctx.lib.mods[0].vpks[0].stored,
+                &ctx.lib.mods[2].vpks[0].stored
+            ]
+        );
+
+        // Back on: it takes the free slot between the two, and the order holds.
+        ctx.lib.set_enabled(&ids[1], true, &ctx.game).unwrap();
+        let order: Vec<&PathBuf> = ctx.lib.placed().values().collect();
+        assert_eq!(
+            order,
+            vec![
+                &ctx.lib.mods[0].vpks[0].stored,
+                &ctx.lib.mods[1].vpks[0].stored,
+                &ctx.lib.mods[2].vpks[0].stored
+            ]
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            (identity(&ctx.placed(1)), identity(&ctx.placed(3))),
+            untouched
+        );
+        assert!(ctx.lib.synced(&ctx.game));
+    }
+
+    #[test]
+    fn switching_profile_replaces_a_same_size_slot() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&ids[1], true, &ctx.game).unwrap();
+        let fun = ctx.lib.create_profile("Fun").unwrap();
+        ctx.lib.switch_profile(fun, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&ids[1], false, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&ids[2], true, &ctx.game).unwrap();
+        ctx.lib.switch_profile(0, &ctx.game).unwrap();
+        assert_eq!(
+            fs::read(ctx.placed(2)).unwrap(),
+            vpk::synthetic(&[("materials/x.vmat_c", b"b")])
+        );
+
+        // b and c have the same size: slot 2 must still hold c, not b.
+        ctx.lib.switch_profile(fun, &ctx.game).unwrap();
+        let c = ctx.lib.mods[2].vpks[0].stored.clone();
+        assert_eq!(fs::read(ctx.placed(2)).unwrap(), fs::read(&c).unwrap());
+        assert_eq!(
+            ctx.lib.placed().values().collect::<Vec<_>>(),
+            vec![&ctx.lib.mods[0].vpks[0].stored, &c]
+        );
+        assert_nothing_orphaned(&ctx);
+    }
+
+    #[test]
+    fn updating_in_place_with_one_size_replaces_the_placed_file() {
+        let mut ctx = setup();
+        let dir = ctx.tmp.path().join("v1");
+        fs::create_dir_all(&dir).unwrap();
+        let v1 = dir.join("same.vpk");
+        fs::write(&v1, vpk::synthetic(&[("sounds/a.vsnd_c", b"1")])).unwrap();
+        let id = ctx
+            .lib
+            .add(
+                "m",
+                Kind::Audio,
+                None,
+                Source::GameBanana {
+                    mod_id: 9,
+                    file_ids: vec![1],
+                    version: 1,
+                },
+                vec![v1],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        let old = fs::read(ctx.placed(1)).unwrap();
+
+        let dir2 = ctx.tmp.path().join("v2");
+        fs::create_dir_all(&dir2).unwrap();
+        let v2 = dir2.join("same.vpk");
+        let bytes = vpk::synthetic(&[("sounds/a.vsnd_c", b"2")]);
+        assert_eq!(bytes.len(), old.len());
+        fs::write(&v2, &bytes).unwrap();
+        ctx.lib
+            .update(&id, vec![v2], vec![2], 2, &ctx.game)
+            .unwrap();
+        assert_ne!(fs::read(ctx.placed(1)).unwrap(), old);
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), bytes);
+        assert!(ctx.lib.synced(&ctx.game));
+        assert_nothing_orphaned(&ctx);
+    }
+
+    #[test]
+    fn state_changes_are_saved_even_when_slots_do_not_move() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        // Reorder disabled mods, remove one, then switch to an empty profile.
+        ctx.lib.put_first(&ids[2], &ctx.game).unwrap();
+        let reloaded = Library::load(&ctx.lib.data).unwrap();
+        assert_eq!(
+            reloaded.mods.iter().find(|m| m.id == ids[2]).unwrap().order,
+            1
+        );
+
+        ctx.lib.remove(&ids[1], &ctx.game).unwrap();
+        let reloaded = Library::load(&ctx.lib.data).unwrap();
+        assert!(reloaded.mods.iter().all(|m| m.id != ids[1]));
+
+        let fun = ctx.lib.create_profile("Fun").unwrap();
+        ctx.lib.switch_profile(fun, &ctx.game).unwrap();
+        let reloaded = Library::load(&ctx.lib.data).unwrap();
+        assert_eq!(reloaded.active(), fun);
+    }
+
+    #[test]
+    fn a_foreign_file_in_a_recorded_slot_is_not_deleted() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        fs::write(ctx.placed(1), b"someone else's pak").unwrap();
+
+        ctx.lib.set_enabled(&ids[1], true, &ctx.game).unwrap();
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), b"someone else's pak");
+        let order: Vec<&PathBuf> = ctx.lib.placed().values().collect();
+        assert_eq!(
+            order,
+            vec![
+                &ctx.lib.mods[0].vpks[0].stored,
+                &ctx.lib.mods[1].vpks[0].stored
+            ]
+        );
+        assert!(ctx.placed(2).is_file());
+        assert!(ctx.placed(3).is_file());
+        assert_eq!(
+            fs::read(ctx.placed(2)).unwrap(),
+            fs::read(&ctx.lib.mods[0].vpks[0].stored).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_library_without_slot_metadata_still_syncs() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        let index = ctx.lib.data.join(INDEX);
+        let mut json: serde_json::Value =
+            serde_json::from_slice(&fs::read(&index).unwrap()).unwrap();
+        json.as_object_mut().unwrap().remove("slot_meta");
+        fs::write(&index, serde_json::to_vec_pretty(&json).unwrap()).unwrap();
+
+        let mut lib = Library::load(&ctx.lib.data).unwrap();
+        lib.set_enabled(&ids[0], false, &ctx.game).unwrap();
+        assert!(!ctx.placed(1).exists());
+        assert_nothing_orphaned(&ctx);
+    }
+
+    #[test]
+    fn a_foreign_pak_keeps_its_slot_through_adds_and_removals() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        fs::write(ctx.placed(2), b"foreign").unwrap();
+        ctx.lib.set_enabled(&ids[1], true, &ctx.game).unwrap();
+        assert!(ctx.placed(1).is_file());
+        assert_eq!(fs::read(ctx.placed(2)).unwrap(), b"foreign");
+        assert!(ctx.placed(3).is_file());
+        assert_eq!(
+            ctx.lib.placed().get(&3),
+            Some(&ctx.lib.mods[1].vpks[0].stored)
+        );
+
+        ctx.lib.set_enabled(&ids[0], false, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&ids[1], false, &ctx.game).unwrap();
+        assert_eq!(fs::read(ctx.placed(2)).unwrap(), b"foreign");
+        assert!(!ctx.placed(1).exists());
+        assert!(!ctx.placed(3).exists());
     }
 
     #[test]
@@ -1074,15 +1687,20 @@ mod tests {
         assert_eq!(conflicts[0].winner, first);
         assert_eq!(conflicts[0].losers, vec![second.clone()]);
 
-        // The loser goes first: it now wins, and the game gets its file in pak01.
+        // The loser goes first: it now wins, and the game loads it before the
+        // other mod (only that mod's file had to move).
         ctx.lib.put_first(&second, &ctx.game).unwrap();
         let conflicts = ctx.lib.conflicts();
         assert_eq!(conflicts[0].winner, second);
-        assert_eq!(conflicts[0].losers, vec![first]);
+        assert_eq!(conflicts[0].losers, vec![first.clone()]);
         assert!(ctx.lib.synced(&ctx.game));
+        let order: Vec<&PathBuf> = ctx.lib.placed().values().collect();
         assert_eq!(
-            ctx.lib.placed()[&1],
-            ctx.lib.get(&second).unwrap().vpks[0].stored
+            order,
+            vec![
+                &ctx.lib.get(&second).unwrap().vpks[0].stored,
+                &ctx.lib.get(&first).unwrap().vpks[0].stored
+            ]
         );
     }
 
@@ -1244,6 +1862,10 @@ mod tests {
             .unwrap();
         assert!(ctx.lib.mods[0].enabled && ctx.lib.synced(&ctx.game));
         assert_eq!(ctx.lib.mods[0].vpks[0].files, ["sounds/v2.vsnd_c"]);
+        let stored = &ctx.lib.mods[0].vpks[0].stored;
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), fs::read(stored).unwrap());
+        assert!(!ctx.placed(2).exists());
+        assert_nothing_orphaned(&ctx);
     }
 
     #[test]
@@ -1332,17 +1954,16 @@ mod tests {
         assert_eq!(state(&ctx, &a), (true, 1));
         assert_eq!(state(&ctx, &b), (true, 2));
         assert_eq!(state(&ctx, &c), (false, 3));
-        assert_eq!(ctx.lib.placed()[&1], stored(&ctx, &a));
-        assert_eq!(ctx.lib.placed()[&2], stored(&ctx, &b));
-        assert_eq!(ctx.lib.placed().len(), 2);
+        let order: Vec<&PathBuf> = ctx.lib.placed().values().collect();
+        assert_eq!(order, vec![&stored(&ctx, &a), &stored(&ctx, &b)]);
         assert!(ctx.lib.synced(&ctx.game));
 
         ctx.lib.switch_profile(fun, &ctx.game).unwrap();
         assert_eq!(state(&ctx, &c), (true, 1));
         assert_eq!(state(&ctx, &a), (true, 2));
         assert_eq!(state(&ctx, &b), (false, 3));
-        assert_eq!(ctx.lib.placed()[&1], stored(&ctx, &c));
-        assert_eq!(ctx.lib.placed()[&2], stored(&ctx, &a));
+        let order: Vec<&PathBuf> = ctx.lib.placed().values().collect();
+        assert_eq!(order, vec![&stored(&ctx, &c), &stored(&ctx, &a)]);
         assert!(ctx.lib.synced(&ctx.game));
     }
 
@@ -1446,6 +2067,8 @@ mod tests {
             )
             .unwrap();
         let store = ctx.lib.data.join(STORE).join(&id);
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        assert!(ctx.placed(1).is_file());
 
         ctx.lib.remove(&id, &ctx.game).unwrap();
         assert!(!store.exists());
@@ -1455,6 +2078,8 @@ mod tests {
         assert_eq!(trash[0].name, "A");
         assert!(ctx.lib.mods.is_empty());
         assert!(ctx.lib.placed().is_empty());
+        assert!(!ctx.placed(1).exists());
+        assert_nothing_orphaned(&ctx);
     }
 
     #[test]

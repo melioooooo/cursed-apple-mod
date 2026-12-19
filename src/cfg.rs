@@ -394,10 +394,15 @@ pub fn apply_convars(text: &str, entries: &[(String, String)]) -> Option<String>
     Some(out.join(nl))
 }
 
-/// Write the state into `gameinfo.gi` (backed up once before the first write)
-/// and remove the block older versions put in `autoexec.cfg`.
+/// Write the state into `gameinfo.gi` and remove the block older versions put
+/// in `autoexec.cfg`. Same safe writer as the addons mount.
 pub fn write(game: &GamePaths, state: &CfgState) -> io::Result<bool> {
     crate::game::ensure_closed()?;
+    write_checked(game, state)
+}
+
+/// `write` for a caller that already checked that Deadlock is closed.
+pub fn write_checked(game: &GamePaths, state: &CfgState) -> io::Result<bool> {
     let path = game.gameinfo();
     let text = fs::read_to_string(&path)?;
     let updated = apply_convars(&text, &entries(state)).ok_or_else(|| {
@@ -410,10 +415,8 @@ pub fn write(game: &GamePaths, state: &CfgState) -> io::Result<bool> {
     if updated == text {
         return Ok(false);
     }
-    crate::gameinfo::backup_once(&path)?;
-    let temp = path.with_extension("gi.cursed-tmp");
-    fs::write(&temp, updated)?;
-    fs::rename(&temp, &path)?;
+    let build = crate::game::steam_state(game).map(|s| s.build);
+    crate::config::write_game_file(&path, &updated, build.as_deref())?;
     Ok(true)
 }
 

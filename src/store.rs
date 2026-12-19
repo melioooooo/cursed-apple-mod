@@ -897,8 +897,25 @@ fn install(ui: &AppWindow, app: &mut App) {
 
 /// Download and install `files` of `profile` (new install or update).
 fn start_download(ui: &AppWindow, app: &mut App, profile: ModProfile, files: Vec<GbFile>) {
+    start_download_inner(ui, app, profile, files, false);
+}
+
+fn start_download_inner(
+    ui: &AppWindow,
+    app: &mut App,
+    profile: ModProfile,
+    files: Vec<GbFile>,
+    closed_checked: bool,
+) {
     if app.game.is_none() {
         app.say_error("no-game", "");
+        return crate::show_notice(ui, app);
+    }
+    // Replacing a mod's files needs Deadlock closed: say so before a long
+    // download rather than after it.
+    if !closed_checked && installed_ids(app).contains(&profile.summary.id) && crate::game::running()
+    {
+        app.say_code("game-running", "");
         return crate::show_notice(ui, app);
     }
     app.store.active_downloads += 1;
@@ -999,11 +1016,21 @@ fn start_download(ui: &AppWindow, app: &mut App, profile: ModProfile, files: Vec
 
 /// Start the next queued download once no download is running.
 fn pump_queue(ui: &AppWindow, app: &mut App) {
+    pump_queue_inner(ui, app, false);
+}
+
+fn pump_queue_inner(ui: &AppWindow, app: &mut App, closed_checked: bool) {
     if app.store.active_downloads > 0 {
         return;
     }
     if let Some((profile, files)) = app.store.queue.pop_front() {
-        start_download(ui, app, profile, files);
+        let before = app.store.active_downloads;
+        start_download_inner(ui, app, profile, files, closed_checked);
+        // Refused before starting (game running, no game): do not leave the
+        // rest of the queue waiting for a download that will never end.
+        if app.store.active_downloads == before {
+            app.store.queue.clear();
+        }
     }
 }
 
@@ -1023,6 +1050,10 @@ pub fn update_one(ui: &AppWindow, app: &mut App, mod_id: u64) {
 pub fn update_all(ui: &AppWindow, app: &mut App) {
     if app.game.is_none() {
         app.say_error("no-game", "");
+        return crate::show_notice(ui, app);
+    }
+    if crate::game::running() {
+        app.say_code("game-running", "");
         return crate::show_notice(ui, app);
     }
     let mods: Vec<u64> = app
@@ -1068,7 +1099,8 @@ pub fn update_all(ui: &AppWindow, app: &mut App) {
         }
     }
     show_downloads(ui, app);
-    pump_queue(ui, app);
+    // The game check above covers the first download of this action.
+    pump_queue_inner(ui, app, true);
 }
 
 pub(crate) struct Prepared {
