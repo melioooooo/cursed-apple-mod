@@ -366,6 +366,8 @@ fn show_hero_skins(ui: &AppWindow, app: &mut App, key: &str) {
     s.audio = false;
     s.category = skins;
     s.hero = hero_position(&s.heroes, key).map_or(0, |i| i + 1);
+    // "All the skins of this hero": the ones already installed included.
+    s.hide_installed = false;
     s.query.clear();
     ui.set_store_query("".into());
     reload(ui, app);
@@ -1385,6 +1387,9 @@ mod tests {
     #[test]
     fn thumbnails_kept_near_the_screen_only() {
         assert_eq!(thumb_range((0, 70), 500), 0..70);
+        assert_eq!(thumb_range((80, 160), 500), 80..160);
+        assert_eq!(thumb_range((60, 120), 40), 40..40);
+        assert_eq!(thumb_range((20, 120), 50), 20..50);
     }
 
     #[test]
@@ -1399,9 +1404,6 @@ mod tests {
         assert_eq!(hero_position(&heroes, "atlas"), Some(0));
         assert_eq!(hero_position(&heroes, "newhero"), Some(3));
         assert_eq!(hero_position(&heroes, "wraith"), None);
-        assert_eq!(thumb_range((80, 160), 500), 80..160);
-        assert_eq!(thumb_range((60, 120), 40), 40..40);
-        assert_eq!(thumb_range((20, 120), 50), 20..50);
     }
 
     #[test]
