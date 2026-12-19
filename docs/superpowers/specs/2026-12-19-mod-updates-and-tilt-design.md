@@ -14,7 +14,7 @@ The app already checks GameBanana once per launch (`store::check_updates`) but o
 
 ## Tilted cards
 Measured on the user's reference video, frame by frame: no easing at all. A card appears at once, holds a pose for about 0.55 s, then cuts to another angle, between about -6 and +4 degrees. The text turns with the card.
-- Only on Play (always, while it can be clicked) and on the sidebar tabs (the active one and the hovered one). Nothing else moves.
+- Only while the pointer is over Play or a sidebar tab (user's decision, 2026-12-19: always moving was too much). At rest nothing moves: Play and the active tab keep one still tilted pose.
 - Stops while Deadlock runs.
 - The software renderer cannot rotate elements: the card is a `Tilt` path, the label an SVG `<text>` image rotated in Rust. Icons stay upright and follow the slope.
 

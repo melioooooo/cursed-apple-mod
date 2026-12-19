@@ -14,7 +14,7 @@
 
 - No new crate. No version bump, tag, push or release.
 - Every `@tr` text in English with a French entry in `i18n/fr/LC_MESSAGES/cursed-apple-mod.po` (a test checks it). French: "mods", "Boutique", tutoiement-free short sentences like the existing entries.
-- Only Play and the sidebar tabs are animated. The page background does not change.
+- Only the hovered Play or sidebar tab is animated; nothing moves at rest. The page background does not change.
 - Flat look: no rounded corners, glow, blur, pulsing dot. Colours from `Theme`.
 - Builds: one cargo at a time, `nice -n 19 cargo ... -j 3` (4 cores, 7 GB RAM).
 - Never touch the real game or the real app data: run the app only with temporary `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME` and `CURSED_GAME_DIR` set to a fake game folder.
@@ -68,6 +68,8 @@
 - [ ] **Step 1: Failing tests** for `svg`: the result holds `width`/`height` as given, `rotate(-3` for angle -3.0, and `font-family="Reaver`; text `A & <B>` comes out as `A &amp; &lt;B&gt;`; numbers use a dot whatever the locale.
 - [ ] **Step 2:** Run, see them fail.
 - [ ] **Step 3: Implement** `svg`: white `<text>`, weight 900, font-family `Reaver, sans-serif`, vertically centred, rotated around the centre of the box. Load with `slint::Image::load_from_svg_data`; on an error fall back to an empty image and one log line. Slint colours it with `colorize`. Check that the text really uses the fonts registered in `assets::load_fonts` (Slint resolves SVG text through its shared collection), and that a label made before the fonts were loaded is not kept in the cache: clear it when fonts are loaded.
+> **Change from the user (2026-12-19), wins over anything below:** the pose steps run ONLY on the element under the pointer (Play or one tab). At rest, Play and the active tab hold one still tilted pose and idle tabs are flat; the timer is stopped when nothing is hovered.
+
 - [ ] **Step 4: Poses.** In `Sidebar`, one `Timer` of 550ms steps `pose` through 0..3 (`running` only when the game does not run). Angles, in degrees: tabs `[-3, 1.6, -1.8, 2.6]`, Play `[-4, 2, -2.6, 3.2]`. NO `animate` on angle, position or label: hard cuts, as measured on the game. A tab gets its first pose at once when it becomes active or hovered; tabs use `pose + index` so that two of them never move in step.
 - [ ] **Step 5: Cards.** Active and hovered tabs, and Play while `can-play`, draw `Tilt` plus the rotated label at the same angle; the icon stays upright and shifts in y to follow the slope. Drop the old hover slide of the row and the "straight on hover" angle of Play; keep the colour changes and icon press effect. Idle tabs stay flat and plain. Keep the card inside its row and the label inside the card, badge readable, at full and `tight` heights, sidebar open and folded (a folded sidebar shows no label). The text must stay available to screen readers (`accessible-label`).
 - [ ] **Step 6:** Full checks. Then capture the debug app (temporary profile, fake game folder so that Play is active) at 1200x680, 860x480 and 1200x480: several moments apart by 550ms, so that at least three poses show, plus a hovered tab if the capture aids allow it. LOOK at the pictures: text centred on the card, same angle, nothing cut. Put the paths in the report. Measure idle CPU over 20 s with the animation running and report it.
