@@ -43,6 +43,8 @@ pub struct StoreState {
     categories: Vec<(u64, String)>,
     skins_id: Option<u64>,
     heroes: Vec<(u64, String)>,
+    /// A hero asked for by the library before the hero list arrived.
+    wanted_hero: Option<String>,
     summaries: Vec<ModSummary>,
     profile: Option<ModProfile>,
     checked: Vec<bool>,
@@ -147,6 +149,16 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             app.store.hero = index.max(0) as usize;
             reload(&weak.unwrap(), &mut app);
+        }
+    });
+    ui.on_store_find_hero({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move |key| {
+            // "" is every hero, "misc" no hero: the store stays as it was.
+            if key.is_empty() || key == "misc" {
+                return;
+            }
+            show_hero_skins(&weak.unwrap(), &mut state.borrow_mut(), &key);
         }
     });
     ui.on_store_retry({
@@ -278,6 +290,9 @@ pub fn start(ui: &AppWindow, app: &mut App) {
             app.store.skins_id = skins_id;
             app.store.heroes = heroes;
             show_filters(ui, app);
+            if let Some(key) = app.store.wanted_hero.take() {
+                show_hero_skins(ui, app, &key);
+            }
         });
     });
     check_updates(ui, app);
@@ -340,8 +355,36 @@ fn show_filters(ui: &AppWindow, app: &App) {
     ui.set_store_hide_installed(s.hide_installed);
 }
 
+/// The Skins section filtered on one hero (a library hero key). Waits for the
+/// hero list when it has not arrived yet.
+fn show_hero_skins(ui: &AppWindow, app: &mut App, key: &str) {
+    let Some(skins) = app.store.skins_id else {
+        app.store.wanted_hero = Some(key.to_string());
+        return;
+    };
+    let s = &mut app.store;
+    s.audio = false;
+    s.category = skins;
+    s.hero = hero_position(&s.heroes, key).map_or(0, |i| i + 1);
+    s.query.clear();
+    ui.set_store_query("".into());
+    reload(ui, app);
+}
+
+/// Where a library hero key sits in GameBanana's hero list, codenames and
+/// spelling aside (`mo_krill` is "Mo & Krill").
+fn hero_position(heroes: &[(u64, String)], key: &str) -> Option<usize> {
+    let wanted = classify::canonical_hero(key);
+    heroes.iter().position(|(_, name)| match wanted {
+        Some(hero) => classify::canonical_hero(name) == Some(hero),
+        None => crate::assets::hero_key(name) == crate::assets::hero_key(key),
+    })
+}
+
 /// Start the list over (filters or search changed).
 fn reload(ui: &AppWindow, app: &mut App) {
+    // Any filter the user picks wins over a hero still waiting for its list.
+    app.store.wanted_hero = None;
     app.store.generation += 1;
     app.store.page = 0;
     // The view stays: the grid reports it again whenever it moves.
@@ -1342,6 +1385,20 @@ mod tests {
     #[test]
     fn thumbnails_kept_near_the_screen_only() {
         assert_eq!(thumb_range((0, 70), 500), 0..70);
+    }
+
+    #[test]
+    fn library_hero_found_in_gamebanana_list() {
+        let heroes: Vec<(u64, String)> = ["Abrams", "Mo & Krill", "Lady Geist", "Newhero"]
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (i as u64, n.to_string()))
+            .collect();
+        assert_eq!(hero_position(&heroes, "mo & krill"), Some(1));
+        assert_eq!(hero_position(&heroes, "lady geist"), Some(2));
+        assert_eq!(hero_position(&heroes, "atlas"), Some(0));
+        assert_eq!(hero_position(&heroes, "newhero"), Some(3));
+        assert_eq!(hero_position(&heroes, "wraith"), None);
         assert_eq!(thumb_range((80, 160), 500), 80..160);
         assert_eq!(thumb_range((60, 120), 40), 40..40);
         assert_eq!(thumb_range((20, 120), 50), 20..50);

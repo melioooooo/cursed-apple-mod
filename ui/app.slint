@@ -442,6 +442,8 @@ export component AppWindow inherits Window {
     callback store-set-sort(int);
     callback store-set-category(int);
     callback store-set-hero(int);
+    // The library's "Find mods for …": that hero's skins (a library hero key).
+    callback store-find-hero(string);
     callback store-set-kind(string);
     callback store-set-hide(bool);
     callback store-clear-filters();
@@ -653,7 +655,10 @@ export component AppWindow inherits Window {
                 update(id) => { root.update-mod(id); }
                 put-first(id) => { root.put-first(id); }
                 toggle(id) => { root.toggle(id); }
-                find-more => { root.page = 2; }
+                find-more => {
+                    root.store-find-hero(root.lib-hero);
+                    root.page = 2;
+                }
                 open(id) => { root.open-mod(id); }
                 update-all => { root.update-all(); }
             } }
