@@ -340,8 +340,9 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        // Update offer: one click downloads, checks and restarts.
-        if root.open && root.update-version != "": Rectangle {
+        // Update offer: one click downloads, checks and restarts. Folded,
+        // it stays as an icon: a folded sidebar must not hide an update.
+        if root.update-version != "": Rectangle {
             height: root.update-state == 0 ? 40px : 48px;
             animate height { duration: 200ms; easing: ease-out; }
             Tilt {
@@ -362,8 +363,15 @@ export component Sidebar inherits Rectangle {
                 height: parent.height;
                 alignment: center;
                 spacing: 6px;
-                Text {
-                    text: root.update-state == 0 ? @tr("Get version {}", root.update-version)
+                if !root.open && root.update-state == 0: Icon {
+                    x: (parent.width - self.width) / 2 - 7px;
+                    source: @image-url("icons/refresh.svg");
+                    size: 18px;
+                    color: Theme.link;
+                }
+                if root.open || root.update-state > 0: Text {
+                    text: !root.open ? (root.update-state == 1 ? @tr("{} %", root.update-progress) : "…")
+                        : root.update-state == 0 ? @tr("Get version {}", root.update-version)
                         : root.update-state == 1 ? @tr("Downloading… {} %", root.update-progress)
                         : @tr("Restarting…");
                     color: root.update-state == 0 ? Theme.link : Theme.cream;

@@ -847,3 +847,6 @@ msgstr "La reprise a échoué : {}"
 
 msgid "No file dialog found: install kdialog or zenity."
 msgstr "Aucune fenêtre de choix de fichier trouvée : installe kdialog ou zenity."
+
+msgid "{} %"
+msgstr "{} %"

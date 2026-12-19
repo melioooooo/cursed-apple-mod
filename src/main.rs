@@ -592,18 +592,21 @@ fn check_app_update(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
     let weak = ui.as_weak();
+    // At launch, then every 6 hours: an app left open still hears of a release.
     std::thread::spawn(move || {
-        let Some(offer) = update::latest() else {
-            return;
-        };
-        log::line(&format!("update available: v{}", offer.version));
-        on_ui(&weak, move |ui, app| {
-            if app.updating {
-                return;
+        loop {
+            if let Some(offer) = update::latest() {
+                log::line(&format!("update available: v{}", offer.version));
+                on_ui(&weak, move |ui, app| {
+                    if app.updating {
+                        return;
+                    }
+                    ui.set_update_version(offer.version.clone().into());
+                    app.update_offer = Some(offer);
+                });
             }
-            ui.set_update_version(offer.version.clone().into());
-            app.update_offer = Some(offer);
-        });
+            std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
+        }
     });
 }
 
