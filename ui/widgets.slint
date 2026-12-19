@@ -34,7 +34,7 @@ export component Tilt inherits Path {
 export global Labels {
     // Bumped by Rust when fonts load, so every label is drawn again.
     in-out property <int> revision;
-    pure callback tilted(string, length, float, length, length, int) -> image;
+    pure callback tilted(string, length, float, length, length, bool, int) -> image;
     /// How far a `Tilt` card's middle line sits from the box's middle at
     /// `u` (0 left .. 1 right) of its width; y goes down. Icons follow it.
     public pure function drop(angle: float, u: float, w: length, h: length) -> length {
@@ -48,6 +48,7 @@ export component TiltLabel inherits Rectangle {
     in property <string> text;
     in property <length> font-size: 13px;
     in property <float> angle;
+    in property <bool> centered: false;
     in property <color> ink: Theme.black;
     // Read through the button or tab it sits in, not a second time here.
     Image {
@@ -55,7 +56,7 @@ export component TiltLabel inherits Rectangle {
         y: 0;
         width: parent.width;
         height: parent.height;
-        source: Labels.tilted(root.text, root.font-size, root.angle, self.width, self.height, Labels.revision);
+        source: Labels.tilted(root.text, root.font-size, root.angle, self.width, self.height, root.centered, Labels.revision);
         colorize: root.ink;
         image-fit: fill;
     }
@@ -204,6 +205,8 @@ export component TitleTag inherits Rectangle {
     preferred-width: ghost.preferred-width + 52px;
     preferred-height: ghost.preferred-height + 32px;
     min-width: 60px;
+    // Only the width may shrink.
+    min-height: ghost.preferred-height + 32px;
     horizontal-stretch: 0;
     // Measures the title; never shown. Same lettering as the image.
     ghost := Text {
@@ -220,10 +223,11 @@ export component TitleTag inherits Rectangle {
         paint: root.paint;
     }
     TiltLabel {
-        x: 26px;
+        x: 0;
         y: 0;
-        width: root.width - 52px;
+        width: root.width;
         height: root.height;
+        centered: true;
         text: root.text.to-uppercase();
         font-size: root.font-size;
         angle: -2.5;

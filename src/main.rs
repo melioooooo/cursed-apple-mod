@@ -368,7 +368,9 @@ fn main() -> Result<(), slint::PlatformError> {
     let ui = AppWindow::new()?;
     label::attach(&ui);
     ui.global::<Labels>()
-        .on_tilted(|text, size, angle, w, h, _revision| label::image(&text, size, angle, w, h));
+        .on_tilted(|text, size, angle, w, h, centered, _revision| {
+            label::image(&text, size, angle, w, h, centered)
+        });
     if let Some(listener) = instance {
         let weak = ui.as_weak();
         single::listen(listener, move |arg| {
