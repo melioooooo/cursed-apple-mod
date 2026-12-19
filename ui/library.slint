@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, FadeImage, Icon, Pip, SmoothFlick, Switch, TextField, Tilt } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Icon, Pip, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
 import { Alert } from "home.slint";
 
 export struct ModRow {
@@ -471,36 +471,10 @@ export component LibraryPage inherits Rectangle {
                             colorize: Theme.cream;
                         }
                     }
-                    if !(root.picked-hero && root.name-art.width > 0): Rectangle {
-                        height: name.preferred-height;
-                        // Hard drop shadow, then the name.
-                        Text {
-                            x: 4px;
-                            y: 5px;
-                            text: name.text;
-                            color: Theme.black;
-                            font-size: name.font-size;
-                            font-weight: name.font-weight;
-                            font-italic: name.font-italic;
-                            font-family: name.font-family;
-                            letter-spacing: name.letter-spacing;
-                            overflow: elide;
-                            width: parent.width - 4px;
-                        }
-                        name := Text {
-                            x: 0;
-                            y: 0;
-                            width: parent.width - 4px;
-                            text: root.hero-name.to-uppercase();
-                            color: Theme.cream;
-                            // A hero the game has no lettering for yet: its
-                            // poster font, as tall as the lettering.
-                            font-size: root.picked-hero ? 96px : clamp((root.width - root.panel - 64px) / 10, 32px, 52px);
-                            font-weight: root.picked-hero ? 700 : 900;
-                            font-italic: !root.picked-hero;
-                            font-family: root.picked-hero ? "VALVE Pulp" : Theme.font-family;
-                            letter-spacing: root.picked-hero ? -1px : 0px;
-                            overflow: elide;
+                    if !(root.picked-hero && root.name-art.width > 0): HorizontalLayout {
+                        alignment: start;
+                        TitleTag {
+                            text: root.hero-name;
                         }
                     }
                     HorizontalLayout {

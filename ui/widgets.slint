@@ -191,56 +191,43 @@ export component CrumpledPaper inherits Rectangle {
     }
 }
 
-/// Cream paper label torn along the bottom, for page titles.
-export component TornTag inherits Rectangle {
+/// Page title: a block tilted like the sidebar cards, hugging its text and
+/// never wider than the room the page gives it (the text shrinks then).
+export component TitleTag inherits Rectangle {
     in property <string> text;
-    in property <length> font-size: 34px;
-    in property <color> paint: Theme.cream;
-    width: label.preferred-width + 48px;
-    height: label.preferred-height + 34px;
-
-    Path {
-        property <float> w: max(1, self.width / 1px);
-        property <float> h: max(1, self.height / 1px);
-        property <float> dy: min(h / 3, abs(w * tan(-2.5deg)));
-        property <float> dx: abs(h * tan(-2.5deg));
-        viewbox-width: w;
-        viewbox-height: h;
-        fill: root.paint;
-        pure function px(u: float, v: float) -> float { return u * (w - dx) + v * dx; }
-        pure function py(u: float, v: float) -> float { return dy - u * dy + v * (h - dy); }
-        MoveTo { x: px(0, 0); y: py(0, 0); }
-        LineTo { x: px(1, 0); y: py(1, 0); }
-        LineTo { x: px(1, 0.86); y: py(1, 0.86); }
-        LineTo { x: px(1.0, 1.0); y: py(1.0, 1.0); }
-        LineTo { x: px(0.9375, 0.88); y: py(0.9375, 0.88); }
-        LineTo { x: px(0.875, 1.0); y: py(0.875, 1.0); }
-        LineTo { x: px(0.8125, 0.88); y: py(0.8125, 0.88); }
-        LineTo { x: px(0.75, 1.0); y: py(0.75, 1.0); }
-        LineTo { x: px(0.6875, 0.88); y: py(0.6875, 0.88); }
-        LineTo { x: px(0.625, 1.0); y: py(0.625, 1.0); }
-        LineTo { x: px(0.5625, 0.88); y: py(0.5625, 0.88); }
-        LineTo { x: px(0.5, 1.0); y: py(0.5, 1.0); }
-        LineTo { x: px(0.4375, 0.88); y: py(0.4375, 0.88); }
-        LineTo { x: px(0.375, 1.0); y: py(0.375, 1.0); }
-        LineTo { x: px(0.3125, 0.88); y: py(0.3125, 0.88); }
-        LineTo { x: px(0.25, 1.0); y: py(0.25, 1.0); }
-        LineTo { x: px(0.1875, 0.88); y: py(0.1875, 0.88); }
-        LineTo { x: px(0.125, 1.0); y: py(0.125, 1.0); }
-        LineTo { x: px(0.0625, 0.88); y: py(0.0625, 0.88); }
-        LineTo { x: px(0.0, 1.0); y: py(0.0, 1.0); }
-        LineTo { x: px(0, 0.89); y: py(0, 0.89); }
-        Close { }
-    }
-    label := Text {
-        x: 24px;
-        y: 12px;
+    in property <length> font-size: 30px;
+    in property <brush> paint: Theme.cream;
+    in property <color> ink: Theme.black;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    // Preferred, not fixed: the page's layout shrinks it when room is short.
+    preferred-width: ghost.preferred-width + 52px;
+    preferred-height: ghost.preferred-height + 32px;
+    min-width: 60px;
+    horizontal-stretch: 0;
+    // Measures the title; never shown. Same lettering as the image.
+    ghost := Text {
+        visible: false;
+        min-width: 0px;
         text: root.text.to-uppercase();
-        color: Theme.black;
         font-size: root.font-size;
-        font-family: Theme.font-family;
         font-weight: 900;
-        letter-spacing: 0.5px;
+        font-family: Theme.font-family;
+        letter-spacing: 1px;
+    }
+    Tilt {
+        angle: -2.5;
+        paint: root.paint;
+    }
+    TiltLabel {
+        x: 26px;
+        y: 0;
+        width: root.width - 52px;
+        height: root.height;
+        text: root.text.to-uppercase();
+        font-size: root.font-size;
+        angle: -2.5;
+        ink: root.ink;
     }
 }
 
@@ -348,9 +335,8 @@ export component PageTitle inherits HorizontalLayout {
     in property <string> text;
     alignment: start;
     horizontal-stretch: 1;
-    TornTag {
+    TitleTag {
         text: root.text;
-        font-size: 26px;
     }
 }
 

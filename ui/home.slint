@@ -1,6 +1,6 @@
 import { Theme, Kinds } from "theme.slint";
 import { Reveal } from "glass.slint";
-import { ActionButton, FadeImage, Pip, SmoothFlick, Tilt, TornTag } from "widgets.slint";
+import { ActionButton, FadeImage, Pip, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
 import { Card, PicTile } from "cards.slint";
 
 export struct ProblemRow {
@@ -211,7 +211,7 @@ export component HomePage inherits Rectangle {
                     spacing: 16px;
                     HorizontalLayout {
                         alignment: start;
-                        TornTag {
+                        TitleTag {
                             font-size: 46px;
                             text: root.running ? @tr("In game")
                                 : root.state == 0 ? @tr("Checking…")
