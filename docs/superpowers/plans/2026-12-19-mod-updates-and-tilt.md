@@ -130,3 +130,76 @@
 - [ ] **Step 6:** French: "Du neuf dans Deadlock", "Du neuf dans l'appli", "Tout lire", "Ton loadout" (keep the existing entry if there is one), "Fraîchement sortis", "Voir la Boutique". Full checks.
 - [ ] **Step 7:** Capture Home at 1200x680, 860x480 and 1920x1040 in French: with active mods, with none, offline with a cache, offline without a cache; and scrolled to the bottom. LOOK at them. Measure RSS on Home 20 s after launch with a release build, before and after, nothing else running; over 50 MB, report it.
 - [ ] **Step 8: Commit** `feat: Home shows Deadlock news, app notes and new mods`.
+
+> **Tasks 6 to 13** fix the audit of 2026-12-19, kept out of git at `.superpowers/AUDIT-2026-12-19.md` (ids C1, A1... below). Read the named entries, confirm each against today's code before changing anything, and report any that no longer holds. Order: 2, 4, 5, 3, then 6 to 13.
+
+### Task 6: Placing mods in the game safely and only when needed (C1, C2, C3)
+
+**Files:** `src/library.rs`, `src/gameinfo.rs`, `src/cfg.rs`, `src/config.rs`, `src/game.rs`, `src/health.rs`, `src/main.rs`, `src/store.rs`
+
+**Interfaces:** Produces `config::write_game_file(path: &Path, text: &str, build: Option<&str>) -> io::Result<()>` (temporary file beside it, fsync, rename), used by both writers of `gameinfo.gi`.
+
+- [ ] Failing tests first: a copy that fails at the third mod leaves no truncated or unknown `pakNN`, and the next `sync` repairs everything; a stop between placing and saving leaves nothing orphaned; a `sync` with nothing to change touches no file (same inode and mtime); switching one mod off removes or moves only what must change, and load order stays right; foreign paks are never touched; a failed `gameinfo.gi` write leaves the old file whole.
+- [ ] `sync`: record the planned slots before placing, copy to a `.tmp` name then rename, compare with what is already there, clean our own leftovers at launch.
+- [ ] `gameinfo.gi`: one writer; the backup is refreshed when the Steam build changes, and only from a file that does not hold our lines.
+- [ ] Mod updates check that the game is closed before downloading. One answer of `game::running()` is reused within one action.
+- [ ] Copies that take long (another disk) run off the UI thread with a visible state; hard links stay immediate. If this needs a wide rewrite of `App`, do the incremental `sync` only and report it.
+- [ ] Commit `fix: place mods safely, and only the ones that changed`.
+
+### Task 7: Never lose a mod (C5, C6, C7, C8, C9)
+
+**Files:** `src/library.rs`, `src/dmm.rs`, `src/main.rs`, `ui/app.slint`, `.po`
+
+- [ ] Failing tests first: add A, remove A, add B, then restoring A works and removing B keeps A in the trash; an error while removing, adding, restoring or adopting leaves either the old state or the new one, never a half; an interrupted update (`store/<id>.old`) is recovered at launch.
+- [ ] `local-N` ids skip the ones in the trash; a trash entry is never overwritten.
+- [ ] Unreadable `library.json` with a readable `.bak`: a panel offers "Restore my last list" or "Start empty"; without one, the list is rebuilt from `store/`, and our old paks leave `addons/`.
+- [ ] Sweep at launch: `cache/downloads`, `cache/import`, `.new`, `.part`, `.tmp`, only ours, never while a download runs.
+- [ ] Commit `fix: removed, restored and interrupted mods are never lost`.
+
+### Task 8: Ask before applying what comes from someone else
+
+The full text is kept with the audit, out of git, until it is done. In short: a shared file or a link shows what it contains, and nothing is applied before the player agrees.
+
+### Task 9: First launch, offline and wording (A3, A4, A6, A7, A8, A10, C10, C12, C13)
+
+- [ ] "Browse" beside the game folder in onboarding and Settings (kdialog or zenity `--directory`, PowerShell folder dialog), with the usual Steam path as a hint.
+- [ ] Offline: the sheet of an installed mod shows its name, picture and controls from the library, and "GameBanana cannot be reached" instead of the raw error; the Store shows one clear message, not the "nothing on the counter" one. The offline notice leaves by itself after a few seconds.
+- [ ] System errors shown to the player get a sentence in their language; the raw detail goes to the log.
+- [ ] FPS levels translated; the button says "Apply", and "Applied" once done; "12 active" with real plurals; tooltips on icon-only filters; jargon replaced by plain words.
+- [ ] App updater: only GitHub hosts, `CURSED_UPDATE_API` in debug builds only, a failed Windows update is reported at the next launch. Windows opens links without `cmd`. The zenity filter follows its documented syntax.
+- [ ] Commit `fix: clearer first launch, offline pages and messages`.
+
+### Task 10: One design system (audit section 2)
+
+**Files:** all of `ui/`, `docs/DESIGN.md` (new, one page)
+
+- [ ] `Theme`: the spacing scale, text scale, three durations, one easing, one scrim and the tilt angles of audit 2.6; every literal outside it moves to the nearest step. Page titles follow Task 4.
+- [ ] Merge: one `Chip`, one `Message`, one `Panel`, one `Modal` (scrim, Escape), used everywhere the audit lists. Delete `Glass`, `TileCard`, the ten aliases and every unused token.
+- [ ] States written once for buttons, chips and switches: hover, pressed, disabled, focus.
+- [ ] FPS, Share, Settings and onboarding move to the tilted look; no rounded card, bounce or pulse is left. The failing contrasts of audit 2.5 reach 4.5:1.
+- [ ] Captures of every page, panel and onboarding step before and after; LOOK at them. Commit `refactor: one design system for the whole app`.
+
+### Task 11: Responsive everywhere (A1, A2)
+
+**Files:** all of `ui/`, `tools/shots.sh` (new)
+
+- [ ] `tools/shots.sh`: builds test profiles (0, 3 and 60 mods over 7 types, long names) and captures every page, panel, sheet and onboarding step at 860x480, 910x512, 1200x680, 1366x768, 1600x900, 1920x1040 and 2560x1400, French and English, sidebar open and folded. Temporary profiles, fake game folder.
+- [ ] My mods: drop the type count row (the filters below say the same, with the counts moved into them); filters wrap; search, "Add from my PC" and every switch stay inside at all sizes; at 910x512 at least three mods show; hero names never overlap.
+- [ ] Every page: no element wider than its page, no bar covering content (FPS bar, notices, download dock), scrolling wherever content is taller. Short windows spend their height on content, not on headings.
+- [ ] Large windows: more columns and larger pictures up to a sensible line length, no lone column in an empty page.
+- [ ] Mod sheet: with many files, "Type of mod" keeps its height and everything can be scrolled to. Sidebar: Play and "No mods" whole at 860x480.
+- [ ] Resizing a running window through these sizes leaves nothing stale. LOOK at the captures, list them all in the report. Commit `feat: every page adapts to its window`.
+
+### Task 12: Keyboard and screen reader (A5)
+
+- [ ] Tab and Shift+Tab reach every control in reading order, Enter and Space press it, arrows move inside lists and grids, the focus ring shows for the keyboard only. Panels keep the focus inside and give it back.
+- [ ] Role, name and state on every control. "Reduce motion" in Settings: cards hold one pose, fades are off.
+- [ ] Commit `feat: the whole app works from the keyboard`.
+
+### Task 13: Upkeep (audit 3.3 and batch 8)
+
+- [ ] Window size and place remembered, and brought back on screen when the display changed.
+- [ ] `src/main.rs` `wire()` split into one function per page and `src/store.rs` into page, sheet and downloads: code moved, not changed.
+- [ ] `SECURITY.md`, `rust-toolchain.toml`, a `cargo audit` CI job. README, `docs/STATUS.md` and the handoff updated, including the user's checklist for real Windows and the real game.
+- [ ] RSS measured on a release build against v0.3.2, Home, My mods and Store.
+- [ ] Commit `chore: upkeep after the audit`.

@@ -41,3 +41,11 @@ Today Home only says that everything is fine: with no mod on, more than half of 
 - Just released: the newest GameBanana mods, four at most; a click opens the mod's sheet. With an empty loadout they take its place.
 - Offline: the last news are kept on disk. A block with nothing to show disappears.
 - Style: the still tilted blocks; nothing loops. RAM target unchanged (about 50 MB).
+
+## Whole audit and responsive layout (added 2026-12-19, asked by the user)
+Everything the audit of 2026-12-19 found gets fixed, and every part of the app adapts to its window. Rules that decide the open points:
+- Player data comes first: no operation may lose a mod, a setting or a game file when it fails halfway.
+- Anything coming from someone else (a `.cursed` file, a 1-click link) is shown before it is applied.
+- One design system, the tilted "La planque" look, on all pages, onboarding included. No rounded card, bounce, pulse or glow.
+- Responsive: from 860x480 to 2560x1400 logical pixels, at any size in between, sidebar open or folded, in French and English, with 0, 3 and 60 mods: nothing cut, overlapping or out of reach, and large windows use their room.
+- Out of reach here: real Windows, the real game, code signing. They stay on the user's checklist.
