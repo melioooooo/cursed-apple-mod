@@ -44,6 +44,7 @@ export component SettingsPage inherits Rectangle {
     in property <string> data-path: "";
     in property <string> cache-path: "";
     in property <string> version: "";
+    in property <string> game-build: "";
     in-out property <bool> advanced: false;
     callback open-log;
     callback apply-game-path(string);
@@ -132,7 +133,7 @@ export component SettingsPage inherits Rectangle {
             alignment: start;
             spacing: Theme.space-m;
             Text {
-                text: "Cursed Apple's Mods " + root.version;
+                text: "Cursed Apple's Mods " + root.version + (root.game-build != "" ? "  ·  " + @tr("Deadlock build {}", root.game-build) : "");
                 color: Theme.muted;
                 font-size: 11px;
                 font-family: Theme.font-family;

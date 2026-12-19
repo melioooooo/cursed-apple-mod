@@ -28,6 +28,12 @@ pub struct Settings {
     /// Deadlock's Steam build last seen, to tell the player after a game update.
     #[serde(default)]
     pub last_build: Option<String>,
+    /// Last build declared good by `compat.json`, kept for offline launches.
+    #[serde(default)]
+    pub tested_build: Option<u64>,
+    /// Build the player was already warned about when pressing Play.
+    #[serde(default)]
+    pub warned_build: Option<String>,
 }
 
 /// Keep a copy of `target` next to it as `<name>.bak`, unless it is absent.
@@ -177,9 +183,19 @@ mod tests {
             sidebar_folded: true,
             last_seen: Some("0.2.0".into()),
             last_build: Some("27334807".into()),
+            tested_build: Some(27334807),
+            warned_build: Some("27334808".into()),
         };
         settings.save(tmp.path()).unwrap();
         assert_eq!(Settings::load(tmp.path()).unwrap(), Some(settings));
+    }
+
+    #[test]
+    fn old_settings_load_without_the_compat_fields() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(tmp.path().join("settings.json"), r#"{"last_build": "1"}"#).unwrap();
+        let s = Settings::load(tmp.path()).unwrap().unwrap();
+        assert_eq!((s.tested_build, s.warned_build), (None, None));
     }
 
     #[test]

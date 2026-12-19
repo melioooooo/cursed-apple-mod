@@ -14,7 +14,7 @@ import { SharePage } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 import { ModSheet } from "sheet.slint";
-import { UpdatePrompt, UpdateRow } from "updates.slint";
+import { UntestedPrompt, UpdatePrompt, UpdateRow } from "updates.slint";
 import { ScrollView } from "std-widgets.slint";
 
 
@@ -264,6 +264,9 @@ export component AppWindow inherits Window {
     callback update-all();
     in-out property <[UpdateRow]> update-rows;
     in-out property <bool> updates-open: false;
+    // Play pressed with mods on and an untested Deadlock build.
+    in-out property <bool> untested-open: false;
+    callback untested-answer(bool);
     callback set-sidebar(bool);
     in-out property <[string]> profile-names: ["Principal"];
     in-out property <int> profile: 0;
@@ -375,6 +378,7 @@ export component AppWindow inherits Window {
     in-out property <int> update-state: 0;
     in-out property <int> update-progress: 0;
     in-out property <string> version: "";
+    in-out property <string> game-build: "";
     callback start-update();
     callback open-log();
 
@@ -516,6 +520,11 @@ export component AppWindow inherits Window {
                 }
                 if (root.updates-open && !root.detail-open) {
                     root.updates-open = false;
+                    keys.focus();
+                    return accept;
+                }
+                if (root.untested-open && !root.updates-open && !root.detail-open) {
+                    root.untested-open = false;
                     keys.focus();
                     return accept;
                 }
@@ -734,6 +743,7 @@ export component AppWindow inherits Window {
                 data-path: root.data-path;
                 cache-path: root.cache-path;
                 version: root.version;
+                game-build: root.game-build;
                 open-log => { root.open-log(); }
                 apply-game-path(path) => {
                     root.apply-game-path(path);
@@ -1041,6 +1051,18 @@ export component AppWindow inherits Window {
         }
         later => {
             root.updates-open = false;
+            keys.focus();
+        }
+    }
+
+    if root.untested-open && !root.first-run && root.whats-new == "" && !root.updates-open && !root.detail-open: UntestedPrompt {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        answer(vanilla) => {
+            root.untested-open = false;
+            root.untested-answer(vanilla);
             keys.focus();
         }
     }

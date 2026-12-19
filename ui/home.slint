@@ -204,6 +204,7 @@ export component HomePage inherits Rectangle {
         if (p.code == "gameinfo-unknown") { return @tr("A game update changed gameinfo.gi in a way this version cannot patch: mods are off for now. Look for an app update."); }
         if (p.code == "steam-updating") { return @tr("Steam is updating Deadlock: wait for it to finish, mods are put back when you play."); }
         if (p.code == "quick-exit") { return @tr("Deadlock closed less than a minute after starting. If it crashed, try “No mods”, then switch your mods back on a few at a time to find the culprit."); }
+        if (p.code == "game-untested") { return @tr("Deadlock was updated and this version of the app has not been checked with it yet. Mods may cause problems: we advise playing without mods until the next release."); }
         // "outdated": the subject is how many mods.
         return @tr("{n} mod is older than the last game update: check it in game." | "{n} mods are older than the last game update: check them in game." % p.subject.to-float());
     }

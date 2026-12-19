@@ -66,9 +66,13 @@ The app opens `cursed-apple-mod:` links: it registers itself for them on its fir
 - `game/citadel/gameinfo.gi` — mod loading and your FPS settings, with a copy kept as `gameinfo.gi.cursed-backup`. After taking over from Deadlock Mod Manager, its compatibility pack is switched off there.
 - Its own data: `~/.local/share/cursed-apple-mod/` and `~/.cache/cursed-apple-mod/` on Linux, `%APPDATA%\cursed-apple-mod\` and `%LOCALAPPDATA%\cursed-apple-mod\` on Windows. Removed mods wait in `trash/` inside the data folder for 7 days. On the first launch with Deadlock installed, the app imports the hero portraits and the game fonts into `assets/` in its data folder, so they keep working on later launches even before the game folder is checked.
 
-It only talks to GameBanana, and to GitHub: once per launch to see whether a newer version is out, after an update to read its release notes, and when you click **Get version X** to download the update and its checksums. No account, no telemetry. What the app did and the errors it met go to `cursed-apple-mod.log` in its cache folder (*Settings → Open the log*), kept under ~1 MB; attach it to a bug report.
+It only talks to GameBanana, and to GitHub: once per launch to see whether a newer version is out and which Deadlock build was last checked (`compat.json`), after an update to read its release notes, and when you click **Get version X** to download the update and its checksums. No account, no telemetry. What the app did and the errors it met go to `cursed-apple-mod.log` in its cache folder (*Settings → Open the log*), kept under ~1 MB; attach it to a bug report.
 
 **Undo everything:** disable your mods in the app, then in Steam use *Verify integrity of game files* to get a clean `gameinfo.gi`, and uninstall the app (Linux: `cursed-apple-mod-uninstall`; Windows: *Settings → Apps*). Uninstalling keeps your mods and settings; delete the app's two folders yourself, or run `cursed-apple-mod-uninstall --purge` on Linux, to remove them too.
+
+## After a Deadlock update
+
+For the maintainer. The app reads `compat.json` on master (the last Deadlock build someone checked) and warns players whose installed build is newer. Play a match with mods on the new build (*Settings* shows the build number), then edit `tested_build` in `compat.json` on GitHub. No release needed.
 
 ## Build
 

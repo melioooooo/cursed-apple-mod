@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, SmoothFlick } from "widgets.slint";
+import { ActionButton, SmoothFlick, TitleTag } from "widgets.slint";
 
 export struct UpdateRow {
     id: string,
@@ -99,6 +99,57 @@ export component UpdatePrompt inherits Rectangle {
                     primary: true;
                     active: !root.busy;
                     clicked => { root.update-all(); }
+                }
+            }
+        }
+    }
+}
+
+/// Play with mods on, Deadlock newer than the last tested build: asked once
+/// per build. Same veil and block as the update panel.
+export component UntestedPrompt inherits Rectangle {
+    callback answer(bool);
+
+    Rectangle {
+        background: #000000aa;
+        TouchArea { }
+    }
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: max(20px, (root.height - self.height) / 2);
+        width: min(480px, root.width - 80px);
+        height: body.preferred-height;
+        background: Theme.char;
+        border-width: 1px;
+        border-color: Theme.smoke;
+        body := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            HorizontalLayout {
+                alignment: start;
+                TitleTag {
+                    text: @tr("Deadlock was just updated");
+                    font-size: 20px;
+                }
+            }
+            Text {
+                text: @tr("Deadlock was updated and this version of the app has not been checked with it yet. Mods may cause problems: we advise playing without mods until the next release.");
+                color: Theme.cream;
+                font-size: 14px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                ActionButton {
+                    label: @tr("Play with my mods");
+                    clicked => { root.answer(false); }
+                }
+                ActionButton {
+                    label: @tr("Play without mods");
+                    primary: true;
+                    clicked => { root.answer(true); }
                 }
             }
         }

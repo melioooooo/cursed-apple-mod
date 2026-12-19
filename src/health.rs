@@ -38,6 +38,8 @@ pub enum Code {
     SteamUpdating,
     /// Deadlock closed soon after Play with mods on: maybe one makes it crash.
     QuickExit,
+    /// Deadlock is newer than the last build `compat.json` declares checked.
+    GameUntested,
 }
 
 impl Code {
@@ -53,6 +55,7 @@ impl Code {
                 | Code::GameinfoUnknown
                 | Code::SteamUpdating
                 | Code::QuickExit
+                | Code::GameUntested
         )
     }
 
@@ -72,6 +75,7 @@ impl Code {
             Code::GameinfoUnknown => "gameinfo-unknown",
             Code::SteamUpdating => "steam-updating",
             Code::QuickExit => "quick-exit",
+            Code::GameUntested => "game-untested",
         }
     }
 }
@@ -343,6 +347,12 @@ mod tests {
     use crate::classify::Kind;
 
     const GI: &str = "\"GameInfo\"\n{\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame\tcitadel\n\t\t}\n\t}\n\tConVars\n\t{\n\t}\n}\n";
+
+    #[test]
+    fn untested_game_never_blocks() {
+        assert!(!Code::GameUntested.blocking());
+        assert_eq!(Code::GameUntested.id(), "game-untested");
+    }
 
     #[test]
     fn finds_then_repairs_without_deleting() {

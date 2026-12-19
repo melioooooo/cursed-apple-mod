@@ -886,3 +886,18 @@ msgstr "Ferme Deadlock pour mettre à jour tes mods."
 
 msgid "Could not check your mods for updates. Are you online?"
 msgstr "Impossible de vérifier les mises à jour de tes mods. Es-tu en ligne ?"
+
+msgid "Deadlock was just updated"
+msgstr "Deadlock vient d'être mis à jour"
+
+msgid "Deadlock was updated and this version of the app has not been checked with it yet. Mods may cause problems: we advise playing without mods until the next release."
+msgstr "Deadlock a été mis à jour et cette version de l'app n'a pas encore été testée avec. Les mods peuvent poser problème : on te conseille de jouer sans mods jusqu'à la prochaine version."
+
+msgid "Play with my mods"
+msgstr "Jouer avec mes mods"
+
+msgid "Play without mods"
+msgstr "Jouer sans mods"
+
+msgid "Deadlock build {}"
+msgstr "Build Deadlock {}"

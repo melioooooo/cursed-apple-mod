@@ -8,6 +8,7 @@ mod assets;
 mod audio;
 mod cfg;
 mod classify;
+mod compat;
 mod config;
 #[cfg(target_os = "linux")]
 mod desktop;
@@ -788,6 +789,18 @@ fn check_app_update(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     std::thread::spawn(move || {
         loop {
             refresh_news(&weak);
+            if let Some(tested) = compat::fetch() {
+                on_ui(&weak, move |ui, app| {
+                    if app.settings.tested_build == Some(tested) {
+                        return;
+                    }
+                    app.settings.tested_build = Some(tested);
+                    if let Err(e) = app.settings.save(&app.data) {
+                        app.say_error("save-failed", e.to_string());
+                    }
+                    run_check(ui, app, false);
+                });
+            }
             if let Some(offer) = update::latest() {
                 log::line(&format!("update available: v{}", offer.version));
                 on_ui(&weak, move |ui, app| {
@@ -1015,6 +1028,12 @@ fn draw_brand(ui: &AppWindow) {
     ui.set_brand_wordmark(wordmark);
 }
 
+/// The installed Deadlock build when it is newer than the last tested one.
+fn untested_build(app: &App) -> Option<String> {
+    let build = game::steam_state(app.game.as_ref()?)?.build;
+    compat::untested(&build, app.settings.tested_build).then_some(build)
+}
+
 /// Check the mods off the UI thread, then show the result on the home page.
 /// With `then_play`, start the game when nothing blocks it.
 fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
@@ -1039,6 +1058,14 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             if app.quick_exit {
                 found.push(health::Problem {
                     code: health::Code::QuickExit,
+                    subject: String::new(),
+                    other: String::new(),
+                    id: String::new(),
+                });
+            }
+            if untested_build(app).is_some() {
+                found.push(health::Problem {
+                    code: health::Code::GameUntested,
                     subject: String::new(),
                     other: String::new(),
                     id: String::new(),
@@ -1200,6 +1227,14 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         move |force| {
             let Some(ui) = weak.upgrade() else { return };
             let mut app = state.borrow_mut();
+            // Steam may have updated since launch: read the build again.
+            if app.lib.mods.iter().any(|m| m.enabled)
+                && let Some(build) = untested_build(&app)
+                && app.settings.warned_build.as_ref() != Some(&build)
+            {
+                ui.set_untested_open(true);
+                return;
+            }
             if force {
                 launch_game(&ui, &mut app);
             } else {
@@ -1218,6 +1253,27 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                     }
                 }
                 run_check(&ui, &mut app, true);
+            }
+        }
+    });
+
+    // The panel's two buttons: remember the build, then take the usual path.
+    ui.on_untested_answer({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |vanilla| {
+            let Some(ui) = weak.upgrade() else { return };
+            {
+                let mut app = state.borrow_mut();
+                app.settings.warned_build = untested_build(&app);
+                if let Err(e) = app.settings.save(&app.data) {
+                    app.say_error("save-failed", e.to_string());
+                }
+            }
+            if vanilla {
+                ui.invoke_play_vanilla();
+            } else {
+                ui.invoke_play(false);
             }
         }
     });
@@ -2976,6 +3032,8 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     ui.set_data_path(app.data.display().to_string().into());
     ui.set_cache_path(app.cache.display().to_string().into());
     ui.set_version(env!("CARGO_PKG_VERSION").into());
+    let build = app.game.as_ref().and_then(game::steam_state);
+    ui.set_game_build(build.map(|s| s.build).unwrap_or_default().into());
 }
 
 fn system_language() -> String {
