@@ -9,6 +9,21 @@ use slint::{Rgba8Pixel, SharedPixelBuffer};
 
 const MAX_WIDTH: u32 = 320;
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
+/// Largest picture decoded, in pixels: the size is read before decoding.
+const MAX_PIXELS: u64 = 16_000_000;
+
+/// Decode `bytes`, unless the header declares more than `MAX_PIXELS`.
+fn open(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+    let (w, h) = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .into_dimensions()
+        .map_err(|e| e.to_string())?;
+    if u64::from(w) * u64::from(h) > MAX_PIXELS {
+        return Err(format!("picture too large ({w}x{h})"));
+    }
+    image::load_from_memory(bytes).map_err(|e| e.to_string())
+}
 
 /// Fetch `url` and decode it no wider than 320 px, keeping the aspect ratio.
 /// Nothing is written to disk.
@@ -36,7 +51,7 @@ pub fn cover_fresh(
 }
 
 fn fill(bytes: &[u8], width: u32, height: u32) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
-    let image = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    let image = open(bytes)?;
     let fitted = image
         .resize_to_fill(width, height, image::imageops::FilterType::CatmullRom)
         .to_rgba8();
@@ -96,7 +111,10 @@ fn cached_bytes(url: &str, cache: &Path) -> Result<Vec<u8>, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             fs::create_dir_all(cache).map_err(|e| e.to_string())?;
             let bytes = fetch(url)?;
-            fs::write(&file, &bytes).map_err(|e| e.to_string())?;
+            // Written aside then renamed: never a half picture under its name.
+            let part = file.with_extension("part");
+            fs::write(&part, &bytes).map_err(|e| e.to_string())?;
+            fs::rename(&part, &file).map_err(|e| e.to_string())?;
             Ok(bytes)
         }
         Err(e) => Err(e.to_string()),
@@ -122,7 +140,7 @@ pub fn decode_bounded(
     bytes: &[u8],
     max_width: u32,
 ) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
-    let image = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    let image = open(bytes)?;
     let image = if image.width() > max_width {
         let height = (u64::from(image.height()) * u64::from(max_width) / u64::from(image.width()))
             .max(1) as u32;
@@ -171,6 +189,34 @@ pub fn blurred_snapshot(window: &slint::Window) -> Option<slint::Image> {
 
 #[cfg(test)]
 mod tests {
+    /// A PNG header that declares `w`×`h` pixels, with no pixel data.
+    fn png_header(w: u32, h: u32) -> Vec<u8> {
+        let mut ihdr = b"IHDR".to_vec();
+        ihdr.extend(w.to_be_bytes());
+        ihdr.extend(h.to_be_bytes());
+        ihdr.extend([8, 6, 0, 0, 0]);
+        let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+        out.extend(13u32.to_be_bytes());
+        out.extend(&ihdr);
+        out.extend(crc32fast::hash(&ihdr).to_be_bytes());
+        // An empty data chunk: the decoder reads dimensions up to there.
+        out.extend(0u32.to_be_bytes());
+        out.extend(b"IDAT");
+        out.extend(crc32fast::hash(b"IDAT").to_be_bytes());
+        out
+    }
+
+    #[test]
+    fn huge_pictures_are_refused_before_decoding() {
+        for result in [
+            fill(&png_header(9000, 9000), 232, 130),
+            decode_bounded(&png_header(9000, 9000), 320),
+        ] {
+            let e = result.unwrap_err();
+            assert!(e.contains("too large"), "{e}");
+        }
+    }
+
     use super::*;
 
     #[test]

@@ -12,6 +12,10 @@ const HOSTS: [&str; 3] = [
     "https://steamcommunity.com/",
 ];
 const EXCERPT: usize = 160;
+/// How much of a post is read for its excerpt.
+const INPUT: usize = 8192;
+/// The most of the feed that is read.
+const MAX_BYTES: u64 = 512 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Item {
@@ -20,6 +24,11 @@ pub struct Item {
     pub date: i64,
     pub image: Option<String>,
     pub excerpt: String,
+}
+
+/// Whether `url` is a page of Steam: the only addresses the app opens.
+pub fn allowed(url: &str) -> bool {
+    HOSTS.iter().any(|h| url.starts_with(h))
 }
 
 /// The three newest announcements of Valve's own feed; nothing on any error.
@@ -37,10 +46,7 @@ pub fn parse(text: &str) -> Vec<Item> {
             let contents = n["contents"].as_str().unwrap_or_default();
             Some(Item {
                 title: n["title"].as_str()?.trim().to_string(),
-                url: HOSTS
-                    .iter()
-                    .any(|h| url.starts_with(h))
-                    .then(|| url.to_string())?,
+                url: allowed(url).then(|| url.to_string())?,
                 date: n["date"].as_i64()?,
                 image: image_of(contents),
                 excerpt: excerpt_of(contents),
@@ -64,40 +70,61 @@ fn image_of(contents: &str) -> Option<String> {
 }
 
 /// The post's words with BBCode, `{PLACEHOLDERS}` and line breaks removed.
+/// Reads at most `INPUT` characters and stops once the excerpt is full.
 fn excerpt_of(contents: &str) -> String {
-    let mut text = contents.to_string();
-    while let Some(start) = text.find("[img]") {
-        let end = text[start..]
-            .find("[/img]")
-            .map_or(text.len(), |e| start + e + 6);
-        text.replace_range(start..end, "");
-    }
-    let chars: Vec<char> = text.chars().collect();
+    let chars: Vec<char> = contents.chars().take(INPUT).collect();
+    let starts = |i: usize, w: &str| {
+        w.chars()
+            .enumerate()
+            .all(|(k, c)| chars.get(i + k) == Some(&c))
+    };
     let mut out = String::new();
+    let mut count = 0;
+    let mut space = false;
     let mut i = 0;
-    while i < chars.len() {
-        let close = chars[i..].iter().position(|&c| c == ']' || c == '}');
-        let inner = |len: usize| chars[i + 1..i + len].iter().collect::<String>();
-        let skip = match (chars[i], close) {
-            ('\\', _) if matches!(chars.get(i + 1), Some('[' | ']')) => {
-                out.push(chars[i + 1]);
-                2
-            }
-            ('[', Some(n)) if n <= 40 && is_tag(&inner(n)) => n + 1,
-            ('{', Some(n)) if n <= 40 && is_placeholder(&inner(n)) => n + 1,
-            (c, _) => {
-                out.push(c);
-                1
-            }
+    while i < chars.len() && count <= EXCERPT {
+        // A tag or placeholder closes within 40 characters, or is plain text.
+        let close = || {
+            chars[i..]
+                .iter()
+                .take(41)
+                .position(|&c| c == ']' || c == '}')
         };
-        i += skip;
+        let inner = |n: usize| chars[i + 1..i + n].iter().collect::<String>();
+        let c = if starts(i, "[img]") {
+            i = (i..chars.len())
+                .find(|&j| starts(j, "[/img]"))
+                .map_or(chars.len(), |j| j + 6);
+            continue;
+        } else if chars[i] == '\\' && matches!(chars.get(i + 1), Some('[' | ']')) {
+            i += 1;
+            chars[i]
+        } else if let Some(n) = close().filter(|&n| {
+            (chars[i] == '[' && is_tag(&inner(n))) || (chars[i] == '{' && is_placeholder(&inner(n)))
+        }) {
+            i += n + 1;
+            continue;
+        } else {
+            chars[i]
+        };
+        i += 1;
+        if c.is_whitespace() {
+            space = !out.is_empty();
+            continue;
+        }
+        if space {
+            out.push(' ');
+            count += 1;
+            space = false;
+        }
+        out.push(c);
+        count += 1;
     }
-    let text = out.split_whitespace().collect::<Vec<_>>().join(" ");
-    if text.chars().count() <= EXCERPT {
-        return text;
+    if count <= EXCERPT {
+        return out;
     }
     // Cut on a character boundary, with a mark that something follows.
-    text.chars().take(EXCERPT - 1).collect::<String>() + "…"
+    out.chars().take(EXCERPT - 1).collect::<String>() + "…"
 }
 
 fn is_tag(s: &str) -> bool {
@@ -116,7 +143,7 @@ pub fn fetch() -> Option<Vec<Item>> {
     let text = crate::gamebanana::agent()
         .get(&url)
         .call()
-        .and_then(|mut r| r.body_mut().read_to_string())
+        .and_then(|mut r| r.body_mut().with_config().limit(MAX_BYTES).read_to_string())
         .map_err(|e| crate::log::line(&format!("news: {e}")))
         .ok()?;
     let items = parse(&text);
@@ -126,12 +153,34 @@ pub fn fetch() -> Option<Vec<Item>> {
     (!items.is_empty()).then_some(items)
 }
 
+/// The three lines of the app's notes that Home shows: the release heading
+/// (a line that is not a bullet, when bullets follow) is skipped.
+pub fn notes_lines(text: &str) -> Vec<String> {
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+    let skip = usize::from(lines.len() > 1 && !lines[0].trim_start().starts_with('•'));
+    lines[skip..]
+        .iter()
+        .take(3)
+        .map(|l| l.to_string())
+        .collect()
+}
+
 /// What `save` kept; empty when there is none or it is damaged.
 pub fn load(cache: &Path) -> Vec<Item> {
-    std::fs::read(cache)
+    // The file is ours but not trusted: what parse checks is checked again.
+    let items: Vec<Item> = std::fs::read(cache)
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    items
+        .into_iter()
+        .filter(|i| allowed(&i.url))
+        .map(|i| Item {
+            image: i.image.filter(|u| u.starts_with(&format!("{IMAGES}/"))),
+            ..i
+        })
+        .take(3)
+        .collect()
 }
 
 pub fn save(cache: &Path, items: &[Item]) {
@@ -273,5 +322,51 @@ mod tests {
         std::fs::write(&file, "{ nope").unwrap();
         assert!(load(&file).is_empty());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_tampered_cache_is_cleaned() {
+        let dir = std::env::temp_dir().join(format!("cam-news-bad-{}", std::process::id()));
+        let file = dir.join("news.json");
+        let item = |url: &str, image: Option<&str>| Item {
+            title: "t".into(),
+            url: url.into(),
+            date: 1,
+            image: image.map(Into::into),
+            excerpt: String::new(),
+        };
+        save(
+            &file,
+            &[
+                item("file:///etc/passwd", None),
+                item("https://store.steampowered.com.evil.io/x", None),
+                item(OK, Some("https://evil.example/a.png")),
+                item(
+                    OK,
+                    Some("https://clan.fastly.steamstatic.com/images/1/a.png"),
+                ),
+            ],
+        );
+        let got = load(&file);
+        assert_eq!(got.len(), 2);
+        assert_eq!(got[0].image, None);
+        assert!(got[1].image.is_some());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn long_posts_stay_cheap() {
+        let started = std::time::Instant::now();
+        let brackets = format!("[img]x[/img]{}", "[".repeat(300_000));
+        assert_eq!(excerpt_of(&brackets).chars().count(), 160);
+        assert_eq!(excerpt_of(&"word ".repeat(1_000_000)).chars().count(), 160);
+        assert!(started.elapsed().as_secs() < 2);
+    }
+
+    #[test]
+    fn notes_skip_their_heading() {
+        let notes = "Nouveautés 0.3.3\n• a\n\n• b\n• c\n• d";
+        assert_eq!(notes_lines(notes), ["• a", "• b", "• c"]);
+        assert_eq!(notes_lines("Just one line"), ["Just one line"]);
     }
 }

@@ -107,6 +107,10 @@ struct App {
     /// are being asked for.
     fresh: Vec<gamebanana::ModSummary>,
     fresh_busy: bool,
+    /// Bumped each time Home appears or is left: older thumbnail loads stop.
+    home_gen: Arc<std::sync::atomic::AtomicU64>,
+    /// News pictures being fetched (one thread per address).
+    news_loading: RefCell<BTreeSet<String>>,
 }
 
 #[derive(Clone, Debug)]
@@ -326,6 +330,8 @@ fn main() -> Result<(), slint::PlatformError> {
         updating: false,
         fresh: Vec::new(),
         fresh_busy: false,
+        home_gen: Default::default(),
+        news_loading: Default::default(),
     };
     // A new game build: the launch repairs above already ran, say so once.
     if let Some(steam) = app.game.as_ref().and_then(game::steam_state)
@@ -595,10 +601,8 @@ fn check_whats_new(ui: &AppWindow, show: bool) {
             return;
         };
         on_ui(&weak, move |ui, _| {
-            let lines: Vec<slint::SharedString> = text
-                .lines()
-                .filter(|l| !l.trim().is_empty())
-                .take(3)
+            let lines: Vec<slint::SharedString> = news::notes_lines(&text)
+                .into_iter()
                 .map(Into::into)
                 .collect();
             ui.set_home_notes_lines(ModelRc::new(VecModel::from(lines)));
@@ -648,19 +652,26 @@ fn show_news(ui: &AppWindow, app: &App, items: Vec<news::Item>) {
     let Some(url) = url.filter(|_| !loaded) else {
         return;
     };
+    if !app.news_loading.borrow_mut().insert(url.clone()) {
+        return;
+    }
     let page = items[0].url.clone();
     let scale = ui.window().scale_factor();
     let size = ((HERO.0 * scale) as u32, (HERO.1 * scale) as u32);
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let picture = images::cover(&url, &dir, size.0, size.1);
-        on_ui(&weak, move |ui, _| {
+        on_ui(&weak, move |ui, app| {
+            app.news_loading.borrow_mut().remove(&url);
             let mut latest = ui.get_home_news_latest();
             if latest.url != page.as_str() {
                 return;
             }
             match picture {
-                Ok(pixels) => latest.picture = Image::from_rgba8(pixels),
+                Ok(pixels) => {
+                    latest.picture = Image::from_rgba8(pixels);
+                    latest.has_picture = true;
+                }
                 Err(e) => {
                     log::line(&format!("news picture: {e}"));
                     latest.has_picture = false;
@@ -684,6 +695,7 @@ fn refresh_news(weak: &slint::Weak<AppWindow>) {
 /// Home appears or is left. The "Just released" pictures only live while it
 /// is shown.
 fn home_shown(ui: &AppWindow, app: &mut App, shown: bool) {
+    app.home_gen.fetch_add(1, Ordering::Relaxed);
     if shown {
         return show_fresh(ui, app);
     }
@@ -750,8 +762,13 @@ fn show_fresh(ui: &AppWindow, app: &mut App) {
     let scale = ui.window().scale_factor();
     let size = ((232.0 * scale) as u32, (130.0 * scale) as u32);
     let weak = ui.as_weak();
+    let (generation, now) = (app.home_gen.clone(), app.home_gen.load(Ordering::Relaxed));
     std::thread::spawn(move || {
         for (id, url) in missing {
+            // Home was left or shown again meanwhile: a newer load owns this.
+            if generation.load(Ordering::Relaxed) != now {
+                return;
+            }
             let Ok(pixels) = images::cover_fresh(&url, size.0, size.1) else {
                 continue;
             };
@@ -1216,7 +1233,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
 
     ui.on_open_news(|url| {
         // Only what Steam sent: the cache file is not trusted to name a file.
-        if url.starts_with("https://") {
+        if news::allowed(&url) {
             let _ = open_url(&url);
         }
     });
