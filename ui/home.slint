@@ -164,6 +164,7 @@ export component HomePage inherits Rectangle {
     in property <int> updates-auto;
     in property <int> updates-choose;
     in property <[ProblemRow]> problems;
+    in property <bool> untested;
     in property <[PicTile]> loadout;
     in property <[PicTile]> fresh;
     in property <NewsItem> news-latest;
@@ -270,6 +271,11 @@ export component HomePage inherits Rectangle {
             VerticalLayout {
                 padding-top: 22px;
                 spacing: 8px;
+                // Before everything else: it decides whether to play with mods.
+                if root.untested: Alert {
+                    text: root.describe({ code: "game-untested", subject: "", other: "", blocking: false });
+                    tone: Theme.yellow;
+                }
                 if root.updates-auto > 0: Alert {
                     text: @tr("{} mod(s) have an update.", root.updates-auto);
                     tone: Theme.yellow;

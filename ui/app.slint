@@ -230,6 +230,7 @@ export component AppWindow inherits Window {
     in-out property <int> home-mod-count: 0;
     in-out property <string> home-fps-name;
     in-out property <[ProblemRow]> home-problems;
+    in-out property <bool> home-untested;
     in-out property <[PicTile]> home-loadout;
     in-out property <[PicTile]> home-fresh;
     in-out property <NewsItem> home-news-latest;
@@ -267,6 +268,11 @@ export component AppWindow inherits Window {
     // Play pressed with mods on and an untested Deadlock build.
     in-out property <bool> untested-open: false;
     callback untested-answer(bool);
+    // Another panel opening over the question cancels it: it must not come
+    // back by itself.
+    changed updates-open => { if (root.updates-open) { root.untested-open = false; } }
+    changed whats-new => { if (root.whats-new != "") { root.untested-open = false; } }
+    changed detail-open => { if (root.detail-open) { root.untested-open = false; } }
     callback set-sidebar(bool);
     in-out property <[string]> profile-names: ["Principal"];
     in-out property <int> profile: 0;
@@ -615,6 +621,7 @@ export component AppWindow inherits Window {
                 profile-name: root.profile >= 0 && root.profile < root.profile-names.length ? root.profile-names[root.profile] : "";
                 fps-name: root.home-fps-name;
                 problems: root.home-problems;
+                untested: root.home-untested;
                 updates-auto: root.updates-auto;
                 updates-choose: root.updates-choose;
                 loadout: root.home-loadout;

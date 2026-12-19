@@ -28,7 +28,7 @@ pub fn fetch() -> Option<u64> {
     let text = crate::gamebanana::agent()
         .get(&url)
         .call()
-        .and_then(|mut r| r.body_mut().read_to_string())
+        .and_then(|mut r| r.body_mut().with_config().limit(4096).read_to_string())
         .map_err(|e| crate::log::line(&format!("compat: {e}")))
         .ok()?;
     let found = parse(&text);

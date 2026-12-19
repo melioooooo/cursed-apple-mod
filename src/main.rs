@@ -97,6 +97,10 @@ struct App {
     lib_view: LibView,
     /// Deadlock closed within a minute of starting with mods on.
     quick_exit: bool,
+    /// A check started by Play is running.
+    play_pending: bool,
+    /// The Play that opened the untested-build panel was "Play anyway".
+    play_forced: bool,
     /// "No mods" took the paks out: put them back once the game closes, so a
     /// later launch from Steam has the mods again.
     vanilla_run: bool,
@@ -325,6 +329,8 @@ fn main() -> Result<(), slint::PlatformError> {
         check_run: 0,
         lib_view: Default::default(),
         quick_exit: false,
+        play_pending: false,
+        play_forced: false,
         vanilla_run: false,
         update_offer: None,
         updating: false,
@@ -806,6 +812,16 @@ fn check_app_update(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     std::thread::spawn(move || {
         loop {
             refresh_news(&weak);
+            if let Some(offer) = update::latest() {
+                log::line(&format!("update available: v{}", offer.version));
+                on_ui(&weak, move |ui, app| {
+                    if app.updating {
+                        return;
+                    }
+                    ui.set_update_version(offer.version.clone().into());
+                    app.update_offer = Some(offer);
+                });
+            }
             if let Some(tested) = compat::fetch() {
                 on_ui(&weak, move |ui, app| {
                     if app.settings.tested_build == Some(tested) {
@@ -816,16 +832,6 @@ fn check_app_update(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                         app.say_error("save-failed", e.to_string());
                     }
                     run_check(ui, app, false);
-                });
-            }
-            if let Some(offer) = update::latest() {
-                log::line(&format!("update available: v{}", offer.version));
-                on_ui(&weak, move |ui, app| {
-                    if app.updating {
-                        return;
-                    }
-                    ui.set_update_version(offer.version.clone().into());
-                    app.update_offer = Some(offer);
                 });
             }
             std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
@@ -1051,9 +1057,24 @@ fn untested_build(app: &App) -> Option<String> {
     compat::untested(&build, app.settings.tested_build).then_some(build)
 }
 
+/// The installed build in Settings, read again: Steam may have updated.
+fn show_build(ui: &AppWindow, app: &App) {
+    let build = app.game.as_ref().and_then(game::steam_state);
+    ui.set_game_build(build.map(|s| s.build).unwrap_or_default().into());
+}
+
+/// A check made for Play is never replaced by one made for Home: it would
+/// drop the click on Play.
+fn starts_check(play_pending: bool, then_play: bool) -> bool {
+    then_play || !play_pending
+}
+
 /// Check the mods off the UI thread, then show the result on the home page.
 /// With `then_play`, start the game when nothing blocks it.
 fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
+    if !starts_check(app.play_pending, then_play) {
+        return;
+    }
     app.check_run += 1;
     let run = app.check_run;
     let Some(game) = app.game.clone() else {
@@ -1061,6 +1082,7 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
         ui.set_home_problems(ModelRc::default());
         return;
     };
+    app.play_pending = then_play;
     ui.set_home_state(0);
     let lib = app.lib.clone();
     let state = app.settings.cfg.clone();
@@ -1071,6 +1093,8 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             if app.check_run != run {
                 return;
             }
+            app.play_pending = false;
+            show_build(ui, app);
             let mut found = found;
             if app.quick_exit {
                 found.push(health::Problem {
@@ -1080,7 +1104,9 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
                     id: String::new(),
                 });
             }
-            if untested_build(app).is_some() {
+            let untested = untested_build(app).is_some();
+            ui.set_home_untested(untested);
+            if untested {
                 found.push(health::Problem {
                     code: health::Code::GameUntested,
                     subject: String::new(),
@@ -1090,6 +1116,7 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             }
             let rows: Vec<ProblemRow> = found
                 .iter()
+                .filter(|p| p.code != health::Code::GameUntested)
                 .map(|p| ProblemRow {
                     code: p.code.id().into(),
                     subject: p.subject.as_str().into(),
@@ -1249,6 +1276,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 && let Some(build) = untested_build(&app)
                 && app.settings.warned_build.as_ref() != Some(&build)
             {
+                app.play_forced = force;
                 ui.set_untested_open(true);
                 return;
             }
@@ -1280,17 +1308,18 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move |vanilla| {
             let Some(ui) = weak.upgrade() else { return };
-            {
+            let forced = {
                 let mut app = state.borrow_mut();
                 app.settings.warned_build = untested_build(&app);
                 if let Err(e) = app.settings.save(&app.data) {
                     app.say_error("save-failed", e.to_string());
                 }
-            }
+                app.play_forced
+            };
             if vanilla {
                 ui.invoke_play_vanilla();
             } else {
-                ui.invoke_play(false);
+                ui.invoke_play(forced);
             }
         }
     });
@@ -3049,8 +3078,7 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     ui.set_data_path(app.data.display().to_string().into());
     ui.set_cache_path(app.cache.display().to_string().into());
     ui.set_version(env!("CARGO_PKG_VERSION").into());
-    let build = app.game.as_ref().and_then(game::steam_state);
-    ui.set_game_build(build.map(|s| s.build).unwrap_or_default().into());
+    show_build(ui, app);
 }
 
 fn system_language() -> String {
@@ -3130,6 +3158,14 @@ fn hero_label(hero: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_home_check_never_replaces_a_play_check() {
+        assert!(!super::starts_check(true, false));
+        assert!(super::starts_check(true, true));
+        assert!(super::starts_check(false, false));
+        assert!(super::starts_check(false, true));
+    }
+
     use super::*;
 
     /// Every quoted string that follows `marker` in `text`.
