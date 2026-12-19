@@ -29,3 +29,6 @@ Deadlock updates often. What already holds: gameinfo.gi, the addons folder and t
 - Installed build newer than the tested one: a Home warning, and on Play with mods on, a question advising to play without mods. Asked once per build; the Home warning stays until the build is declared good.
 - Value never read: no warning, since the app cannot know.
 - Approaches: file on the repo (picked) / tested build inside the app (needs a release after every Deadlock patch, and old versions warn forever) / warn after any build change (cannot be cleared by the user).
+
+## Page titles (added 2026-12-19, asked by the user)
+The torn, jagged bottom edge of the page title labels goes. Every page title becomes a plain tilted block, the same look as the sidebar cards, with its text turned the same way. Titles never move, not even on hover. Same component on all six pages: it is part of the design system.

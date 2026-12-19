@@ -94,3 +94,19 @@
 - [ ] **Step 6: Settings** shows the installed build next to the version ("Deadlock build {}"), so the user knows the number to put in `compat.json`. README: a short "After a Deadlock update" note for the maintainer: play a match with mods, then edit `compat.json` on master.
 - [ ] **Step 7:** `compat.json` starts at `{"tested_build": 27334807}`, the build already used in the tests; the user confirms the real one before release. French entries. Full checks. Captures with a fake game folder whose `appmanifest_1422450.acf` has a higher build and a local `CURSED_COMPAT_URL`: Home warning, Play panel at 1200x680 and 860x480. LOOK at them. NEVER press a button that starts Steam.
 - [ ] **Step 8: Commit** `feat: warn when Deadlock is newer than the last tested build`.
+
+### Task 4: One tilted title block on every page
+
+**Files:**
+- Modify: `ui/widgets.slint` (`TornTag`, `PageTitle`), `ui/home.slint`, `ui/library.slint`, `ui/store.slint`; check `ui/cfg.slint`, `ui/share.slint`, `ui/settings.slint`
+- Test: captures
+
+**Interfaces:**
+- Consumes: `Tilt`, and `TiltLabel` from Task 2.
+- Produces: `export component TitleTag` (`text`, `font-size`, `paint`, `ink`) replacing `TornTag`, which is deleted with every use.
+
+- [ ] **Step 1:** `TitleTag`: a `Tilt` with four straight edges and the label turned at the same angle, one still angle of -2.5 degrees (as the old tag), cream with black text by default. No torn edge, no timer, no hover, no `animate`. Text stays available to screen readers.
+- [ ] **Step 2:** Use it for the title of all six pages: Home (its state, 46px), My mods ("All my mods", or the hero's name when the game's own name art is missing; the name art itself stays), Store ("The counter" with its subtitle, in `Theme.char` with cream text since it sits on cream paper; its square border goes), FPS, Share, Settings. Same size on all pages except Home.
+- [ ] **Step 3:** The title must shrink or elide rather than leave the page: longest French and English titles at 860x480 and 1200x680, sidebar open.
+- [ ] **Step 4:** Full checks. Capture all six pages at 1200x680 in French, plus My mods, Store and Home at 860x480. LOOK at them: straight edges, text and block at the same angle, text centred, nothing cut or overlapping. Paths in the report.
+- [ ] **Step 5: Commit** `feat: the same tilted title block on every page`.
