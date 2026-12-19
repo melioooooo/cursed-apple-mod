@@ -5,12 +5,18 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use slint::Image;
+use slint::{ComponentHandle, Image};
 
 type Key = (String, [u32; 4]);
 
 thread_local! {
     static CACHE: RefCell<HashMap<Key, Image>> = RefCell::new(HashMap::new());
+    static WINDOW: RefCell<Option<slint::Weak<crate::AppWindow>>> = const { RefCell::new(None) };
+}
+
+/// The window whose labels `clear` refreshes.
+pub fn attach(ui: &crate::AppWindow) {
+    WINDOW.with(|w| *w.borrow_mut() = Some(ui.as_weak()));
 }
 
 fn escape(text: &str) -> String {
@@ -60,9 +66,14 @@ pub fn image(text: &str, size: f32, angle: f32, width: f32, height: f32) -> Imag
     made
 }
 
-/// Forget the images: new fonts were registered.
+/// New fonts were registered: forget the images and have Slint ask again
+/// (the global's revision is an argument of every label binding).
 pub fn clear() {
     CACHE.with(|c| c.borrow_mut().clear());
+    if let Some(ui) = WINDOW.with(|w| w.borrow().as_ref().and_then(|w| w.upgrade())) {
+        let labels = ui.global::<crate::Labels>();
+        labels.set_revision(labels.get_revision() + 1);
+    }
 }
 
 #[cfg(test)]

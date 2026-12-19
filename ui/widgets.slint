@@ -32,7 +32,9 @@ export component Tilt inherits Path {
 
 /// Text turned with its card: Rust draws it as an SVG image (see label.rs).
 export global Labels {
-    pure callback tilted(string, length, float, length, length) -> image;
+    // Bumped by Rust when fonts load, so every label is drawn again.
+    in-out property <int> revision;
+    pure callback tilted(string, length, float, length, length, int) -> image;
     /// How far a `Tilt` card's middle line sits from the box's middle at
     /// `u` (0 left .. 1 right) of its width; y goes down. Icons follow it.
     public pure function drop(angle: float, u: float, w: length, h: length) -> length {
@@ -54,7 +56,7 @@ export component TiltLabel inherits Rectangle {
         y: 0;
         width: parent.width;
         height: parent.height;
-        source: Labels.tilted(root.text, root.font-size, root.angle, self.width, self.height);
+        source: Labels.tilted(root.text, root.font-size, root.angle, self.width, self.height, Labels.revision);
         colorize: root.ink;
         image-fit: fill;
     }

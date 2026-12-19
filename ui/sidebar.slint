@@ -292,8 +292,10 @@ export component Sidebar inherits Rectangle {
             height: root.tight ? 48px : root.open ? 62px : 52px;
             animate height { duration: 250ms; easing: ease-out; }
             // Measures the label for the card's layout; never shown.
+            // A Text's minimum width is its text: 0 so the folded column can shrink.
             play-ghost := Text {
                 visible: false;
+                min-width: 0px;
                 text: @tr("Play").to-uppercase();
                 font-size: 24px;
                 font-weight: 900;
