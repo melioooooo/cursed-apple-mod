@@ -32,3 +32,12 @@ Deadlock updates often. What already holds: gameinfo.gi, the addons folder and t
 
 ## Page titles (added 2026-12-19, asked by the user)
 The torn, jagged bottom edge of the page title labels goes. Every page title becomes a plain tilted block, the same look as the sidebar cards, with its text turned the same way. Titles never move, not even on hover. Same component on all six pages: it is part of the design system.
+
+## A living Home page (added 2026-12-19, design approved by the user in chat)
+Today Home only says that everything is fine: with no mod on, more than half of it is empty.
+- Order: state title and one line (active mods, profile, FPS) / warnings only when there are some / "New in Deadlock" beside "New in the app" / "Your loadout" / "Just released".
+- New in Deadlock: official Steam announcements only (no press articles). The latest one large, with its picture when it has one; the two before it as lines with their dates. A click opens the Steam page. Valve's text stays in English.
+- New in the app: the notes of the installed version, readable at any time with "Read all" (the existing "What's new" panel).
+- Just released: the newest GameBanana mods, four at most; a click opens the mod's sheet. With an empty loadout they take its place.
+- Offline: the last news are kept on disk. A block with nothing to show disappears.
+- Style: the still tilted blocks; nothing loops. RAM target unchanged (about 50 MB).

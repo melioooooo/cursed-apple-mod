@@ -110,3 +110,23 @@
 - [ ] **Step 3:** The title must shrink or elide rather than leave the page: longest French and English titles at 860x480 and 1200x680, sidebar open.
 - [ ] **Step 4:** Full checks. Capture all six pages at 1200x680 in French, plus My mods, Store and Home at 860x480. LOOK at them: straight edges, text and block at the same angle, text centred, nothing cut or overlapping. Paths in the report.
 - [ ] **Step 5: Commit** `feat: the same tilted title block on every page`.
+
+### Task 5: A living Home page
+
+**Files:**
+- Create: `src/news.rs`, `ui/news.slint`
+- Modify: `src/main.rs`, `src/store.rs` (only to reuse its card and thumbnail code), `ui/home.slint`, `ui/app.slint`, `i18n/fr/LC_MESSAGES/cursed-apple-mod.po`
+- Test: `src/news.rs`
+
+**Interfaces:**
+- Consumes: `TitleTag` (Task 4), `Snap`/`PicTile`, `gamebanana::agent()`, `gamebanana::list(1, Sort::Latest, None, false)`, `images::decode_bounded`/`thumb`, `update::notes`, `open_url`, `store::open(ui, app, mod_id)`, `config::write_atomic`.
+- Produces: `news::Item { title: String, url: String, date: i64, image: Option<String>, excerpt: String }` (serde); `news::parse(text: &str) -> Vec<Item>`; `news::fetch() -> Option<Vec<Item>>`; `news::load(cache: &Path)` / `news::save(cache: &Path, items: &[Item])`.
+
+- [ ] **Step 1: Failing tests** for `parse`, on a short fixture shaped like the real answer (`appnews.newsitems[]` with `title`, `url`, `date`, `feedname`, `contents`): only `feedname == "steam_community_announcements"` is kept, newest first, three at most; `[img]{STEAM_CLAN_LOC_IMAGE}/45164767/a.png[/img]` gives the image `https://clan.fastly.steamstatic.com/images/45164767/a.png` (`{STEAM_CLAN_IMAGE}` too); the excerpt has no BBCode tag, placeholder or line break and is at most 160 characters, cut on a character boundary; items whose `url` is not `https://` on `steamstore-a.akamaihd.net`, `store.steampowered.com` or `steamcommunity.com` are dropped; HTML, empty text or missing fields give an empty list, never a panic. `save` then `load` returns the same items; a damaged cache file loads as empty.
+- [ ] **Step 2:** Run, see them fail.
+- [ ] **Step 3: Implement** `src/news.rs`. Address: `https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/?appid=1422450&count=5&feeds=steam_community_announcements` (env `CURSED_NEWS_URL` overrides it). Off the UI thread, once per launch and with the 6-hourly check. Show the cached news first, then the fresh ones. A failure keeps the cache, with one log line. The picture (they can be 2.4 MB PNGs) is read with a size cap, decoded bounded to its display size, and the full-size buffer freed at once.
+- [ ] **Step 4: Page.** `ui/news.slint` holds the news blocks; `ui/home.slint` the order given in the spec. Section headings look like today's "Your loadout". The two news columns stack when the page is narrower than 760px; the page scrolls (it already does). Dates as day/month in the player's language order ("30/11" in French, "11/30" in English). "Just released" loads its thumbnails only when Home is shown, and frees them when the player leaves. Blocks without content take no room: no loading text and no jumping spinner.
+- [ ] **Step 5: App notes.** Notes of the installed version: first three lines in the column, "Read all" opens the existing panel. Offline or no release yet for this version: the block is hidden. Opening it this way must not change `last_seen`.
+- [ ] **Step 6:** French: "Du neuf dans Deadlock", "Du neuf dans l'appli", "Tout lire", "Ton loadout" (keep the existing entry if there is one), "Fraîchement sortis", "Voir la Boutique". Full checks.
+- [ ] **Step 7:** Capture Home at 1200x680, 860x480 and 1920x1040 in French: with active mods, with none, offline with a cache, offline without a cache; and scrolled to the bottom. LOOK at them. Measure RSS on Home 20 s after launch with a release build, before and after, nothing else running; over 50 MB, report it.
+- [ ] **Step 8: Commit** `feat: Home shows Deadlock news, app notes and new mods`.
