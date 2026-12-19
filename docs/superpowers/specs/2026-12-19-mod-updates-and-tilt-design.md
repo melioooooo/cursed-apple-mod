@@ -21,3 +21,11 @@ Measured on the user's reference video, frame by frame: no easing at all. A card
 ## Approaches
 - Text: rotated SVG label (picked) / upright text on a moving card (cheaper, but not the game's look) / GPU renderer (about 109 MB of RAM, over the 50 MB target).
 - Prompt: a panel over the window (picked) / a sidebar card like the app's own update (easy to miss, no room for the list).
+
+## New Deadlock build, not tested yet (added 2026-12-19, asked by the user)
+Deadlock updates often. What already holds: gameinfo.gi, the addons folder and the FPS settings are put back on Play; an unknown gameinfo.gi layout switches mods off with a message instead of breaking the game. What is missing: telling players that nobody has checked the app against the new build yet.
+- `compat.json` on the public repo's master branch holds the last Steam build the user has checked: `{"tested_build": 27334807}`. Declaring a new build good is a one-line edit on GitHub, no release needed.
+- The app reads it at launch and with the 6-hourly app update check, and remembers the last value for offline launches.
+- Installed build newer than the tested one: a Home warning, and on Play with mods on, a question advising to play without mods. Asked once per build; the Home warning stays until the build is declared good.
+- Value never read: no warning, since the app cannot know.
+- Approaches: file on the repo (picked) / tested build inside the app (needs a release after every Deadlock patch, and old versions warn forever) / warn after any build change (cannot be cleared by the user).

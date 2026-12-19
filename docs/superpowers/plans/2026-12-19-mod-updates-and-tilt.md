@@ -72,3 +72,23 @@
 - [ ] **Step 5: Cards.** Active and hovered tabs, and Play while `can-play`, draw `Tilt` plus the rotated label at the same angle; the icon stays upright and shifts in y to follow the slope. Drop the old hover slide of the row and the "straight on hover" angle of Play; keep the colour changes and icon press effect. Idle tabs stay flat and plain. Keep the card inside its row and the label inside the card, badge readable, at full and `tight` heights, sidebar open and folded (a folded sidebar shows no label). The text must stay available to screen readers (`accessible-label`).
 - [ ] **Step 6:** Full checks. Then capture the debug app (temporary profile, fake game folder so that Play is active) at 1200x680, 860x480 and 1200x480: several moments apart by 550ms, so that at least three poses show, plus a hovered tab if the capture aids allow it. LOOK at the pictures: text centred on the card, same angle, nothing cut. Put the paths in the report. Measure idle CPU over 20 s with the animation running and report it.
 - [ ] **Step 7: Commit** `feat: Play and the sidebar tabs move like Deadlock's cards`.
+
+### Task 3: Warn when Deadlock is newer than the last tested build
+
+**Files:**
+- Create: `compat.json`, `src/compat.rs`
+- Modify: `src/config.rs` (Settings), `src/health.rs`, `src/main.rs`, `ui/app.slint`, `ui/home.slint`, `ui/settings.slint`, `i18n/fr/LC_MESSAGES/cursed-apple-mod.po`, `README.md`
+- Test: `src/compat.rs`, `src/config.rs`
+
+**Interfaces:**
+- Consumes: `game::steam_state(&GamePaths) -> Option<_>` (`build: String`), `gamebanana::agent()`, the existing `play(bool)` and `play-vanilla` callbacks.
+- Produces: `compat::parse(text: &str) -> Option<u64>`; `compat::untested(installed: &str, tested: Option<u64>) -> bool`; `compat::fetch() -> Option<u64>`; `Settings.tested_build: Option<u64>` and `Settings.warned_build: Option<String>`, both `#[serde(default)]`; `health::Code::GameUntested`, id `game-untested`, not blocking.
+
+- [ ] **Step 1: Failing tests.** `parse("{\"tested_build\": 27334807}")` is `Some(27334807)`; an HTML page, an empty text and `{}` give `None`; unknown extra fields are accepted. `untested("27334808", Some(27334807))` is true; equal or older is false; `None` tested is false; an installed build that is not a number is false. An old `settings.json` without the new fields still loads.
+- [ ] **Step 2:** Run, see them fail.
+- [ ] **Step 3: Implement** `src/compat.rs`. `fetch` reads `https://raw.githubusercontent.com/melioooooo/cursed-apple-mod/master/compat.json` (env `CURSED_COMPAT_URL` overrides it, for tests), off the UI thread, at launch and in the existing 6-hourly app update check. A value read is saved in `Settings.tested_build`; a failure keeps the saved one, with one log line.
+- [ ] **Step 4: Home.** `game-untested` is listed with the other warnings whenever the installed build is untested; refresh the Home checks when a fetched value changes the answer. Text: "Deadlock was updated and this version of the app has not been checked with it yet. Mods may cause problems: we advise playing without mods until the next release." Keep the existing `game-updated` notice.
+- [ ] **Step 5: Play.** When Play is pressed with at least one mod on, read the installed build again (Steam may have updated since launch). Untested and different from `warned_build`: open a panel (same look as the other panels) instead of starting. Title "Deadlock was just updated", the text above, buttons "Play without mods" (primary, same path as `play-vanilla`) and "Play with my mods" (same path as Play). Both save `warned_build`; Escape closes it without starting or saving. Every way of starting the game with mods goes through this check, including "Play anyway".
+- [ ] **Step 6: Settings** shows the installed build next to the version ("Deadlock build {}"), so the user knows the number to put in `compat.json`. README: a short "After a Deadlock update" note for the maintainer: play a match with mods, then edit `compat.json` on master.
+- [ ] **Step 7:** `compat.json` starts at `{"tested_build": 27334807}`, the build already used in the tests; the user confirms the real one before release. French entries. Full checks. Captures with a fake game folder whose `appmanifest_1422450.acf` has a higher build and a local `CURSED_COMPAT_URL`: Home warning, Play panel at 1200x680 and 860x480. LOOK at them. NEVER press a button that starts Steam.
+- [ ] **Step 8: Commit** `feat: warn when Deadlock is newer than the last tested build`.
