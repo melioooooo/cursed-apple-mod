@@ -1,4 +1,15 @@
-# Reprise du travail (état au 2026-12-17, nuit, v0.3.2)
+# Reprise du travail (état au 2026-12-19, v0.3.3)
+
+## Reprise immédiate — v0.3.3
+
+- Depuis v0.3.2 : `2a4c849` l'offre de mise à jour s'affiche aussi barre repliée (icône) et l'appli revérifie toutes les 6 h ; PR Dependabot n°4 à 8 fusionnées (sevenz-rust2 0.28, checkout 7, upload-artifact 7, download-artifact 8, action-gh-release 3 : premier passage du job release avec elles en v0.3.3) ; `acf82cd` + `c0546f6` « Trouver des mods pour X » → `store-find-hero(lib-hero)` : Skins + héros (`store::show_hero_skins`, `hero_position` via `classify::canonical_hero`), en attente dans `wanted_hero` si la liste des héros n'est pas arrivée ; `reload` l'efface.
+- Branches : nettoyées, seul `master` reste.
+- Connu : si `gamebanana::categories()` échoue au démarrage, rien ne réessaie (Boutique sans sous-catégories ni filtre héros). Non vérifié à l'image (pas de captures demandées) ; revue par sous-agent Sonnet sans bug.
+
+---
+
+## v0.3.2 (état précédent)
+
 
 ## Reprise immédiate — v0.3.2
 
