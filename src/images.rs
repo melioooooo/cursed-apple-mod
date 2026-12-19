@@ -23,7 +23,20 @@ pub fn cover(
     width: u32,
     height: u32,
 ) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
-    let image = image::load_from_memory(&cached_bytes(url, cache)?).map_err(|e| e.to_string())?;
+    fill(&cached_bytes(url, cache)?, width, height)
+}
+
+/// The same, fetched and not kept on disk.
+pub fn cover_fresh(
+    url: &str,
+    width: u32,
+    height: u32,
+) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    fill(&fetch(url)?, width, height)
+}
+
+fn fill(bytes: &[u8], width: u32, height: u32) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
+    let image = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
     let fitted = image
         .resize_to_fill(width, height, image::imageops::FilterType::CatmullRom)
         .to_rgba8();

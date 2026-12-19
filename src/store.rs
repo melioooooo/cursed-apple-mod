@@ -299,7 +299,7 @@ pub fn start(ui: &AppWindow, app: &mut App) {
 }
 
 /// Our type of mod for a GameBanana category; unknown ones are "other".
-fn category_kind(name: &str) -> &'static str {
+pub(crate) fn category_kind(name: &str) -> &'static str {
     classify::kind_from_category(name).map_or("other", crate::kind_id)
 }
 
@@ -1313,7 +1313,7 @@ fn count(n: u64) -> String {
 }
 
 /// A Unix time as a calendar day, `2026-12-15`.
-fn day(unix: i64) -> String {
+pub(crate) fn day(unix: i64) -> String {
     // Days to civil date (Howard Hinnant's algorithm).
     let z = unix.div_euclid(86_400) + 719_468;
     let era = z.div_euclid(146_097);

@@ -527,6 +527,25 @@ msgstr "Ton loadout"
 msgid "All my mods"
 msgstr "Tous mes mods"
 
+msgid "New in Deadlock"
+msgstr "Du neuf dans Deadlock"
+
+msgid "New in the app"
+msgstr "Du neuf dans l'appli"
+
+msgid "Read all"
+msgstr "Tout lire"
+
+msgid "Just released"
+msgstr "Fraîchement sortis"
+
+msgid "See the Store"
+msgstr "Voir la Boutique"
+
+# A post's day and month: {0} is the day, {1} the month.
+msgid "{1}/{0}"
+msgstr "{0}/{1}"
+
 msgid "more active"
 msgstr "autres actifs"
 

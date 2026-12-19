@@ -2,6 +2,7 @@ import { Theme, Kinds } from "theme.slint";
 import { Reveal } from "glass.slint";
 import { ActionButton, FadeImage, Pip, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
 import { Card, PicTile } from "cards.slint";
+import { AppNotes, DeadlockNews, NewsItem, Section } from "news.slint";
 
 export struct ProblemRow {
     code: string,
@@ -164,7 +165,14 @@ export component HomePage inherits Rectangle {
     in property <int> updates-choose;
     in property <[ProblemRow]> problems;
     in property <[PicTile]> loadout;
+    in property <[PicTile]> fresh;
+    in property <NewsItem> news-latest;
+    in property <[NewsItem]> news-rest;
+    in property <string> version;
+    in property <[string]> notes-lines;
     callback open(string);
+    callback open-news(string);
+    callback read-notes;
     callback play(bool);
     callback repair;
     callback go(int);
@@ -175,6 +183,12 @@ export component HomePage inherits Rectangle {
     // Each slot is a Card.width + 20px snapshot plus a 20px gap; the side
     // paddings take 80px and the "+N" box 124px.
     property <int> shown: min(root.loadout.length, max(1, floor((root.width - 80px - 124px) / (Card.width + 40px))));
+
+    // Two news columns side by side, stacked when the page is narrow.
+    property <bool> wide: root.width >= 760px;
+    property <bool> has-news: root.news-latest.title != "";
+    property <bool> has-notes: root.notes-lines.length > 0;
+    property <int> fresh-shown: min(root.fresh.length, max(1, floor((root.width - 80px) / (Card.width + 40px))));
 
     pure function describe(p: ProblemRow) -> string {
         if (p.code == "damaged") { return @tr("The file of “{}” is damaged or missing. Repair switches the mod off.", p.subject); }
@@ -275,32 +289,47 @@ export component HomePage inherits Rectangle {
                 }
             }
 
-            Rectangle { vertical-stretch: 1; min-height: 28px; }
+            if root.has-news || root.has-notes: VerticalLayout {
+                padding-top: 40px;
+                if root.wide: HorizontalLayout {
+                    spacing: 48px;
+                    if root.has-news: DeadlockNews {
+                        title: @tr("New in Deadlock");
+                        latest: root.news-latest;
+                        rest: root.news-rest;
+                        open(url) => { root.open-news(url); }
+                    }
+                    if root.has-notes: AppNotes {
+                        title: @tr("New in the app");
+                        version: root.version;
+                        lines: root.notes-lines;
+                        read-all => { root.read-notes(); }
+                    }
+                }
+                if !root.wide: VerticalLayout {
+                    spacing: 40px;
+                    if root.has-news: DeadlockNews {
+                        title: @tr("New in Deadlock");
+                        latest: root.news-latest;
+                        rest: root.news-rest;
+                        open(url) => { root.open-news(url); }
+                    }
+                    if root.has-notes: AppNotes {
+                        title: @tr("New in the app");
+                        version: root.version;
+                        lines: root.notes-lines;
+                        read-all => { root.read-notes(); }
+                    }
+                }
+            }
 
             if root.loadout.length > 0: VerticalLayout {
+                padding-top: 40px;
                 spacing: 24px;
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: 20px;
-                    Text {
-                        text: @tr("Your loadout").to-uppercase();
-                        color: Theme.cream;
-                        font-size: 22px;
-                        font-weight: 900;
-                        font-family: Theme.font-family;
-                        vertical-alignment: bottom;
-                    }
-                    Text {
-                        text: @tr("All my mods");
-                        color: all-touch.has-hover ? Theme.cream : Theme.link;
-                        font-size: 15px;
-                        font-family: Theme.font-family;
-                        vertical-alignment: bottom;
-                        all-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.go(1); }
-                        }
-                    }
+                Section {
+                    title: @tr("Your loadout");
+                    link: @tr("All my mods");
+                    clicked => { root.go(1); }
                 }
                 HorizontalLayout {
                     alignment: start;
@@ -346,6 +375,32 @@ export component HomePage inherits Rectangle {
                         more := TouchArea {
                             mouse-cursor: pointer;
                             clicked => { root.go(1); }
+                        }
+                    }
+                }
+            }
+
+            if root.fresh.length > 0: VerticalLayout {
+                padding-top: 40px;
+                spacing: 24px;
+                Section {
+                    title: @tr("Just released");
+                    link: @tr("See the Store");
+                    clicked => { root.go(2); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    padding-top: 10px;
+                    for tile[i] in root.fresh: Rectangle {
+                        visible: i < root.fresh-shown;
+                        width: i < root.fresh-shown ? Card.width + 40px : 0px;
+                        height: Card.picture + 70px;
+                        Snap {
+                            x: 0;
+                            width: Card.width + 20px;
+                            tile: tile;
+                            angle: mod(i, 2) == 0 ? 1.1 : -1.4;
+                            clicked => { root.open(tile.id); }
                         }
                     }
                 }

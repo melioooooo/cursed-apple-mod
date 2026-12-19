@@ -1,0 +1,175 @@
+import { Theme } from "theme.slint";
+import { FadeImage, Tilt, TitleTag } from "widgets.slint";
+
+export struct NewsItem {
+    title: string,
+    url: string,
+    // The day and month of the post, ordered by the player's language here.
+    day: string,
+    month: string,
+    excerpt: string,
+    picture: image,
+    // True while a picture is expected or shown: its room is kept.
+    has-picture: bool,
+}
+
+/// Where Rust and Slint agree on the picture's size (Rust draws it exactly).
+export global NewsLook {
+    out property <length> hero-width: 400px;
+    out property <length> hero-height: 188px;
+}
+
+/// A page section's heading with its link, as "Your loadout" has always looked.
+export component Section inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> link;
+    callback clicked;
+    alignment: start;
+    spacing: 20px;
+    Text {
+        text: root.title.to-uppercase();
+        color: Theme.cream;
+        font-size: 22px;
+        font-weight: 900;
+        font-family: Theme.font-family;
+        vertical-alignment: bottom;
+    }
+    if root.link != "": Text {
+        text: root.link;
+        color: touch.has-hover ? Theme.cream : Theme.link;
+        font-size: 15px;
+        font-family: Theme.font-family;
+        vertical-alignment: bottom;
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}
+
+/// Valve's latest announcement: a cream sheet with its picture, title and
+/// first words; the two before it are lines with their dates.
+export component DeadlockNews inherits VerticalLayout {
+    in property <NewsItem> latest;
+    in property <[NewsItem]> rest;
+    in property <string> title;
+    callback open(string);
+    preferred-width: NewsLook.hero-width + 24px;
+    max-width: NewsLook.hero-width + 24px;
+    horizontal-stretch: 0;
+    alignment: start;
+    spacing: 18px;
+    Section {
+        title: root.title;
+    }
+    Rectangle {
+        height: sheet.preferred-height;
+        Tilt {
+            angle: touch.has-hover ? 0 : -0.8;
+            paint: Theme.cream;
+        }
+        sheet := VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            if root.latest.has-picture: Rectangle {
+                height: NewsLook.hero-height;
+                background: Theme.ash;
+                clip: true;
+                FadeImage {
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.latest.picture;
+                    image-fit: cover;
+                }
+            }
+            Text {
+                text: root.latest.title;
+                color: Theme.black;
+                font-size: 22px;
+                font-weight: 900;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+            if root.latest.excerpt != "": Text {
+                text: root.latest.excerpt;
+                color: Theme.smoke;
+                font-size: 14px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+        }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.open(root.latest.url); }
+        }
+    }
+    for item in root.rest: Rectangle {
+        height: 24px;
+        HorizontalLayout {
+            spacing: 14px;
+            Text {
+                text: @tr("{1}/{0}", item.day, item.month);
+                color: Theme.mute;
+                font-size: 14px;
+                font-family: Theme.font-family;
+                vertical-alignment: center;
+            }
+            Text {
+                text: item.title;
+                color: line.has-hover ? Theme.link : Theme.cream;
+                font-size: 15px;
+                font-family: Theme.font-family;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+        line := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.open(item.url); }
+        }
+    }
+}
+
+/// The notes of the installed version: three lines, the rest one click away.
+export component AppNotes inherits VerticalLayout {
+    in property <string> title;
+    in property <string> version;
+    in property <[string]> lines;
+    callback read-all;
+    preferred-width: 340px;
+    max-width: 520px;
+    horizontal-stretch: 1;
+    alignment: start;
+    spacing: 18px;
+    Section {
+        title: root.title;
+    }
+    HorizontalLayout {
+        alignment: start;
+        TitleTag {
+            font-size: 26px;
+            text: "v" + root.version;
+        }
+    }
+    VerticalLayout {
+        spacing: 8px;
+        for line in root.lines: Text {
+            text: line;
+            color: Theme.cream;
+            font-size: 15px;
+            font-family: Theme.font-family;
+            overflow: elide;
+        }
+    }
+    Text {
+        text: @tr("Read all");
+        color: all.has-hover ? Theme.cream : Theme.link;
+        font-size: 15px;
+        font-family: Theme.font-family;
+        all := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.read-all(); }
+        }
+    }
+}

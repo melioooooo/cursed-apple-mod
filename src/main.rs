@@ -22,6 +22,7 @@ mod library;
 mod link;
 mod local;
 mod log;
+mod news;
 mod share;
 mod single;
 mod store;
@@ -36,7 +37,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use slint::{Image, ModelRc, VecModel};
+use slint::{Image, Model, ModelRc, VecModel};
 
 use classify::Kind;
 use library::{InstalledMod, Library};
@@ -101,6 +102,10 @@ struct App {
     /// Newer release offered in the sidebar, and whether its install runs.
     update_offer: Option<update::Offer>,
     updating: bool,
+    /// The newest GameBanana mods of Home's "Just released", and whether they
+    /// are being asked for.
+    fresh: Vec<gamebanana::ModSummary>,
+    fresh_busy: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -318,6 +323,8 @@ fn main() -> Result<(), slint::PlatformError> {
         vanilla_run: false,
         update_offer: None,
         updating: false,
+        fresh: Vec::new(),
+        fresh_busy: false,
     };
     // A new game build: the launch repairs above already ran, say so once.
     if let Some(steam) = app.game.as_ref().and_then(game::steam_state)
@@ -535,6 +542,14 @@ fn main() -> Result<(), slint::PlatformError> {
     watch_game(&ui);
     check_app_update(&ui, &state);
     check_whats_new(&ui, show_notes);
+    show_news(
+        &ui,
+        &state.borrow(),
+        news::load(&news_file(&state.borrow())),
+    );
+    if ui.get_page() == 0 {
+        home_shown(&ui, &mut state.borrow_mut(), true);
+    }
 
     let result = ui.run();
     let mut app = state.borrow_mut();
@@ -571,9 +586,7 @@ fn check_whats_new(ui: &AppWindow, show: bool) {
             }
         }
     });
-    if !show {
-        return;
-    }
+    // Home keeps the notes of this version at hand, shown or not.
     let version = env!("CARGO_PKG_VERSION").to_string();
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -581,8 +594,181 @@ fn check_whats_new(ui: &AppWindow, show: bool) {
             return;
         };
         on_ui(&weak, move |ui, _| {
-            ui.set_whats_new(text.into());
+            let lines: Vec<slint::SharedString> = text
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .take(3)
+                .map(Into::into)
+                .collect();
+            ui.set_home_notes_lines(ModelRc::new(VecModel::from(lines)));
+            ui.set_home_notes(text.as_str().into());
+            if show {
+                ui.set_whats_new(text.into());
+            }
         });
+    });
+}
+
+fn news_file(app: &App) -> PathBuf {
+    app.cache.join("news.json")
+}
+
+/// Size of the latest announcement's picture, as Slint's `NewsLook` draws it.
+const HERO: (f32, f32) = (400.0, 188.0);
+
+/// Show Valve's announcements: the latest large, the others as lines. Its
+/// picture is cached on disk, so it also shows offline.
+fn show_news(ui: &AppWindow, app: &App, items: Vec<news::Item>) {
+    let row = |i: &news::Item| {
+        let day = store::day(i.date);
+        let mut parts = day.split('-').skip(1);
+        NewsItem {
+            title: i.title.as_str().into(),
+            url: i.url.as_str().into(),
+            month: parts.next().unwrap_or_default().into(),
+            day: parts.next().unwrap_or_default().into(),
+            excerpt: i.excerpt.as_str().into(),
+            picture: Image::default(),
+            has_picture: i.image.is_some(),
+        }
+    };
+    let mut rows = items.iter().map(row);
+    let mut latest = rows.next().unwrap_or_default();
+    let old = ui.get_home_news_latest();
+    if old.url == latest.url {
+        latest.picture = old.picture;
+    }
+    let loaded = latest.picture.size().width > 0;
+    ui.set_home_news_latest(latest);
+    ui.set_home_news_rest(ModelRc::new(VecModel::from(rows.collect::<Vec<_>>())));
+    let dir = app.cache.join("news");
+    let url = items.first().and_then(|i| i.image.clone());
+    images::prune(&dir, &url.as_deref().into_iter().collect::<Vec<_>>());
+    let Some(url) = url.filter(|_| !loaded) else {
+        return;
+    };
+    let page = items[0].url.clone();
+    let scale = ui.window().scale_factor();
+    let size = ((HERO.0 * scale) as u32, (HERO.1 * scale) as u32);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let picture = images::cover(&url, &dir, size.0, size.1);
+        on_ui(&weak, move |ui, _| {
+            let mut latest = ui.get_home_news_latest();
+            if latest.url != page.as_str() {
+                return;
+            }
+            match picture {
+                Ok(pixels) => latest.picture = Image::from_rgba8(pixels),
+                Err(e) => {
+                    log::line(&format!("news picture: {e}"));
+                    latest.has_picture = false;
+                }
+            }
+            ui.set_home_news_latest(latest);
+        });
+    });
+}
+
+/// Ask Steam for the news, off the UI thread; a failure keeps what is shown.
+fn refresh_news(weak: &slint::Weak<AppWindow>) {
+    if let Some(items) = news::fetch() {
+        on_ui(weak, move |ui, app| {
+            news::save(&news_file(app), &items);
+            show_news(ui, app, items);
+        });
+    }
+}
+
+/// Home appears or is left. The "Just released" pictures only live while it
+/// is shown.
+fn home_shown(ui: &AppWindow, app: &mut App, shown: bool) {
+    if shown {
+        return show_fresh(ui, app);
+    }
+    let model = ui.get_home_fresh();
+    for i in 0..model.row_count() {
+        if let Some(mut tile) = model.row_data(i) {
+            tile.picture = Image::default();
+            model.set_row_data(i, tile);
+        }
+    }
+}
+
+fn show_fresh(ui: &AppWindow, app: &mut App) {
+    if app.fresh.is_empty() {
+        if !app.fresh_busy {
+            app.fresh_busy = true;
+            let weak = ui.as_weak();
+            std::thread::spawn(move || {
+                let found = gamebanana::list(1, gamebanana::Sort::Latest, None, false);
+                on_ui(&weak, move |ui, app| {
+                    app.fresh_busy = false;
+                    match found {
+                        Ok((mods, _)) => app.fresh = mods.into_iter().take(4).collect(),
+                        Err(e) => log::line(&format!("just released: {e}")),
+                    }
+                    if ui.get_page() == 0 && !app.fresh.is_empty() {
+                        show_fresh(ui, app);
+                    }
+                });
+            });
+        }
+        return;
+    }
+    let old = ui.get_home_fresh();
+    let tiles: Vec<PicTile> = app
+        .fresh
+        .iter()
+        .map(|s| PicTile {
+            id: s.id.to_string().into(),
+            name: s.name.as_str().into(),
+            subtitle: if s.subcategory.is_empty() {
+                &s.category
+            } else {
+                &s.subcategory
+            }
+            .as_str()
+            .into(),
+            kind: store::category_kind(&s.category).into(),
+            picture: (0..old.row_count())
+                .filter_map(|i| old.row_data(i))
+                .find(|t| t.id == s.id.to_string().as_str())
+                .map(|t| t.picture)
+                .unwrap_or_default(),
+            portrait: Image::default(),
+        })
+        .collect();
+    let missing: Vec<(String, String)> = tiles
+        .iter()
+        .zip(&app.fresh)
+        .filter(|(t, s)| t.picture.size().width == 0 && s.thumb.is_some())
+        .map(|(t, s)| (t.id.to_string(), s.thumb.clone().unwrap_or_default()))
+        .collect();
+    ui.set_home_fresh(ModelRc::new(VecModel::from(tiles)));
+    let scale = ui.window().scale_factor();
+    let size = ((232.0 * scale) as u32, (130.0 * scale) as u32);
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        for (id, url) in missing {
+            let Ok(pixels) = images::cover_fresh(&url, size.0, size.1) else {
+                continue;
+            };
+            on_ui(&weak, move |ui, _| {
+                // Home was left meanwhile: the picture is not kept.
+                if ui.get_page() != 0 {
+                    return;
+                }
+                let model = ui.get_home_fresh();
+                if let Some(i) = (0..model.row_count())
+                    .find(|&i| model.row_data(i).is_some_and(|t| t.id == id.as_str()))
+                    && let Some(mut tile) = model.row_data(i)
+                {
+                    tile.picture = Image::from_rgba8(pixels);
+                    model.set_row_data(i, tile);
+                }
+            });
+        }
     });
 }
 
@@ -601,6 +787,7 @@ fn check_app_update(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     // At launch, then every 6 hours: an app left open still hears of a release.
     std::thread::spawn(move || {
         loop {
+            refresh_news(&weak);
             if let Some(offer) = update::latest() {
                 log::line(&format!("update available: v{}", offer.version));
                 on_ui(&weak, move |ui, app| {
@@ -987,6 +1174,23 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             if let Some(ui) = weak.upgrade() {
                 run_check(&ui, &mut state.borrow_mut(), false);
             }
+        }
+    });
+
+    ui.on_home_shown({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |shown| {
+            if let Some(ui) = weak.upgrade() {
+                home_shown(&ui, &mut state.borrow_mut(), shown);
+            }
+        }
+    });
+
+    ui.on_open_news(|url| {
+        // Only what Steam sent: the cache file is not trusted to name a file.
+        if url.starts_with("https://") {
+            let _ = open_url(&url);
         }
     });
 

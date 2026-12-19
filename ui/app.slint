@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { Reveal } from "glass.slint";
 import { Sidebar } from "sidebar.slint";
 import { HomePage, ProblemRow } from "home.slint";
+import { NewsItem } from "news.slint";
 import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
 export { Labels } from "widgets.slint";
@@ -230,6 +231,16 @@ export component AppWindow inherits Window {
     in-out property <string> home-fps-name;
     in-out property <[ProblemRow]> home-problems;
     in-out property <[PicTile]> home-loadout;
+    in-out property <[PicTile]> home-fresh;
+    in-out property <NewsItem> home-news-latest;
+    in-out property <[NewsItem]> home-news-rest;
+    // The installed version's notes: three lines for Home, all of them for the panel.
+    in-out property <[string]> home-notes-lines;
+    in-out property <string> home-notes;
+    callback open-news(string);
+    // Home appears (true) or is left (false).
+    callback home-shown(bool);
+    changed page => { root.home-shown(root.page == 0); }
     callback open-mod(string);
     callback home-refresh();
     callback play(bool);
@@ -598,6 +609,13 @@ export component AppWindow inherits Window {
                 updates-auto: root.updates-auto;
                 updates-choose: root.updates-choose;
                 loadout: root.home-loadout;
+                fresh: root.home-fresh;
+                news-latest: root.home-news-latest;
+                news-rest: root.home-news-rest;
+                version: root.version;
+                notes-lines: root.home-notes-lines;
+                open-news(url) => { root.open-news(url); }
+                read-notes => { root.whats-new = root.home-notes; }
                 open(id) => { root.open-mod(id); }
                 play(force) => { root.play(force); }
                 repair => { root.repair(); }
