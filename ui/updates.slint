@@ -1,0 +1,106 @@
+import { Theme } from "theme.slint";
+import { ActionButton, SmoothFlick } from "widgets.slint";
+
+export struct UpdateRow {
+    id: string,
+    name: string,
+    choose: bool,
+}
+
+/// Launch prompt: which mods have a new version. The veil swallows clicks so
+/// nothing closes it by accident.
+export component UpdatePrompt inherits Rectangle {
+    in property <[UpdateRow]> rows;
+    // The game is running: it holds the files, so updating waits.
+    in property <bool> busy;
+    // At least one row can be updated without choosing.
+    in property <bool> has-auto;
+    callback update-all();
+    callback choose(string);
+    callback later();
+
+    Rectangle {
+        background: #000000aa;
+        TouchArea { }
+    }
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: max(20px, (root.height - self.height) / 2);
+        width: min(460px, root.width - 80px);
+        height: body.preferred-height;
+        background: Theme.char;
+        border-width: 1px;
+        border-color: Theme.smoke;
+        body := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            Text {
+                text: @tr("Updates for your mods").to-uppercase();
+                color: Theme.cream;
+                font-size: 22px;
+                font-weight: 900;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+            Text {
+                text: @tr("{n} mod has a new version." | "{n} mods have a new version." % root.rows.length);
+                color: Theme.mute;
+                font-size: 14px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+            SmoothFlick {
+                height: min(300px, max(46px, root.height - 300px), list.preferred-height);
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    spacing: 8px;
+                    for row in root.rows: Rectangle {
+                        height: 46px;
+                        background: Theme.ash;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 8px;
+                            spacing: 10px;
+                            Text {
+                                text: row.name;
+                                color: Theme.cream;
+                                font-size: 14px;
+                                font-weight: 700;
+                                font-family: Theme.font-family;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                            if row.choose: ActionButton {
+                                y: (parent.height - self.height) / 2;
+                                label: @tr("Choose");
+                                clicked => { root.choose(row.id); }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.has-auto && root.busy: Text {
+                text: @tr("Close Deadlock to update your mods.");
+                color: Theme.mute;
+                font-size: 12px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                ActionButton {
+                    label: @tr("Later");
+                    clicked => { root.later(); }
+                }
+                if root.has-auto: ActionButton {
+                    label: @tr("Update all");
+                    primary: true;
+                    active: !root.busy;
+                    clicked => { root.update-all(); }
+                }
+            }
+        }
+    }
+}

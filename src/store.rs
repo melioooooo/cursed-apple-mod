@@ -1193,7 +1193,44 @@ fn show_downloads(ui: &AppWindow, app: &App) {
     ui.set_detail_progress(progress);
 }
 
-/// Once per launch: flag GameBanana mods whose newest file is newer than ours.
+/// Mods checked at the same time.
+const CHECK_WORKERS: usize = 4;
+
+/// Ask `profile` for each mod and keep those that need an update. The count
+/// is the mods whose page could not be read. Mods with no file ids (taken
+/// over from DMM) are left out before any request.
+fn check_mods(
+    mods: &[(u64, Vec<u64>)],
+    profile: impl Fn(u64) -> Option<ModProfile> + Sync,
+) -> (HashMap<u64, (ModProfile, UpdateNeed)>, usize) {
+    let todo: Vec<&(u64, Vec<u64>)> = mods.iter().filter(|(_, f)| !f.is_empty()).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out = std::sync::Mutex::new((HashMap::new(), 0));
+    std::thread::scope(|s| {
+        for _ in 0..CHECK_WORKERS.min(todo.len()) {
+            s.spawn(|| {
+                while let Some((id, files)) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let found = profile(*id).map(|p| {
+                        let need = update_need(files, &p.files);
+                        need.map(|n| (p, n))
+                    });
+                    let mut out = out.lock().unwrap();
+                    match found {
+                        None => out.1 += 1,
+                        Some(Some(hit)) => {
+                            out.0.insert(*id, hit);
+                        }
+                        Some(None) => {}
+                    }
+                }
+            });
+        }
+    });
+    out.into_inner().unwrap()
+}
+
+/// Once per launch: flag GameBanana mods whose newest file is newer than ours,
+/// and open the update prompt when there are some.
 fn check_updates(ui: &AppWindow, app: &App) {
     let mods: Vec<(u64, Vec<u64>)> = app
         .lib
@@ -1202,7 +1239,7 @@ fn check_updates(ui: &AppWindow, app: &App) {
         .filter_map(|m| match &m.source {
             Source::GameBanana {
                 mod_id, file_ids, ..
-            } => Some((*mod_id, file_ids.clone())),
+            } if !file_ids.is_empty() => Some((*mod_id, file_ids.clone())),
             _ => None,
         })
         .collect();
@@ -1211,17 +1248,22 @@ fn check_updates(ui: &AppWindow, app: &App) {
     }
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let updates: HashMap<u64, (ModProfile, UpdateNeed)> = mods
-            .into_iter()
-            .filter_map(|(id, files)| {
-                let profile = gamebanana::profile(id).ok()?;
-                let need = update_need(&files, &profile.files)?;
-                Some((id, (profile, need)))
-            })
-            .collect();
+        let (updates, failed) = check_mods(&mods, |id| gamebanana::profile(id).ok());
         on_ui(&weak, move |ui, app| {
+            let any = !updates.is_empty();
             app.store.updates = updates;
             crate::refresh_library(ui, app);
+            if any {
+                ui.set_updates_open(true);
+            }
+            if failed == mods.len() {
+                if app.notice.is_none() {
+                    app.say_error("updates-unchecked", "");
+                    crate::show_notice(ui, app);
+                }
+            } else if failed > 0 {
+                crate::log::line(&format!("update check: {failed} mod(s) could not be read"));
+            }
         });
     });
 }
@@ -1307,6 +1349,55 @@ mod tests {
             Some(UpdateNeed::Auto(file(3)))
         );
         assert_eq!(update_need(&[9], &page), Some(UpdateNeed::Choose));
+    }
+
+    #[test]
+    fn check_mods_counts_failures() {
+        use super::{UpdateNeed, check_mods};
+        use crate::gamebanana::{GbFile, ModProfile, ModSummary};
+        let file = |id| GbFile {
+            id,
+            name: String::new(),
+            size: 0,
+            url: String::new(),
+            md5: String::new(),
+            added: id as i64,
+        };
+        let profile = |files: Vec<GbFile>| ModProfile {
+            summary: ModSummary {
+                id: 0,
+                name: String::new(),
+                thumb: None,
+                category: String::new(),
+                subcategory: String::new(),
+                downloads: 0,
+                likes: 0,
+                updated: 0,
+                author: String::new(),
+            },
+            text: String::new(),
+            images: Vec::new(),
+            files,
+            audio: None,
+        };
+        let mods = [(1, vec![9]), (2, vec![9]), (3, vec![9])];
+        let (found, failed) = check_mods(&mods, |id| match id {
+            1 => Some(profile(vec![file(10)])),
+            2 => Some(profile(vec![file(10), file(11)])),
+            _ => None,
+        });
+        assert_eq!(failed, 1);
+        assert_eq!(found.len(), 2);
+        assert!(matches!(found[&1].1, UpdateNeed::Auto(_)));
+        assert_eq!(found[&2].1, UpdateNeed::Choose);
+
+        let (found, failed) = check_mods(&mods, |_| None);
+        assert!(found.is_empty());
+        assert_eq!(failed, mods.len());
+
+        let (found, failed) = check_mods(&[], |_| None);
+        assert!(found.is_empty());
+        assert_eq!(failed, 0);
     }
 
     #[test]

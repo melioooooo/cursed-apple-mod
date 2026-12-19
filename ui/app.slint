@@ -12,6 +12,7 @@ import { SharePage } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 import { ModSheet } from "sheet.slint";
+import { UpdatePrompt, UpdateRow } from "updates.slint";
 import { ScrollView } from "std-widgets.slint";
 
 
@@ -249,6 +250,8 @@ export component AppWindow inherits Window {
     in-out property <int> updates-auto: 0;
     in-out property <int> updates-choose: 0;
     callback update-all();
+    in-out property <[UpdateRow]> update-rows;
+    in-out property <bool> updates-open: false;
     callback set-sidebar(bool);
     in-out property <[string]> profile-names: ["Principal"];
     in-out property <int> profile: 0;
@@ -318,6 +321,7 @@ export component AppWindow inherits Window {
         : code == "imported" ? @tr("Imported {}", arg)
         : code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
         : code == "import-cancelled" ? @tr("Import cancelled: {} downloaded mod(s) kept", arg)
+        : code == "updates-unchecked" ? @tr("Could not check your mods for updates. Are you online?")
         : code == "update-failed" ? @tr("The update failed and nothing was changed. Details are in the log.")
         : code == "no-game" ? @tr("Set the Deadlock folder in Settings first.")
         : code == "no-game-first" ? @tr("Set the Deadlock folder first.")
@@ -495,6 +499,11 @@ export component AppWindow inherits Window {
                 if (root.profile-menu) {
                     root.profile-menu = false;
                     root.profile-mode = 0;
+                    keys.focus();
+                    return accept;
+                }
+                if (root.updates-open) {
+                    root.updates-open = false;
                     keys.focus();
                     return accept;
                 }
@@ -990,6 +999,30 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+        }
+    }
+
+    if root.updates-open && !root.first-run && root.whats-new == "" && !root.detail-open: UpdatePrompt {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        rows: root.update-rows;
+        busy: root.game-running;
+        has-auto: root.updates-auto > 0;
+        update-all => {
+            root.updates-open = false;
+            root.update-all();
+            keys.focus();
+        }
+        choose(id) => {
+            root.updates-open = false;
+            root.update-mod(id);
+            keys.focus();
+        }
+        later => {
+            root.updates-open = false;
+            keys.focus();
         }
     }
 

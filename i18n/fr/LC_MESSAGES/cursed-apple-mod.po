@@ -850,3 +850,20 @@ msgstr "Aucune fenêtre de choix de fichier trouvée : installe kdialog ou zenit
 
 msgid "{} %"
 msgstr "{} %"
+
+msgid "Updates for your mods"
+msgstr "Mises à jour de tes mods"
+
+msgid "{n} mod has a new version."
+msgid_plural "{n} mods have a new version."
+msgstr[0] "{n} mod a une nouvelle version."
+msgstr[1] "{n} mods ont une nouvelle version."
+
+msgid "Later"
+msgstr "Plus tard"
+
+msgid "Close Deadlock to update your mods."
+msgstr "Ferme Deadlock pour mettre à jour tes mods."
+
+msgid "Could not check your mods for updates. Are you online?"
+msgstr "Impossible de vérifier les mises à jour de tes mods. Es-tu en ligne ?"

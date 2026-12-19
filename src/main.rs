@@ -2132,6 +2132,26 @@ fn refresh_library(ui: &AppWindow, app: &App) {
             }
         }
     }
+    let mut update_rows: Vec<UpdateRow> = app
+        .lib
+        .mods
+        .iter()
+        .filter_map(|m| match &m.source {
+            library::Source::GameBanana { mod_id, .. } => {
+                app.store.updates.get(mod_id).map(|(_, need)| UpdateRow {
+                    id: m.id.as_str().into(),
+                    name: m.name.as_str().into(),
+                    choose: matches!(need, store::UpdateNeed::Choose),
+                })
+            }
+            library::Source::Local => None,
+        })
+        .collect();
+    update_rows.sort_by(|a, b| (a.choose, &a.name).cmp(&(b.choose, &b.name)));
+    if update_rows.is_empty() {
+        ui.set_updates_open(false);
+    }
+    ui.set_update_rows(ModelRc::new(VecModel::from(update_rows)));
     ui.set_updates_auto(updates_auto);
     ui.set_updates_choose(updates_choose);
     ui.set_update_count(updates_auto + updates_choose);
