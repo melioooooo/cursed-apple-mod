@@ -88,18 +88,25 @@ fn run_dialog(program: &str, args: &[&str]) -> Option<Option<String>> {
     Some((out.status.success() && !path.is_empty()).then_some(path))
 }
 
+/// A PowerShell dialog script; the start path travels in `$env:CAM_START`, never in the script text.
+fn run_powershell(script: &str, start: &str) -> Option<Option<String>> {
+    let out = helper("powershell")
+        .args(["-NoProfile", "-STA", "-Command", script])
+        .env("CAM_START", start)
+        .output()
+        .ok()?;
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Some((out.status.success() && !path.is_empty()).then_some(path))
+}
+
 /// Folder dialog (the game folder), started in `start` when it exists.
 pub fn pick_folder(start: &Path) -> Result<Option<String>, NoDialog> {
     if cfg!(windows) {
-        let escaped = start.display().to_string().replace('\'', "''");
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; \
+        let script = "Add-Type -AssemblyName System.Windows.Forms; \
             $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
-            $d.SelectedPath = '{escaped}'; \
-            if ($d.ShowDialog() -eq 'OK') {{ $d.SelectedPath }}"
-        );
-        return run_dialog("powershell", &["-NoProfile", "-STA", "-Command", &script])
-            .ok_or(NoDialog);
+            $d.SelectedPath = $env:CAM_START; \
+            if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }";
+        return run_powershell(script, &start.display().to_string()).ok_or(NoDialog);
     }
     let start = format!("{}/", start.display());
     run_dialog("kdialog", &["--getexistingdirectory", &start])
@@ -154,15 +161,12 @@ pub fn pick_file_with(filter: &[&str]) -> Result<Option<String>, NoDialog> {
 pub fn save_file(default_name: &str) -> Result<Option<String>, NoDialog> {
     let run = run_dialog;
     if cfg!(windows) {
-        let escaped = default_name.replace('\'', "''");
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; \
+        let script = "Add-Type -AssemblyName System.Windows.Forms; \
             $d = New-Object System.Windows.Forms.SaveFileDialog; \
-            $d.FileName = '{escaped}'; \
+            $d.FileName = $env:CAM_START; \
             $d.Filter = 'Cursed Apple setup|*.cursed'; \
-            if ($d.ShowDialog() -eq 'OK') {{ $d.FileName }}"
-        );
-        return run("powershell", &["-NoProfile", "-STA", "-Command", &script]).ok_or(NoDialog);
+            if ($d.ShowDialog() -eq 'OK') { $d.FileName }";
+        return run_powershell(script, default_name).ok_or(NoDialog);
     }
     let folder = dirs::download_dir().unwrap_or_else(|| PathBuf::from("."));
     let start = folder.join(default_name).display().to_string();

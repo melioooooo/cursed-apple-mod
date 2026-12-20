@@ -39,7 +39,14 @@ fn trusted_host(url: &str) -> bool {
         return false;
     };
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    // A `user@host` or `host:port` form is never one of GitHub's.
+    // A `user@host`, `host:port` or escaped form is never one of GitHub's.
+    if host.is_empty()
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+    {
+        return false;
+    }
     ["github.com", "githubusercontent.com"]
         .iter()
         .any(|ok| host == *ok || host.ends_with(&format!(".{ok}")))
@@ -516,11 +523,28 @@ fn spawn_restart_linux(exe: &Path, pid: u32) -> Result<(), String> {
 /// What a failed Windows update left in `dir` (the script runs after the app
 /// has quit, so this is the next launch's job). The file is removed.
 pub fn take_failed_install(dir: &Path) -> Option<String> {
+    // Only the Windows updater writes these files.
+    if cfg!(windows) {
+        failed_install_in(dir)
+    } else {
+        None
+    }
+}
+
+fn failed_install_in(dir: &Path) -> Option<String> {
+    use std::io::Read;
     let mut found = None;
     for entry in fs::read_dir(dir).ok()?.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with("cursed-apple-mod-update-") && name.ends_with(".err") {
-            let text = fs::read_to_string(entry.path()).unwrap_or_default();
+        // `DirEntry::file_type` does not follow symlinks.
+        let plain = entry.file_type().is_ok_and(|t| t.is_file());
+        if plain && name.starts_with("cursed-apple-mod-update-") && name.ends_with(".err") {
+            let mut text = String::new();
+            if let Ok(f) = fs::File::open(entry.path()) {
+                let mut bytes = Vec::new();
+                let _ = f.take(4096).read_to_end(&mut bytes);
+                text = String::from_utf8_lossy(&bytes).into_owned();
+            }
             let _ = fs::remove_file(entry.path());
             found = found.or(Some(text.trim().to_string()));
         }
@@ -601,21 +625,24 @@ mod tests {
         assert!(!trusted_host("https://github.com.evil.test/x"));
         assert!(!trusted_host("https://github.com@evil.test/x"));
         assert!(!trusted_host("https://example.test/x"));
+        assert!(!trusted_host("https://evil.test\\.github.com/x"));
+        assert!(!trusted_host("https://evil%2F.github.com/x"));
+        assert!(!trusted_host("https://user@github.com/x"));
     }
 
     #[test]
     fn a_failed_install_is_reported_once() {
         let tmp = tempfile::tempdir().unwrap();
-        assert_eq!(take_failed_install(tmp.path()), None);
+        assert_eq!(failed_install_in(tmp.path()), None);
         fs::write(tmp.path().join("other.err"), "x").unwrap();
         let err = tmp.path().join("cursed-apple-mod-update-42.err");
         fs::write(&err, "Access denied\r\n").unwrap();
         assert_eq!(
-            take_failed_install(tmp.path()).as_deref(),
+            failed_install_in(tmp.path()).as_deref(),
             Some("Access denied")
         );
         assert!(!err.exists());
-        assert_eq!(take_failed_install(tmp.path()), None);
+        assert_eq!(failed_install_in(tmp.path()), None);
     }
 
     #[test]

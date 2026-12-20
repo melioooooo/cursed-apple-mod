@@ -702,6 +702,7 @@ pub fn one_click(ui: &AppWindow, app: &mut App, mod_id: u64, file_id: u64) {
 
 /// Blur the window as it is now, before the sheet covers it.
 pub fn sheet_backdrop(ui: &AppWindow) {
+    ui.set_detail_offline(false);
     if !ui.get_detail_open() {
         ui.set_sheet_backdrop(images::blurred_snapshot(ui.window()).unwrap_or_default());
         ui.set_sheet_backdrop_width(
@@ -731,7 +732,6 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     );
     ui.set_detail_category(summary.map(category_line).unwrap_or_default().into());
     ui.set_detail_text("".into());
-    ui.set_detail_offline(false);
     ui.set_detail_images(ModelRc::default());
     ui.set_detail_big(Default::default());
     ui.set_detail_files(ModelRc::default());

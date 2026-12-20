@@ -501,7 +501,8 @@ fn main() -> Result<(), slint::PlatformError> {
 
     if owns_instance && let Some(why) = update::take_failed_install(&std::env::temp_dir()) {
         log::line(&format!("last app update failed: {why}"));
-        notice = Some(Notice::error("update-failed", ""));
+        // Keep an earlier settings-reset notice.
+        notice = notice.or(Some(Notice::error("update-failed", "")));
     }
 
     let version = env!("CARGO_PKG_VERSION").to_string();
@@ -1439,6 +1440,32 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
 
 /// Open a link or a file with the system's default program.
 fn open_url(url: &str) -> std::io::Result<()> {
+    if !url_allowed(url) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "refused link",
+        ));
+    }
+    open_target(url)
+}
+
+/// Only web pages and Steam links go through `open_url`.
+fn url_allowed(url: &str) -> bool {
+    (url.starts_with("https://") || url.starts_with("steam://"))
+        && !url.chars().any(char::is_control)
+}
+
+/// Open a path we built ourselves (the log file).
+fn open_path(path: &std::path::Path) -> std::io::Result<()> {
+    if cfg!(windows) {
+        local::helper("explorer.exe").arg(path).spawn()?;
+        Ok(())
+    } else {
+        open_target(&path.to_string_lossy())
+    }
+}
+
+fn open_target(url: &str) -> std::io::Result<()> {
     if cfg!(windows) {
         // No shell in between: a `&` in a path or URL cannot split the command.
         local::helper("rundll32")
@@ -1992,7 +2019,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         move || {
             let mut app = state.borrow_mut();
             let file = log::path(&app.cache);
-            if let Err(e) = open_url(&file.to_string_lossy()) {
+            if let Err(e) = open_path(&file) {
                 log::line(&format!("could not open {}: {e}", file.display()));
                 app.say_error("open-failed", file.display().to_string());
                 show_notice(&weak.unwrap(), &app);
@@ -3813,6 +3840,16 @@ fn hero_label(hero: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn open_url_only_takes_web_and_steam_links() {
+        assert!(super::url_allowed("https://gamebanana.com/mods/1"));
+        assert!(super::url_allowed("steam://rungameid/1422450"));
+        assert!(!super::url_allowed("file:///etc/passwd"));
+        assert!(!super::url_allowed("http://example.test"));
+        assert!(!super::url_allowed("/home/x/log.txt"));
+        assert!(!super::url_allowed("https://a.test/\nb"));
+    }
+
     #[test]
     fn a_home_check_never_replaces_a_play_check() {
         assert!(!super::starts_check(true, false));
