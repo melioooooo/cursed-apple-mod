@@ -678,7 +678,20 @@ fn listen(ui: &AppWindow, app: &mut App) {
     });
 }
 
-/// Open a mod's page from a 1-click link and install the linked file.
+/// Index of the file a 1-click link chose for `mod_id`, once its page loads.
+/// The pending link is consumed either way so it never applies to another mod.
+fn one_click_file(
+    one_click: &mut Option<(u64, u64)>,
+    mod_id: u64,
+    files: &[GbFile],
+) -> Option<usize> {
+    one_click
+        .take()
+        .filter(|(id, _)| *id == mod_id)
+        .and_then(|(_, file)| files.iter().position(|f| f.id == file))
+}
+
+/// Open a mod's page from a 1-click link and tick the linked file.
 pub fn one_click(ui: &AppWindow, app: &mut App, mod_id: u64, file_id: u64) {
     crate::log::line(&format!("1-click: mod {mod_id}, file {file_id}"));
     ui.set_page(2);
@@ -785,23 +798,17 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
             );
             // Nothing pre-checked when there is a choice to make.
             app.store.checked = vec![profile.files.len() == 1; profile.files.len()];
-            // A 1-click link already chose its file: install it right away.
-            let chosen = app
-                .store
-                .one_click
-                .take()
-                .filter(|(mod_id, _)| *mod_id == profile.summary.id)
-                .and_then(|(_, file)| profile.files.iter().position(|f| f.id == file));
-            if let Some(index) = chosen {
+            // A 1-click link ticks the file it chose; the player still
+            // presses Install on the sheet.
+            if let Some(index) =
+                one_click_file(&mut app.store.one_click, profile.summary.id, &profile.files)
+            {
                 app.store.checked = (0..profile.files.len()).map(|i| i == index).collect();
             }
             ui.set_detail_audio(profile.audio.is_some());
             app.store.profile = Some(profile);
             show_files(ui, app);
             show_downloads(ui, app);
-            if chosen.is_some() {
-                install(ui, app);
-            }
             ui.set_detail_images(ModelRc::new(VecModel::<slint::Image>::default()));
             zoom(ui, app, 0);
         });
@@ -1404,6 +1411,29 @@ pub(crate) fn day(unix: i64) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_one_click_link_ticks_its_file_without_installing() {
+        use super::one_click_file;
+        use crate::gamebanana::GbFile;
+        let file = |id| GbFile {
+            id,
+            name: String::new(),
+            size: 0,
+            url: String::new(),
+            md5: String::new(),
+            added: 0,
+        };
+        let files = [file(10), file(20)];
+        let mut pending = Some((7, 20));
+        assert_eq!(one_click_file(&mut pending, 7, &files), Some(1));
+        assert_eq!(pending, None);
+        let mut pending = Some((8, 20));
+        assert_eq!(one_click_file(&mut pending, 7, &files), None);
+        assert_eq!(pending, None);
+        let mut pending = Some((7, 30));
+        assert_eq!(one_click_file(&mut pending, 7, &files), None);
+    }
+
     #[test]
     fn update_need_rules() {
         use super::{UpdateNeed, update_need};

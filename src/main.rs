@@ -89,6 +89,8 @@ struct App {
     busy: bool,
     /// Set by the Share page's cancel button during a friend's setup import.
     import_cancel: Option<Arc<AtomicBool>>,
+    /// A parsed `.cursed` file waiting for the player's confirmation.
+    share_preview: Option<SharePreview>,
     portraits: RefCell<assets::Portraits>,
     /// Mod preview pictures by URL, and the mods already asked for one.
     pictures: RefCell<std::collections::HashMap<String, Image>>,
@@ -128,6 +130,12 @@ struct App {
 enum NoticeAction {
     Restore(String),
     OpenUpdatePage,
+}
+
+/// A `.cursed` file already read and validated, shown before any download.
+struct SharePreview {
+    file: share::ShareFile,
+    source: String,
 }
 
 /// What My mods shows. Empty strings mean "all".
@@ -194,7 +202,7 @@ fn cli_text(arg: Option<&str>) -> Option<String> {
              \x20 --version, -V   print the version and exit\n\
              \x20 --help, -h      show this help\n\n\
              A cursed-apple-mod:https://gamebanana.com/mmdl/... link opens the\n\
-             Store on that mod and installs it.\n"
+             Store on that mod with its file ticked.\n"
         )),
         _ => None,
     }
@@ -587,6 +595,7 @@ fn main() -> Result<(), slint::PlatformError> {
         dmm,
         busy: false,
         import_cancel: None,
+        share_preview: None,
         portraits: RefCell::new(portraits),
         pictures: Default::default(),
         asked: Default::default(),
@@ -2151,6 +2160,37 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_share_preview_confirm({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let apply_fps = ui.get_share_preview_fps();
+            let preview = state.borrow_mut().share_preview.take();
+            ui.set_share_preview_open(false);
+            ui.set_share_preview_names(ModelRc::default());
+            ui.set_share_preview_has_fps(false);
+            ui.set_share_preview_fps(false);
+            let Some(preview) = preview else { return };
+            let mut app = state.borrow_mut();
+            start_import(&ui, &mut app, preview.file, &preview.source, apply_fps);
+        }
+    });
+
+    ui.on_share_preview_cancel({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            state.borrow_mut().share_preview = None;
+            if let Some(ui) = weak.upgrade() {
+                ui.set_share_preview_open(false);
+                ui.set_share_preview_names(ModelRc::default());
+                ui.set_share_preview_has_fps(false);
+                ui.set_share_preview_fps(false);
+            }
+        }
+    });
+
     ui.on_onboard_detect({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -2319,6 +2359,27 @@ fn export_share(ui: &AppWindow, app: &mut App, mut path: PathBuf) {
     show_notice(ui, app);
 }
 
+/// The imported setup changes FPS settings only when the file carries some
+/// and the player confirmed it in the preview panel.
+fn import_should_apply_cfg(cfg_state: &cfg::CfgState, confirmed: bool) -> bool {
+    confirmed && share::has_fps(cfg_state)
+}
+
+fn share_refusal(error: &str) -> &'static str {
+    if error.contains("1 MB") {
+        "share-too-big"
+    } else if error.contains("200 mods") {
+        "share-too-many-mods"
+    } else if error.contains("newer") {
+        // share::parse says "newer" when the file comes from a later version.
+        "share-too-new"
+    } else {
+        "share-invalid"
+    }
+}
+
+/// Read a friend's `.cursed` file and show what it contains. Nothing is
+/// downloaded until the player confirms in the preview panel.
 fn import_share(ui: &AppWindow, app: &mut App, input: String) {
     app.clear_notice();
     if app.busy {
@@ -2328,31 +2389,82 @@ fn import_share(ui: &AppWindow, app: &mut App, input: String) {
         app.say_error("no-game", "");
         return show_notice(ui, app);
     }
-    let text = match std::fs::read_to_string(&input) {
-        Ok(text) => text,
+    app.share_preview = None;
+    ui.set_share_preview_open(false);
+    let meta = match std::fs::metadata(&input) {
+        Ok(meta) => meta,
         Err(e) => {
             share_status(ui, false, "open-failed", format!("{input}: {e}"));
             return;
         }
     };
+    if meta.len() > share::MAX_BYTES {
+        log::line(&format!("share file refused: larger than 1 MB ({input})"));
+        share_status(ui, false, "share-too-big", "");
+        app.say_error("share-too-big", "");
+        return show_notice(ui, app);
+    }
+    let mut text = String::new();
+    let read = {
+        use std::io::Read;
+        std::fs::File::open(&input)
+            .and_then(|file| file.take(share::MAX_BYTES + 1).read_to_string(&mut text))
+    };
+    if let Err(e) = read {
+        share_status(ui, false, "open-failed", format!("{input}: {e}"));
+        return;
+    }
     let file = match share::parse(&text) {
         Ok(file) => file,
         Err(e) => {
             log::line(&format!("share file refused: {e}"));
-            // share::parse says "newer" when the file comes from a later version.
-            let code = if e.contains("newer") {
-                "share-too-new"
-            } else {
-                "share-invalid"
-            };
+            let code = share_refusal(&e);
             share_status(ui, false, code, "");
             app.say_error(code, "");
             return show_notice(ui, app);
         }
     };
-    let plan = share::plan(&file, &app.lib);
+    let names: Vec<slint::SharedString> = file
+        .mods
+        .iter()
+        .map(|m| {
+            if m.name.trim().is_empty() {
+                format!("Mod {}", m.gb_mod_id).into()
+            } else {
+                m.name.as_str().into()
+            }
+        })
+        .collect();
+    let has_fps = share::has_fps(&file.cfg);
+    app.share_preview = Some(SharePreview {
+        file,
+        source: input,
+    });
+    share_status(ui, false, "", "");
+    ui.set_share_preview_names(ModelRc::new(VecModel::from(names)));
+    ui.set_share_preview_has_fps(has_fps);
+    ui.set_share_preview_fps(false);
+    ui.set_share_preview_open(true);
+}
 
+fn start_import(
+    ui: &AppWindow,
+    app: &mut App,
+    file: share::ShareFile,
+    input: &str,
+    apply_fps: bool,
+) {
+    if app.busy {
+        return;
+    }
+    if app.game.is_none() {
+        app.say_error("no-game", "");
+        return show_notice(ui, app);
+    }
+    app.clear_notice();
+    let plan = share::plan(&file, &app.lib);
     let cfg_state = file.cfg.clone();
+    let cfg_to_apply = import_should_apply_cfg(&cfg_state, apply_fps).then_some(cfg_state);
     let mut jobs: Vec<PendingImport> = plan
         .already
         .into_iter()
@@ -2368,6 +2480,7 @@ fn import_share(ui: &AppWindow, app: &mut App, input: String) {
     ui.set_share_total(total as i32);
     ui.set_share_step(0);
     share_status(ui, false, "", "");
+    let input = input.to_string();
 
     let weak = ui.as_weak();
     std::thread::spawn(move || {
@@ -2398,7 +2511,7 @@ fn import_share(ui: &AppWindow, app: &mut App, input: String) {
             cancelled = true;
         }
         on_ui(&weak, move |ui, app| {
-            finish_import(ui, app, jobs, cfg_state, errors, &input, cancelled);
+            finish_import(ui, app, jobs, cfg_to_apply, errors, &input, cancelled);
         });
     });
 }
@@ -2458,7 +2571,7 @@ fn finish_import(
     ui: &AppWindow,
     app: &mut App,
     mut jobs: Vec<PendingImport>,
-    cfg_state: cfg::CfgState,
+    cfg_to_apply: Option<cfg::CfgState>,
     mut errors: Vec<String>,
     source: &str,
     cancelled: bool,
@@ -2558,15 +2671,17 @@ fn finish_import(
         Err(e) => errors.push(e.to_string()),
     }
 
-    app.settings.cfg = cfg_state;
-    let written = match &closed {
-        Ok(()) => cfg::write_checked(&game, &app.settings.cfg),
-        Err(e) => Err(closed_err(e)),
-    };
-    if let Err(e) = written {
-        errors.push(format!("gameinfo.gi: {e}"));
+    if let Some(cfg_state) = cfg_to_apply {
+        app.settings.cfg = cfg_state;
+        let written = match &closed {
+            Ok(()) => cfg::write_checked(&game, &app.settings.cfg),
+            Err(e) => Err(closed_err(e)),
+        };
+        if let Err(e) = written {
+            errors.push(format!("gameinfo.gi: {e}"));
+        }
+        save_settings(app);
     }
-    save_settings(app);
 
     if errors.is_empty() {
         share_status(ui, false, "", "");
@@ -3805,6 +3920,17 @@ mod tests {
             assert!(matches(m, ""));
             assert!(matches(m, "   "));
         }
+    }
+
+    #[test]
+    fn import_fps_only_when_present_and_confirmed() {
+        let with_fps = cfg::CfgState {
+            preset: Some("lean".into()),
+            ..Default::default()
+        };
+        assert!(!import_should_apply_cfg(&cfg::CfgState::default(), true));
+        assert!(!import_should_apply_cfg(&with_fps, false));
+        assert!(import_should_apply_cfg(&with_fps, true));
     }
 
     #[test]

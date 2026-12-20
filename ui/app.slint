@@ -10,7 +10,7 @@ import { ActionButton, Diamond, DoubleRule, NoticeBar, SmoothFlick } from "widge
 import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slint";
 import { StorePage, StoreCard, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
-import { SharePage } from "share.slint";
+import { SharePage, SharePreview } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 import { ModSheet } from "sheet.slint";
@@ -369,6 +369,8 @@ export component AppWindow inherits Window {
         : code == "cursed-failed" ? @tr("Could not write the .cursed file: {}", arg)
         : code == "config-read-failed" ? @tr("Could not read this config: {}", arg)
         : code == "share-invalid" ? @tr("This .cursed file cannot be read.")
+        : code == "share-too-big" ? @tr("This .cursed file is too large (over 1 MB).")
+        : code == "share-too-many-mods" ? @tr("This .cursed file lists more than 200 mods.")
         : code == "share-too-new" ? @tr("This .cursed file comes from a newer version of the app. Update it first.")
         : code == "import-problems" ? @tr("Some steps failed: {}", arg)
         : code == "dmm-taken" ? @tr("Took over {} mod(s) from Deadlock Mod Manager.", arg)
@@ -412,6 +414,10 @@ export component AppWindow inherits Window {
     in-out property <int> share-skipped: 0;
     in-out property <int> share-step: 0;
     in-out property <int> share-total: 0;
+    in-out property <bool> share-preview-open: false;
+    in-out property <[string]> share-preview-names;
+    in-out property <bool> share-preview-has-fps: false;
+    in-out property <bool> share-preview-fps: false;
 
     in-out property <[StoreCard]> store-cards;
     in-out property <[Category]> store-categories;
@@ -489,6 +495,8 @@ export component AppWindow inherits Window {
     callback share-export();
     callback share-import();
     callback share-cancel();
+    callback share-preview-confirm();
+    callback share-preview-cancel();
 
     callback onboard-detect();
     callback onboard-use-path(string);
@@ -522,6 +530,11 @@ export component AppWindow inherits Window {
             if (event.text == Key.Escape) {
                 if (root.whats-new != "") {
                     root.whats-new-done();
+                    keys.focus();
+                    return accept;
+                }
+                if (root.share-preview-open) {
+                    root.share-preview-cancel();
                     keys.focus();
                     return accept;
                 }
@@ -1077,6 +1090,24 @@ export component AppWindow inherits Window {
         answer(vanilla) => {
             root.untested-open = false;
             root.untested-answer(vanilla);
+            keys.focus();
+        }
+    }
+
+    if root.share-preview-open: SharePreview {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        names: root.share-preview-names;
+        has-fps: root.share-preview-has-fps;
+        fps-on <=> root.share-preview-fps;
+        confirm => {
+            root.share-preview-confirm();
+            keys.focus();
+        }
+        cancel => {
+            root.share-preview-cancel();
             keys.focus();
         }
     }

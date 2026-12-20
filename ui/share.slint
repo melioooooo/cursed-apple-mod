@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Icon, PageTitle, SectionLabel } from "widgets.slint";
+import { ActionButton, Icon, PageTitle, SectionLabel, SmoothFlick, Switch } from "widgets.slint";
 
 export component SharePage inherits Rectangle {
     in property <string> export-error: "";
@@ -209,5 +209,104 @@ export component SharePage inherits Rectangle {
         }
 
         Rectangle { vertical-stretch: 1; }
+    }
+}
+
+/// Shown after the player picks a friend's `.cursed` file, before anything
+/// is downloaded: what the file contains, and whether to take its FPS
+/// settings too (off by default, only offered when the file has some).
+export component SharePreview inherits Rectangle {
+    in property <[string]> names;
+    in property <bool> has-fps;
+    in-out property <bool> fps-on: false;
+    callback confirm();
+    callback cancel();
+
+    Rectangle {
+        background: #000000aa;
+        TouchArea { }
+    }
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: max(20px, (root.height - self.height) / 2);
+        width: min(460px, root.width - 80px);
+        height: body.preferred-height;
+        background: Theme.char;
+        border-width: 1px;
+        border-color: Theme.smoke;
+        body := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            Text {
+                text: @tr("Import this setup?").to-uppercase();
+                color: Theme.cream;
+                font-size: 22px;
+                font-weight: 900;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+            Text {
+                text: @tr("{n} mod in this file" | "{n} mods in this file" % root.names.length);
+                color: Theme.mute;
+                font-size: 14px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+            if root.names.length > 0: SmoothFlick {
+                height: min(260px, max(46px, root.height - 340px), list.preferred-height);
+                content-height: list.preferred-height;
+                list := VerticalLayout {
+                    spacing: 8px;
+                    for name in root.names: Rectangle {
+                        height: 40px;
+                        background: Theme.ash;
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            Text {
+                                text: name;
+                                color: Theme.cream;
+                                font-size: 14px;
+                                font-weight: 700;
+                                font-family: Theme.font-family;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                }
+            }
+            if root.has-fps: HorizontalLayout {
+                spacing: 12px;
+                Text {
+                    text: @tr("This file also changes your FPS settings");
+                    color: Theme.cream;
+                    font-size: 13px;
+                    font-family: Theme.font-family;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+                Switch {
+                    y: (parent.height - self.height) / 2;
+                    checked: root.fps-on;
+                    toggled => { root.fps-on = !root.fps-on; }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                ActionButton {
+                    label: @tr("Cancel");
+                    clicked => { root.cancel(); }
+                }
+                ActionButton {
+                    label: @tr("Import");
+                    primary: true;
+                    clicked => { root.confirm(); }
+                }
+            }
+        }
     }
 }

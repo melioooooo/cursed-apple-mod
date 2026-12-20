@@ -190,14 +190,20 @@ fn extract_rar(
         let name = entry.filename.to_string_lossy().into_owned();
         match flat_name(&name)? {
             Some(flat) => {
-                // unrar writes the file itself: trust its declared size.
-                *budget = budget
-                    .checked_sub(entry.unpacked_size)
-                    .ok_or(ArchiveError::TooBig)?;
                 let dest = flat_dest(out_dir, &flat);
-                handle = header
-                    .extract_to(&dest)
-                    .map_err(|_| ArchiveError::Unsupported)?;
+                let mut temp = out_dir.join(format!(".cursed-rar-{}.part", paths.len()));
+                let mut n = 2;
+                while temp.exists() {
+                    temp = out_dir.join(format!(".cursed-rar-{}-{n}.part", paths.len()));
+                    n += 1;
+                }
+                handle = header.extract_to(&temp).map_err(|_| {
+                    let _ = fs::remove_file(&temp);
+                    ArchiveError::Unsupported
+                })?;
+                // Count the bytes actually written, not the size the archive
+                // header declares.
+                settle_rar_entry(&temp, &dest, budget)?;
                 paths.push(dest);
             }
             None => {
@@ -206,6 +212,29 @@ fn extract_rar(
         }
     }
     require_vpk(paths)
+}
+
+/// Accept one file unrar just extracted to `temp`: only its real size counts
+/// against the budget, then it takes its final name. Anything refused or
+/// failed leaves nothing behind.
+fn settle_rar_entry(temp: &Path, dest: &Path, budget: &mut u64) -> Result<(), ArchiveError> {
+    let actual = match fs::metadata(temp) {
+        Ok(meta) => meta.len(),
+        Err(e) => {
+            let _ = fs::remove_file(temp);
+            return Err(e.into());
+        }
+    };
+    if actual > *budget {
+        let _ = fs::remove_file(temp);
+        return Err(ArchiveError::TooBig);
+    }
+    if let Err(e) = fs::rename(temp, dest) {
+        let _ = fs::remove_file(temp);
+        return Err(e.into());
+    }
+    *budget -= actual;
+    Ok(())
 }
 
 fn extract_raw(
@@ -301,6 +330,32 @@ fn require_vpk(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, ArchiveError> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn rar_budget_counts_the_unpacked_file_not_the_declared_size() {
+        let tmp = tempfile::tempdir().unwrap();
+        let first = tmp.path().join("first.part");
+        fs::write(&first, vec![0u8; 600]).unwrap();
+        let dest = tmp.path().join("first.vpk");
+        let mut budget = 1000;
+        settle_rar_entry(&first, &dest, &mut budget).unwrap();
+        assert_eq!(budget, 400);
+        assert!(!first.exists());
+        assert_eq!(fs::metadata(&dest).unwrap().len(), 600);
+
+        // The second file unpacks to more than what is left: refused, and its
+        // bytes are never left behind.
+        let second = tmp.path().join("second.part");
+        fs::write(&second, vec![0u8; 401]).unwrap();
+        let dest = tmp.path().join("second.vpk");
+        assert!(matches!(
+            settle_rar_entry(&second, &dest, &mut budget),
+            Err(ArchiveError::TooBig)
+        ));
+        assert_eq!(budget, 400);
+        assert!(!second.exists());
+        assert!(!dest.exists());
+    }
 
     #[test]
     fn an_archive_past_the_budget_is_refused_and_leaves_nothing() {

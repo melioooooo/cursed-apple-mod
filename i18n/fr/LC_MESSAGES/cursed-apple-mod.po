@@ -916,3 +916,23 @@ msgstr "Repartir à vide"
 
 msgid "Restore my last list"
 msgstr "Restaurer ma dernière liste"
+
+msgid "This .cursed file is too large (over 1 MB)."
+msgstr "Ce fichier .cursed est trop gros (plus d'1 Mo)."
+
+msgid "This .cursed file lists more than 200 mods."
+msgstr "Ce fichier .cursed liste plus de 200 mods."
+
+msgid "Import this setup?"
+msgstr "Importer cette config ?"
+
+msgid "{n} mod in this file"
+msgid_plural "{n} mods in this file"
+msgstr[0] "{n} mod dans ce fichier"
+msgstr[1] "{n} mods dans ce fichier"
+
+msgid "This file also changes your FPS settings"
+msgstr "Ce fichier modifie aussi tes réglages FPS"
+
+msgid "Import"
+msgstr "Importer"

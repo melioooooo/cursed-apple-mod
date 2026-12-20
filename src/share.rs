@@ -10,6 +10,10 @@ use crate::library::{Library, Source};
 
 pub const FORMAT: &str = "cursed-apple-mod";
 pub const VERSION: u32 = 1;
+/// Largest share file read: a setup is a few kilobytes.
+pub const MAX_BYTES: u64 = 1_000_000;
+/// Most mods one share file may list.
+pub const MAX_MODS: usize = 200;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ShareFile {
@@ -69,6 +73,9 @@ pub fn export(lib: &Library, cfg: &CfgState) -> (String, usize) {
 }
 
 pub fn parse(text: &str) -> Result<ShareFile, String> {
+    if text.len() as u64 > MAX_BYTES {
+        return Err("this .cursed file is larger than 1 MB".into());
+    }
     let share: ShareFile =
         serde_json::from_str(text).map_err(|e| format!("invalid .cursed file: {e}"))?;
     if share.format != FORMAT {
@@ -83,7 +90,17 @@ pub fn parse(text: &str) -> Result<ShareFile, String> {
             share.version
         ));
     }
+    if share.mods.len() > MAX_MODS {
+        return Err(format!("this .cursed file lists more than {MAX_MODS} mods"));
+    }
     Ok(share)
+}
+
+/// True when the file's cfg changes the FPS settings: a tier, a community
+/// config or at least one valid custom line. An empty or refused cfg is left
+/// alone on import.
+pub fn has_fps(cfg: &CfgState) -> bool {
+    !crate::cfg::entries(cfg).is_empty()
 }
 
 /// Split shared mods into those already installed (matched on GameBanana
@@ -107,7 +124,7 @@ pub fn plan(share: &ShareFile, lib: &Library) -> ImportPlan {
 /// Write a share file (no `.cursed` appended if already present).
 pub fn write(path: &std::path::Path, lib: &Library, cfg: &CfgState) -> io::Result<usize> {
     let (text, skipped) = export(lib, cfg);
-    std::fs::write(path, text)?;
+    crate::config::write_replace(path, text.as_bytes())?;
     Ok(skipped)
 }
 
@@ -271,6 +288,79 @@ mod tests {
         assert_eq!(plan.already[0].1.gb_mod_id, 42);
         assert_eq!(plan.download.len(), 1);
         assert_eq!(plan.download[0].gb_mod_id, 43);
+    }
+
+    #[test]
+    fn rejects_files_over_one_megabyte_or_two_hundred_mods() {
+        let small = format!(
+            r#"{{"format":"{FORMAT}","version":{VERSION},"mods":[],"cfg":{{"preset":null,"custom":[],"community":null}}}}"#
+        );
+        let big = format!("{}{small}", " ".repeat(MAX_BYTES as usize + 1));
+        let err = parse(&big).unwrap_err();
+        assert!(err.contains("1 MB"), "{err}");
+
+        let mods: Vec<SharedMod> = (0..=MAX_MODS as u64)
+            .map(|i| SharedMod {
+                gb_mod_id: i + 1,
+                file_ids: vec![i + 1],
+                name: format!("Mod {i}"),
+                kind: Kind::Skin,
+                hero: None,
+                enabled: true,
+                order: i as u32,
+            })
+            .collect();
+        let share = ShareFile {
+            format: FORMAT.into(),
+            version: VERSION,
+            mods,
+            cfg: CfgState::default(),
+        };
+        let text = serde_json::to_string(&share).unwrap();
+        assert!(text.len() < MAX_BYTES as usize);
+        let err = parse(&text).unwrap_err();
+        assert!(err.contains("200"), "{err}");
+
+        let ok = ShareFile {
+            mods: share.mods[..MAX_MODS].to_vec(),
+            ..share
+        };
+        assert_eq!(
+            parse(&serde_json::to_string(&ok).unwrap())
+                .unwrap()
+                .mods
+                .len(),
+            MAX_MODS
+        );
+    }
+
+    #[test]
+    fn has_fps_tells_whether_a_file_changes_fps_settings() {
+        assert!(!has_fps(&CfgState::default()));
+        assert!(!has_fps(&CfgState {
+            custom: vec!["// note".into(), "sv_cheats 1".into()],
+            ..Default::default()
+        }));
+        assert!(has_fps(&CfgState {
+            preset: Some("lean".into()),
+            ..Default::default()
+        }));
+        assert!(has_fps(&CfgState {
+            custom: vec!["fps_max 144".into()],
+            ..Default::default()
+        }));
+    }
+
+    #[test]
+    fn write_is_atomic_and_keeps_the_old_file_on_failure() {
+        let mut ctx = setup();
+        ctx.gb(9, &[4]);
+        let dir = ctx.tmp.path().join("taken");
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("keep"), b"stay").unwrap();
+        assert!(write(&dir, &ctx.lib, &CfgState::default()).is_err());
+        assert_eq!(fs::read(dir.join("keep")).unwrap(), b"stay");
+        assert!(!ctx.tmp.path().join("taken.tmp").exists());
     }
 
     #[test]

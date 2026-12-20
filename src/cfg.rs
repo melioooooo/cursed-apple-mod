@@ -306,22 +306,41 @@ pub fn entries(state: &CfgState) -> Vec<(String, String)> {
         }
     }
     for line in &state.custom {
-        let line = line.trim().trim_end_matches(';');
-        if line.is_empty() || line.starts_with("//") {
-            continue;
-        }
-        let mut parts = line.splitn(2, char::is_whitespace);
-        let name = parts.next().unwrap_or_default().trim_matches('"');
-        let value = parts.next().unwrap_or("").trim().trim_matches('"');
-        // shortcut: only `name value` convars; console commands are skipped.
-        if !name.is_empty()
-            && !value.is_empty()
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
-        {
-            set(name, value);
+        if let Some((name, value)) = custom_pair(line) {
+            set(&name, &value);
         }
     }
     out
+}
+
+/// One `name value` or `"name" "value"` custom line, only when both parts are
+/// plain enough to write safely into `gameinfo.gi`. Quotes around anything
+/// else, braces and newlines are refused.
+fn custom_pair(line: &str) -> Option<(String, String)> {
+    let line = line.trim().trim_end_matches(';').trim();
+    if line.is_empty() || line.starts_with("//") {
+        return None;
+    }
+    let (name, value) = if let Some(rest) = line.strip_prefix('"') {
+        let (name, rest) = rest.split_once('"')?;
+        if name.is_empty() {
+            return None;
+        }
+        let rest = rest.trim_start();
+        let value = rest.strip_prefix('"')?.strip_suffix('"')?;
+        (name, value)
+    } else {
+        let (name, value) = line.split_once(char::is_whitespace)?;
+        let value = value.trim();
+        if name.contains('"') || value.contains('"') {
+            return None;
+        }
+        (name, value)
+    };
+    if value.is_empty() || !allowed(name, value) {
+        return None;
+    }
+    Some((name.to_string(), value.to_string()))
 }
 
 /// Name of a `"key" "value"` line, if that is what it is.
@@ -508,6 +527,49 @@ mod tests {
         let e = entries(&state);
         assert!(e.contains(&("fps_max_ui".into(), "240".into())));
         assert!(e.contains(&("r_ssao".into(), "0".into())));
+    }
+
+    #[test]
+    fn custom_lines_reject_quotes_braces_newlines_and_cheat_convars() {
+        let bad = [
+            "foo 1\"\n}\n\"x\"\t\"y",
+            "foo \"1\"",
+            "foo 1}",
+            "foo {1",
+            "foo bar\nsv_cheats 1",
+            "foo bar\rbaz",
+            "sv_cheats 1",
+            "\"sv_cheats\" \"1\"",
+            "r_cheat_enabled 1",
+            "foo 12345678901234567890123456789012345678901234567890123456789012345",
+        ];
+        for line in bad {
+            let state = CfgState {
+                custom: vec![line.into()],
+                ..Default::default()
+            };
+            let e = entries(&state);
+            assert!(e.is_empty(), "{line:?} reached convars: {e:?}");
+            let on = apply_convars(GI, &e).unwrap();
+            assert_eq!(on, GI, "{line:?} changed gameinfo.gi");
+        }
+    }
+
+    #[test]
+    fn community_entries_with_injection_never_reach_convars() {
+        let state = CfgState {
+            community: Some(Community {
+                id: "x".into(),
+                entries: vec![
+                    ("foo".into(), "1\"\n}\nsv_cheats 1".into()),
+                    ("sv_cheats".into(), "1".into()),
+                    ("bad name".into(), "1".into()),
+                    ("ok".into(), "1".into()),
+                ],
+            }),
+            ..Default::default()
+        };
+        assert_eq!(entries(&state), vec![("ok".to_string(), "1".to_string())]);
     }
 
     #[test]
