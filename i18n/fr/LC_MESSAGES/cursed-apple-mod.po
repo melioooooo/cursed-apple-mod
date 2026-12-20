@@ -923,6 +923,9 @@ msgstr "Ce fichier .cursed est trop gros (plus d'1 Mo)."
 msgid "This .cursed file lists more than 200 mods."
 msgstr "Ce fichier .cursed liste plus de 200 mods."
 
+msgid "This .cursed file lists a mod with too many files."
+msgstr "Ce fichier .cursed liste un mod avec trop de fichiers."
+
 msgid "Import this setup?"
 msgstr "Importer cette config ?"
 

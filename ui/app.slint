@@ -371,6 +371,7 @@ export component AppWindow inherits Window {
         : code == "share-invalid" ? @tr("This .cursed file cannot be read.")
         : code == "share-too-big" ? @tr("This .cursed file is too large (over 1 MB).")
         : code == "share-too-many-mods" ? @tr("This .cursed file lists more than 200 mods.")
+        : code == "share-too-many-files" ? @tr("This .cursed file lists a mod with too many files.")
         : code == "share-too-new" ? @tr("This .cursed file comes from a newer version of the app. Update it first.")
         : code == "import-problems" ? @tr("Some steps failed: {}", arg)
         : code == "dmm-taken" ? @tr("Took over {} mod(s) from Deadlock Mod Manager.", arg)

@@ -2365,17 +2365,20 @@ fn import_should_apply_cfg(cfg_state: &cfg::CfgState, confirmed: bool) -> bool {
     confirmed && share::has_fps(cfg_state)
 }
 
-fn share_refusal(error: &str) -> &'static str {
-    if error.contains("1 MB") {
-        "share-too-big"
-    } else if error.contains("200 mods") {
-        "share-too-many-mods"
-    } else if error.contains("newer") {
-        // share::parse says "newer" when the file comes from a later version.
-        "share-too-new"
-    } else {
-        "share-invalid"
+fn share_refusal(error: &share::ParseError) -> &'static str {
+    use share::ParseError::*;
+    match error {
+        TooBig => "share-too-big",
+        TooManyMods => "share-too-many-mods",
+        TooManyFiles => "share-too-many-files",
+        Newer => "share-too-new",
+        Invalid(_) => "share-invalid",
     }
+}
+
+/// A share with no mods and no FPS settings has nothing to import.
+fn import_is_empty(file: &share::ShareFile) -> bool {
+    file.mods.is_empty() && !share::has_fps(&file.cfg)
 }
 
 /// Read a friend's `.cursed` file and show what it contains. Nothing is
@@ -2460,6 +2463,9 @@ fn start_import(
     if app.game.is_none() {
         app.say_error("no-game", "");
         return show_notice(ui, app);
+    }
+    if import_is_empty(&file) {
+        return;
     }
     app.clear_notice();
     let plan = share::plan(&file, &app.lib);
@@ -3931,6 +3937,29 @@ mod tests {
         assert!(!import_should_apply_cfg(&cfg::CfgState::default(), true));
         assert!(!import_should_apply_cfg(&with_fps, false));
         assert!(import_should_apply_cfg(&with_fps, true));
+    }
+
+    #[test]
+    fn empty_shares_are_not_imported_and_refusals_map_to_codes() {
+        use share::ParseError::*;
+        let mut file = share::ShareFile {
+            format: share::FORMAT.into(),
+            version: share::VERSION,
+            mods: vec![],
+            cfg: cfg::CfgState::default(),
+        };
+        assert!(import_is_empty(&file));
+        file.cfg.custom = vec!["fps_max 144".into()];
+        assert!(!import_is_empty(&file));
+        for (e, code) in [
+            (TooBig, "share-too-big"),
+            (TooManyMods, "share-too-many-mods"),
+            (TooManyFiles, "share-too-many-files"),
+            (Newer, "share-too-new"),
+            (Invalid("x".into()), "share-invalid"),
+        ] {
+            assert_eq!(share_refusal(&e), code);
+        }
     }
 
     #[test]

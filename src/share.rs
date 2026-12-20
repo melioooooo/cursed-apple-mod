@@ -14,6 +14,35 @@ pub const VERSION: u32 = 1;
 pub const MAX_BYTES: u64 = 1_000_000;
 /// Most mods one share file may list.
 pub const MAX_MODS: usize = 200;
+/// Most files one listed mod may name.
+pub const MAX_FILES_PER_MOD: usize = 32;
+/// Most custom cfg lines one share file may carry.
+pub const MAX_CUSTOM_LINES: usize = 200;
+
+/// Why a share file was refused.
+#[derive(Debug, PartialEq, Eq)]
+pub enum ParseError {
+    TooBig,
+    TooManyMods,
+    TooManyFiles,
+    Newer,
+    Invalid(String),
+}
+
+impl std::fmt::Display for ParseError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooBig => write!(f, "this .cursed file is larger than 1 MB"),
+            Self::TooManyMods => write!(f, "this .cursed file lists more than {MAX_MODS} mods"),
+            Self::TooManyFiles => write!(
+                f,
+                "this .cursed file lists a mod with more than {MAX_FILES_PER_MOD} files"
+            ),
+            Self::Newer => write!(f, "this .cursed file needs a newer Cursed Apple's Mods"),
+            Self::Invalid(e) => write!(f, "{e}"),
+        }
+    }
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ShareFile {
@@ -72,26 +101,35 @@ pub fn export(lib: &Library, cfg: &CfgState) -> (String, usize) {
     (text, skipped)
 }
 
-pub fn parse(text: &str) -> Result<ShareFile, String> {
+pub fn parse(text: &str) -> Result<ShareFile, ParseError> {
     if text.len() as u64 > MAX_BYTES {
-        return Err("this .cursed file is larger than 1 MB".into());
+        return Err(ParseError::TooBig);
     }
-    let share: ShareFile =
-        serde_json::from_str(text).map_err(|e| format!("invalid .cursed file: {e}"))?;
+    let share: ShareFile = serde_json::from_str(text)
+        .map_err(|e| ParseError::Invalid(format!("invalid .cursed file: {e}")))?;
     if share.format != FORMAT {
-        return Err(format!(
+        return Err(ParseError::Invalid(format!(
             "not a Cursed Apple's Mods share file (format: {:?})",
             share.format
-        ));
+        )));
     }
     if share.version > VERSION {
-        return Err(format!(
-            "this .cursed file needs a newer Cursed Apple's Mods (file version {}, supported {VERSION})",
-            share.version
-        ));
+        return Err(ParseError::Newer);
     }
     if share.mods.len() > MAX_MODS {
-        return Err(format!("this .cursed file lists more than {MAX_MODS} mods"));
+        return Err(ParseError::TooManyMods);
+    }
+    if share
+        .mods
+        .iter()
+        .any(|m| m.file_ids.len() > MAX_FILES_PER_MOD)
+    {
+        return Err(ParseError::TooManyFiles);
+    }
+    if share.cfg.custom.len() > MAX_CUSTOM_LINES {
+        return Err(ParseError::Invalid(format!(
+            "this .cursed file has more than {MAX_CUSTOM_LINES} custom lines"
+        )));
     }
     Ok(share)
 }
@@ -239,12 +277,13 @@ mod tests {
             r#"{{"format":"{FORMAT}","version":2,"mods":[],"cfg":{{"preset":null,"custom":[]}}}}"#
         );
         let err = parse(&text).unwrap_err();
-        assert!(err.contains("newer"), "{err}");
+        assert_eq!(err, ParseError::Newer);
 
         let wrong = r#"{"format":"other","version":1,"mods":[],"cfg":{}}"#;
         assert!(
             parse(wrong)
                 .unwrap_err()
+                .to_string()
                 .contains("not a Cursed Apple's Mods")
         );
 
@@ -297,7 +336,7 @@ mod tests {
         );
         let big = format!("{}{small}", " ".repeat(MAX_BYTES as usize + 1));
         let err = parse(&big).unwrap_err();
-        assert!(err.contains("1 MB"), "{err}");
+        assert_eq!(err, ParseError::TooBig);
 
         let mods: Vec<SharedMod> = (0..=MAX_MODS as u64)
             .map(|i| SharedMod {
@@ -319,7 +358,22 @@ mod tests {
         let text = serde_json::to_string(&share).unwrap();
         assert!(text.len() < MAX_BYTES as usize);
         let err = parse(&text).unwrap_err();
-        assert!(err.contains("200"), "{err}");
+        assert_eq!(err, ParseError::TooManyMods);
+
+        let mut many_files = share.mods[..1].to_vec();
+        many_files[0].file_ids = (0..=MAX_FILES_PER_MOD as u64).collect();
+        let text = serde_json::to_string(&ShareFile {
+            mods: many_files,
+            ..share.clone()
+        })
+        .unwrap();
+        assert_eq!(parse(&text).unwrap_err(), ParseError::TooManyFiles);
+
+        let mut many_lines = share.clone();
+        many_lines.mods.clear();
+        many_lines.cfg.custom = vec!["a 1".into(); MAX_CUSTOM_LINES + 1];
+        let text = serde_json::to_string(&many_lines).unwrap();
+        assert!(matches!(parse(&text), Err(ParseError::Invalid(_))));
 
         let ok = ShareFile {
             mods: share.mods[..MAX_MODS].to_vec(),

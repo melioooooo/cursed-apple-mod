@@ -197,6 +197,7 @@ fn extract_rar(
                     temp = out_dir.join(format!(".cursed-rar-{}-{n}.part", paths.len()));
                     n += 1;
                 }
+                rar_declared_fits(entry.unpacked_size, *budget)?;
                 handle = header.extract_to(&temp).map_err(|_| {
                     let _ = fs::remove_file(&temp);
                     ArchiveError::Unsupported
@@ -212,6 +213,15 @@ fn extract_rar(
         }
     }
     require_vpk(paths)
+}
+
+/// A header declaring more than the whole budget is refused before anything
+/// is written; `settle_rar_entry` still checks the real size after.
+fn rar_declared_fits(declared: u64, budget: u64) -> Result<(), ArchiveError> {
+    if declared > budget {
+        return Err(ArchiveError::TooBig);
+    }
+    Ok(())
 }
 
 /// Accept one file unrar just extracted to `temp`: only its real size counts
@@ -330,6 +340,15 @@ fn require_vpk(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, ArchiveError> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn rar_header_over_budget_is_refused_before_writing() {
+        assert!(matches!(
+            rar_declared_fits(1001, 1000),
+            Err(ArchiveError::TooBig)
+        ));
+        assert!(rar_declared_fits(1000, 1000).is_ok());
+    }
 
     #[test]
     fn rar_budget_counts_the_unpacked_file_not_the_declared_size() {
