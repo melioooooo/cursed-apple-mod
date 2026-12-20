@@ -269,20 +269,25 @@ impl Library {
     pub fn load(data: &Path) -> io::Result<Self> {
         let file = data.join(INDEX);
         match fs::read(&file) {
-            Ok(bytes) => match Self::parse_index(data, &bytes) {
-                Ok(lib) => Ok(lib),
-                Err(e) => {
-                    // Never let the next save overwrite an unreadable index.
-                    // shortcut: if the rename fails the file stays and the next save keeps it only as .bak; rare (own data dir).
-                    let _ = crate::config::quarantine(&file);
-                    Err(e)
-                }
-            },
+            Ok(bytes) => Self::parse_index(data, &bytes),
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 Ok(Self::from_index(data, Index::default()))
             }
             Err(e) => Err(e),
         }
+    }
+
+    /// True when a previous quarantine kept `library.json.corrupt-*` next to
+    /// the data, so a missing index is not a first run.
+    pub fn quarantined_index_exists(data: &Path) -> bool {
+        let Ok(entries) = fs::read_dir(data) else {
+            return false;
+        };
+        entries.flatten().any(|item| {
+            item.file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("library.json.corrupt-"))
+        })
     }
 
     /// True when the previous index kept next to `library.json` parses.
@@ -471,10 +476,10 @@ impl Library {
         fs::create_dir_all(&store)?;
         let dir = store.join(&id);
         if dir.exists() {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                format!("stored mod {id} is already there"),
-            ));
+            // No library entry points here (checked above): a list rebuilt or
+            // started empty kept the old store folder. Preserve it in the
+            // trash so reinstalling the same fixed GameBanana id can proceed.
+            self.preserve_orphan_store(&id, &dir)?;
         }
         let staging = store.join(format!("{id}.new"));
         let journal_path = store.join(format!("{id}{ADD_JOURNAL}"));
@@ -1101,13 +1106,15 @@ impl Library {
             Ok(())
         })();
         if let Err(e) = move_res {
-            move_back_to_trash(&trash_dir, &store_dir, &moved_names);
-            let _ = fs::remove_file(&marker);
+            if move_back_to_trash(&trash_dir, &store_dir, &moved_names) {
+                let _ = fs::remove_file(&marker);
+            }
             return Err(e);
         }
         if let Err(e) = fault("restore.mid_move") {
-            move_back_to_trash(&trash_dir, &store_dir, &moved_names);
-            let _ = fs::remove_file(&marker);
+            if move_back_to_trash(&trash_dir, &store_dir, &moved_names) {
+                let _ = fs::remove_file(&marker);
+            }
             return Err(e);
         }
 
@@ -1138,8 +1145,9 @@ impl Library {
             self.profiles = profiles_before;
             self.slots = slots_before;
             self.slot_meta = slot_meta_before;
-            move_back_to_trash(&trash_dir, &store_dir, &moved_names);
-            let _ = fs::remove_file(&marker);
+            if move_back_to_trash(&trash_dir, &store_dir, &moved_names) {
+                let _ = fs::remove_file(&marker);
+            }
             return Err(e);
         }
         // The list now holds the mod: only then is the trash entry dropped.
@@ -1230,6 +1238,9 @@ impl Library {
                 // store folder loses nothing, while deleting it would.
                 if let Err(e) = fs::rename(&old, &dir) {
                     crate::log::line(&format!("could not restore old store folder {id}: {e}"));
+                    // Keep the marker so the next launch retries instead of
+                    // treating `.old` as an unmarked folder.
+                    continue;
                 }
             } else {
                 // Stopped before `dir -> .old`: `dir` is still the old store,
@@ -1331,9 +1342,19 @@ impl Library {
                 let _ = fs::remove_dir_all(path);
             } else if self.mods.iter().any(|m| m.id == id) {
                 let _ = fs::remove_dir_all(&dir);
-                let _ = fs::rename(path, &dir);
+                if let Err(e) = fs::rename(path, &dir) {
+                    crate::log::line(&format!("could not restore old store folder {id}: {e}"));
+                }
+            } else if !dir.exists() {
+                // The library has no entry for this mod, so the old folder is
+                // the only copy: put it back instead of deleting it.
+                if let Err(e) = fs::rename(path, &dir) {
+                    crate::log::line(&format!("could not keep old store folder {id}: {e}"));
+                }
             } else {
-                let _ = fs::remove_dir_all(path);
+                // Current store files exist but nothing verifies they replace
+                // this old folder: keep it rather than risk the only old copy.
+                crate::log::line(&format!("kept unverified old store folder for {id}"));
             }
         }
 
@@ -1387,18 +1408,39 @@ impl Library {
                     // Restore was saved: the trash entry is spent.
                     let _ = fs::remove_dir_all(&dir);
                 } else {
+                    let mut all_back = true;
                     for vpk in &entry.mod_entry.vpks {
                         let Some(name) = vpk.stored.file_name() else {
                             continue;
                         };
                         let src = store_dir.join(name);
                         if src.exists() {
-                            let _ = fs::create_dir_all(&dir);
-                            let _ = move_file(&src, &dir.join(name));
+                            let moved = fs::create_dir_all(&dir)
+                                .and_then(|()| move_file(&src, &dir.join(name)));
+                            if let Err(e) = moved {
+                                all_back = false;
+                                crate::log::line(&format!(
+                                    "could not move restored file {} back to trash: {e}",
+                                    name.to_string_lossy()
+                                ));
+                            }
                         }
                     }
-                    let _ = fs::remove_dir(&store_dir);
-                    let _ = fs::remove_file(&restoring);
+                    if all_back {
+                        match fs::remove_dir(&store_dir) {
+                            Ok(()) => {
+                                let _ = fs::remove_file(&restoring);
+                            }
+                            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                                let _ = fs::remove_file(&restoring);
+                            }
+                            Err(e) => {
+                                crate::log::line(&format!(
+                                    "could not remove restored store folder: {e}"
+                                ));
+                            }
+                        }
+                    }
                 }
             } else if mod_present && removing.exists() {
                 // Remove stopped before saving: finish moving files to the
@@ -1679,6 +1721,79 @@ impl Library {
             .collect()
     }
 
+    /// Move an orphan `store/<id>/` folder (no library entry) into a fresh
+    /// trash folder, keeping its metadata too when the files still scan as a
+    /// mod. Returns the trash key used.
+    fn preserve_orphan_store(&mut self, id: &str, dir: &Path) -> io::Result<String> {
+        let scanned = Self::scan_store(&self.data)
+            .ok()
+            .and_then(|lib| lib.mods.into_iter().find(|m| m.id == id));
+        let (key, trash_dir) = self.fresh_trash_dir(id)?;
+        let marker = trash_dir.join(TRASH_REMOVING);
+        let cleanup_dir = |trash_dir: &Path| {
+            let _ = fs::remove_file(trash_dir.join(TRASH_ENTRY));
+            let _ = fs::remove_file(trash_dir.join(TRASH_REMOVING));
+            let _ = fs::remove_dir(trash_dir);
+        };
+        if let Err(e) = write_json(&marker, &()) {
+            cleanup_dir(&trash_dir);
+            return Err(e);
+        }
+        let mut moved: Vec<String> = Vec::new();
+        let moved_res: io::Result<()> = (|| {
+            for item in fs::read_dir(dir)? {
+                let item = item?;
+                let name = item.file_name();
+                let name_str = name.to_string_lossy().into_owned();
+                move_file(&item.path(), &trash_dir.join(&name))?;
+                moved.push(name_str);
+            }
+            Ok(())
+        })();
+        if let Err(e) = moved_res {
+            for name in moved.iter().rev() {
+                if let Err(back) = move_file(&trash_dir.join(name), &dir.join(name)) {
+                    crate::log::line(&format!(
+                        "could not move orphan store file {name} back: {back}"
+                    ));
+                }
+            }
+            cleanup_dir(&trash_dir);
+            return Err(e);
+        }
+        if let Some(mut mod_entry) = scanned {
+            for vpk in &mut mod_entry.vpks {
+                if let Some(name) = vpk.stored.file_name() {
+                    vpk.stored = trash_dir.join(name);
+                }
+            }
+            let entry = TrashEntry {
+                mod_entry,
+                profiles: Vec::new(),
+                positions: BTreeMap::new(),
+                removed_at: now_unix(),
+            };
+            if let Err(e) = write_trash_entry(&trash_dir, &entry) {
+                for name in moved.iter().rev() {
+                    if let Err(back) = move_file(&trash_dir.join(name), &dir.join(name)) {
+                        crate::log::line(&format!(
+                            "could not move orphan store file {name} back: {back}"
+                        ));
+                    }
+                }
+                cleanup_dir(&trash_dir);
+                return Err(e);
+            }
+        } else {
+            crate::log::line(&format!(
+                "orphan store {id} moved to trash/{key} without readable metadata"
+            ));
+        }
+        let _ = fs::remove_file(&marker);
+        let _ = fs::remove_dir(dir);
+        Ok(key)
+    }
+
     /// Create a new trash folder for `id`: `<id>`, then `<id>-2`, `<id>-3`…
     /// An existing entry is never overwritten or removed.
     fn fresh_trash_dir(&self, id: &str) -> io::Result<(String, PathBuf)> {
@@ -1854,21 +1969,34 @@ fn move_back_to_store(trash_dir: &Path, store_dir: &Path, moved: &[String]) {
 }
 
 /// Move files named in `moved` from `store_dir` back to `trash_dir`, then
-/// remove the now empty store folder.
-fn move_back_to_trash(trash_dir: &Path, store_dir: &Path, moved: &[String]) {
+/// remove the now empty store folder. False when something stayed behind, so
+/// the caller keeps the `.restoring` marker for the next launch.
+fn move_back_to_trash(trash_dir: &Path, store_dir: &Path, moved: &[String]) -> bool {
+    let mut all_back = true;
     for name in moved.iter().rev() {
         let src = store_dir.join(name);
         if !src.exists() {
             continue;
         }
         if let Err(e) = move_file(&src, &trash_dir.join(name)) {
+            all_back = false;
             crate::log::line(&format!(
                 "rollback could not move {} back to trash: {e}",
                 src.display()
             ));
         }
     }
-    let _ = fs::remove_dir(store_dir);
+    if all_back
+        && let Err(e) = fs::remove_dir(store_dir)
+        && e.kind() != io::ErrorKind::NotFound
+    {
+        crate::log::line(&format!(
+            "rollback could not remove store folder {}: {e}",
+            store_dir.display()
+        ));
+        all_back = false;
+    }
+    all_back
 }
 
 /// Delete `pakNN_dir.vpk` files in `addons/` whose contents are exactly one
@@ -1880,10 +2008,14 @@ pub fn remove_orphan_paks(store: &Path, addons: &Path) -> io::Result<usize> {
         };
         for item in entries.flatten() {
             let path = item.path();
-            if path.is_dir() {
+            let Ok(kind) = item.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
                 walk(&path, out);
-            } else if let Ok(meta) = fs::metadata(&path)
-                && meta.is_file()
+            } else if kind.is_file()
+                && let Ok(meta) = fs::symlink_metadata(&path)
+                && meta.file_type().is_file()
             {
                 out.push((path, meta.len()));
             }
@@ -1915,9 +2047,19 @@ pub fn remove_orphan_paks(store: &Path, addons: &Path) -> io::Result<usize> {
             if *len != meta.len() {
                 continue;
             }
-            if same_contents(&path, candidate)? {
-                ours = true;
-                break;
+            match same_contents(&path, candidate) {
+                Ok(true) => {
+                    ours = true;
+                    break;
+                }
+                Ok(false) => {}
+                Err(e) => {
+                    crate::log::line(&format!(
+                        "could not compare {} with {}: {e}",
+                        path.display(),
+                        candidate.display()
+                    ));
+                }
             }
         }
         if ours {
@@ -2682,7 +2824,7 @@ mod tests {
     }
 
     #[test]
-    fn corrupt_or_truncated_index_is_kept_aside_and_the_next_save_does_not_erase_it() {
+    fn corrupt_or_truncated_index_stays_until_quarantined_and_save_never_erases_it() {
         for original in [
             &b"{ this is not json"[..],
             &b"{\"mods\": [{\"id\": \"x\""[..],
@@ -2692,17 +2834,11 @@ mod tests {
             let file = data.join("library.json");
             fs::write(&file, original).unwrap();
             assert!(Library::load(data).is_err());
-            assert!(!file.exists());
-            let kept: Vec<_> = fs::read_dir(data)
-                .unwrap()
-                .filter_map(|e| e.ok())
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .filter(|n| n.starts_with("library.json.corrupt-"))
-                .collect();
-            assert_eq!(kept.len(), 1);
-            assert_eq!(fs::read(data.join(&kept[0])).unwrap(), original);
+            assert_eq!(fs::read(&file).unwrap(), original);
+            let kept = crate::config::quarantine(&file).unwrap().unwrap();
+            assert_eq!(fs::read(&kept).unwrap(), original);
             Library::new(data).save().unwrap();
-            assert_eq!(fs::read(data.join(&kept[0])).unwrap(), original);
+            assert_eq!(fs::read(&kept).unwrap(), original);
             assert!(Library::load(data).unwrap().mods.is_empty());
         }
     }
@@ -3727,6 +3863,36 @@ mod tests {
         assert!(stored.is_file());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn orphan_pak_cleanup_skips_store_symlinks_and_unreadable_candidates() {
+        use std::os::unix::fs::PermissionsExt;
+        let ctx = setup();
+        let store = ctx.lib.data.join(STORE);
+        fs::create_dir_all(&store).unwrap();
+        let bytes = vpk::synthetic(&[("sounds/foreign.vsnd_c", b"x")]);
+        let outside = ctx.tmp.path().join("outside");
+        fs::create_dir_all(&outside).unwrap();
+        fs::write(outside.join("f.vpk"), &bytes).unwrap();
+        std::os::unix::fs::symlink(&outside, store.join("linked")).unwrap();
+        let addons = ctx.game.addons();
+        fs::write(addons.join("pak01_dir.vpk"), &bytes).unwrap();
+        assert_eq!(remove_orphan_paks(&store, &addons).unwrap(), 0);
+        assert!(addons.join("pak01_dir.vpk").is_file());
+
+        // An unreadable stored file is skipped; another match still cleans.
+        if unsafe { libc::geteuid() } != 0 {
+            let unreadable = store.join("zz-unreadable.vpk");
+            fs::write(&unreadable, &bytes).unwrap();
+            fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
+            let readable = store.join("aa-readable.vpk");
+            fs::write(&readable, &bytes).unwrap();
+            assert_eq!(remove_orphan_paks(&store, &addons).unwrap(), 1);
+            assert!(!addons.join("pak01_dir.vpk").exists());
+            fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+    }
+
     #[test]
     fn interrupted_update_without_a_library_entry_keeps_the_old_store() {
         let mut ctx = setup();
@@ -3938,6 +4104,61 @@ mod tests {
         let reloaded = Library::load(&ctx.lib.data).unwrap();
         assert!(reloaded.mods.is_empty());
         assert_eq!(reloaded.trash().len(), 2);
+    }
+
+    #[test]
+    fn unmarked_old_store_folder_is_restored_or_kept_without_deleting_it() {
+        let mut ctx = setup();
+        let store = ctx.lib.data.join(STORE);
+        let old_bytes = vpk::synthetic(&[("sounds/old.vsnd_c", b"old")]);
+        let old = store.join("gb-7.old");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("v1.vpk"), &old_bytes).unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert!(!old.exists());
+        assert_eq!(fs::read(store.join("gb-7/v1.vpk")).unwrap(), old_bytes);
+        assert!(ctx.lib.mods.is_empty());
+
+        // Both folders present and no library entry: keep the old copy too.
+        let old = store.join("gb-8.old");
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("v1.vpk"), b"old").unwrap();
+        let current = store.join("gb-8");
+        fs::create_dir_all(&current).unwrap();
+        fs::write(current.join("v2.vpk"), b"new").unwrap();
+        ctx.lib.recover_store().unwrap();
+        assert!(old.join("v1.vpk").is_file());
+        assert!(current.join("v2.vpk").is_file());
+    }
+
+    #[test]
+    fn failed_interrupted_restore_rollback_keeps_marker_and_files() {
+        let mut ctx = setup();
+        let id = add_audio(&mut ctx, "a", b"a");
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        ctx.lib.remove(&id, &ctx.game).unwrap();
+        let trash_dir = ctx.lib.data.join(TRASH).join(&id);
+        let store_dir = ctx.lib.data.join(STORE).join(&id);
+        fs::create_dir_all(&store_dir).unwrap();
+        fs::rename(trash_dir.join("a.vpk"), store_dir.join("a.vpk")).unwrap();
+        write_json(&trash_dir.join(TRASH_RESTORING), &()).unwrap();
+        // A directory at the destination makes the move back fail.
+        fs::create_dir_all(trash_dir.join("a.vpk")).unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert!(trash_dir.join(TRASH_RESTORING).exists());
+        assert!(store_dir.join("a.vpk").is_file());
+        assert_eq!(ctx.lib.trash().len(), 1);
+
+        fs::remove_dir(trash_dir.join("a.vpk")).unwrap();
+        ctx.lib.recover_store().unwrap();
+        assert!(!trash_dir.join(TRASH_RESTORING).exists());
+        assert!(!store_dir.exists());
+        assert_eq!(
+            fs::read(trash_dir.join("a.vpk")).unwrap(),
+            vpk::synthetic(&[("sounds/a.vsnd_c", b"a")])
+        );
     }
 
     #[test]

@@ -203,40 +203,60 @@ struct LaunchLibrary {
     rebuilt: bool,
 }
 
-/// Load the list, offering a readable backup when the current file is broken
-/// and otherwise rebuilding from `store/`.
-fn load_launch_library(data: &Path, notice: &mut Option<Notice>) -> LaunchLibrary {
-    match Library::load(data) {
+fn recover_launch_library(data: &Path, backup_readable: bool) -> LaunchLibrary {
+    if backup_readable {
+        return LaunchLibrary {
+            lib: Library::new(data),
+            offer_backup: true,
+            rebuilt: false,
+        };
+    }
+    match Library::rebuild_from_store(data) {
         Ok(lib) => LaunchLibrary {
             lib,
             offer_backup: false,
-            rebuilt: false,
+            rebuilt: true,
         },
-        Err(e) => {
-            log::line(&format!("library unreadable: {e}"));
-            *notice = Some(Notice::error("library-reset", ""));
-            if Library::backup_readable(data) {
+        Err(re) => {
+            log::line(&format!("store rebuild failed: {re}"));
+            LaunchLibrary {
+                lib: Library::new(data),
+                offer_backup: false,
+                rebuilt: false,
+            }
+        }
+    }
+}
+
+/// Load the list, offering a readable backup when the current file is broken
+/// and otherwise rebuilding from `store/`. A missing index next to a readable
+/// backup or a previous quarantine is not a first run: keep offering recovery.
+fn load_launch_library(data: &Path, notice: &mut Option<Notice>) -> LaunchLibrary {
+    match Library::load(data) {
+        Ok(lib) => {
+            if data.join("library.json").exists() {
                 return LaunchLibrary {
-                    lib: Library::new(data),
-                    offer_backup: true,
+                    lib,
+                    offer_backup: false,
                     rebuilt: false,
                 };
             }
-            match Library::rebuild_from_store(data) {
-                Ok(lib) => LaunchLibrary {
+            let backup = Library::backup_readable(data);
+            if !backup && !Library::quarantined_index_exists(data) {
+                return LaunchLibrary {
                     lib,
                     offer_backup: false,
-                    rebuilt: true,
-                },
-                Err(re) => {
-                    log::line(&format!("store rebuild failed: {re}"));
-                    LaunchLibrary {
-                        lib: Library::new(data),
-                        offer_backup: false,
-                        rebuilt: false,
-                    }
-                }
+                    rebuilt: false,
+                };
             }
+            log::line("library.json missing while a previous list remains");
+            *notice = Some(Notice::error("library-reset", ""));
+            recover_launch_library(data, backup)
+        }
+        Err(e) => {
+            log::line(&format!("library unreadable: {e}"));
+            *notice = Some(Notice::error("library-reset", ""));
+            recover_launch_library(data, Library::backup_readable(data))
         }
     }
 }
@@ -255,12 +275,9 @@ fn sweep_is_dir(path: &Path) -> bool {
 
 /// Delete leftovers of ours at launch: download/import work folders, the
 /// updater's half-downloaded binary, and our temp files. Only names we make
-/// are touched; foreign files in those folders stay. Never while a download
-/// runs.
-fn sweep_launch_leftovers(cache: &Path, data: &Path, exe: Option<&Path>, active_downloads: usize) {
-    if active_downloads > 0 {
-        return;
-    }
+/// are touched; foreign files in those folders stay. Callers only run it
+/// while holding the single-instance claim, never next to a live download.
+fn sweep_launch_leftovers(cache: &Path, data: &Path, exe: Option<&Path>) {
     // `cache/downloads/<mod id>-<attempt>/`
     let downloads = cache.join("downloads");
     if let Ok(items) = std::fs::read_dir(&downloads) {
@@ -445,6 +462,7 @@ fn main() -> Result<(), slint::PlatformError> {
             None => return Ok(()),
         }
     };
+    let owns_instance = instance.is_some();
     log::init(&cache);
     log::line(&format!(
         "start v{} on {} {}",
@@ -453,7 +471,11 @@ fn main() -> Result<(), slint::PlatformError> {
         std::env::consts::ARCH
     ));
     let current_exe = std::env::current_exe().ok();
-    sweep_launch_leftovers(&cache, &data, current_exe.as_deref(), 0);
+    // Only clear leftovers when this launch owns the single instance: another
+    // running app (or a debug build next to it) may still be downloading.
+    if owns_instance {
+        sweep_launch_leftovers(&cache, &data, current_exe.as_deref());
+    }
 
     let mut notice = None;
     let (settings, first_run) = match config::Settings::load(&data) {
@@ -2455,7 +2477,11 @@ fn finish_import(
                         .find(|m| {
                             matches!(m.source, library::Source::GameBanana { mod_id, .. } if mod_id == profile.summary.id)
                         })
-                        .map(|m| m.id.clone()),
+                        .map(|m| m.id.clone())
+                        .or_else(|| {
+                            errors.push(format!("{}: {e}", profile.summary.name));
+                            None
+                        }),
                     Err(e) => {
                         errors.push(format!("{}: {e}", profile.summary.name));
                         None
@@ -3818,8 +3844,21 @@ mod tests {
             notice.as_ref().map(|n| (n.code, n.error)),
             Some(("library-reset", true))
         );
-        assert!(!data.join("library.json").exists());
+        assert_eq!(
+            std::fs::read(data.join("library.json")).unwrap(),
+            b"{broken"
+        );
         assert!(Library::backup_readable(&data));
+
+        // Closing at the panel and launching again keeps offering the choice.
+        let mut notice = None;
+        let again = load_launch_library(&data, &mut notice);
+        assert!(again.offer_backup);
+        assert!(again.lib.mods.is_empty());
+        assert_eq!(
+            std::fs::read(data.join("library.json")).unwrap(),
+            b"{broken"
+        );
 
         let mut restored = restore_backup_library(&data).unwrap();
         assert_eq!(restored.mods.len(), 1);
@@ -3836,6 +3875,99 @@ mod tests {
         assert_eq!(saved.mods.len(), 1);
         assert!(saved.mods[0].enabled);
         assert!(Library::backup_readable(&data));
+    }
+
+    #[test]
+    fn missing_library_with_a_previous_copy_still_offers_recovery() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let incoming = tmp.path().join("incoming");
+
+        // A readable `.bak` with no current `library.json` is not a first run.
+        let mut lib = Library::load(&data).unwrap();
+        let id = lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                library::Source::Local,
+                vec![vpk_file(&incoming, "a.vpk", b"ours")],
+            )
+            .unwrap();
+        lib.save().unwrap();
+        assert!(Library::backup_readable(&data));
+        std::fs::remove_file(data.join("library.json")).unwrap();
+        let mut notice = None;
+        let loaded = load_launch_library(&data, &mut notice);
+        assert!(loaded.offer_backup);
+        assert!(loaded.lib.mods.is_empty());
+        assert_eq!(notice.as_ref().map(|n| n.code), Some("library-reset"));
+
+        // A file quarantined by an older build is also not a first run.
+        let data2 = tmp.path().join("data2");
+        std::fs::create_dir_all(&data2).unwrap();
+        std::fs::write(data2.join("library.json.corrupt-1"), b"{broken").unwrap();
+        let mut notice = None;
+        let loaded = load_launch_library(&data2, &mut notice);
+        assert!(!loaded.offer_backup);
+        assert!(loaded.rebuilt);
+        assert!(loaded.lib.mods.is_empty());
+        assert_eq!(notice.as_ref().map(|n| n.code), Some("library-reset"));
+        assert!(data.join("store").join(&id).is_dir());
+    }
+
+    #[test]
+    fn reinstalling_after_start_empty_preserves_the_old_store_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let game = fake_game(&tmp);
+        let incoming = tmp.path().join("incoming");
+        let source = |file_ids: Vec<u64>, version: i64| library::Source::GameBanana {
+            mod_id: 42,
+            file_ids,
+            version,
+        };
+
+        let mut lib = Library::load(&data).unwrap();
+        let id = lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                source(vec![1], 1),
+                vec![vpk_file(&incoming, "a.vpk", b"old")],
+            )
+            .unwrap();
+        assert_eq!(id, "gb-42");
+        let old_bytes = std::fs::read(data.join("store/gb-42/a.vpk")).unwrap();
+
+        let mut empty = start_empty_library_at(&data).unwrap();
+        assert!(empty.mods.is_empty());
+        assert!(data.join("store/gb-42/a.vpk").is_file());
+
+        let again = empty
+            .add(
+                "A2",
+                Kind::Audio,
+                None,
+                source(vec![2], 2),
+                vec![vpk_file(&incoming, "b.vpk", b"new")],
+            )
+            .unwrap();
+        assert_eq!(again, "gb-42");
+        assert_eq!(
+            std::fs::read(data.join("store/gb-42/b.vpk")).unwrap(),
+            crate::vpk::synthetic(&[("sounds/test.vsnd_c", b"new")])
+        );
+        let trash = empty.trash();
+        assert_eq!(trash.len(), 1);
+        assert_eq!(trash[0].id, "gb-42");
+        assert_eq!(
+            std::fs::read(data.join("trash/gb-42/a.vpk")).unwrap(),
+            old_bytes
+        );
+        let refused = empty.restore("gb-42", &game).unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::AlreadyExists);
     }
 
     #[test]
@@ -3970,7 +4102,7 @@ mod tests {
     }
 
     #[test]
-    fn launch_sweep_removes_only_our_leftovers_and_never_during_a_download() {
+    fn launch_sweep_removes_only_our_leftovers() {
         let tmp = tempfile::tempdir().unwrap();
         let cache = tmp.path().join("cache");
         let data = tmp.path().join("data");
@@ -4023,12 +4155,7 @@ mod tests {
             keep.push(path);
         }
 
-        sweep_launch_leftovers(&cache, &data, Some(&exe), 1);
-        for path in ours.iter().chain(keep.iter()) {
-            assert!(path.exists(), "active download changed {}", path.display());
-        }
-
-        sweep_launch_leftovers(&cache, &data, Some(&exe), 0);
+        sweep_launch_leftovers(&cache, &data, Some(&exe));
         for path in &ours {
             assert!(!path.exists(), "leftover kept: {}", path.display());
         }
