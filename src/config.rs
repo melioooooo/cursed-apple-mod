@@ -53,7 +53,7 @@ fn backup(target: &Path) -> io::Result<()> {
 /// Replace `target` through a fsynced temporary file and a rename, syncing
 /// the folder so a crash cannot leave a truncated file. Windows cannot rename
 /// over an existing file in one step; the fallback removes then renames.
-fn write_replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn write_replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)?;
     let mut name = target

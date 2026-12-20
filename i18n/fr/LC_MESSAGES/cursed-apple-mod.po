@@ -904,3 +904,15 @@ msgstr "Jouer sans mods"
 
 msgid "Deadlock build {}"
 msgstr "Build Deadlock {}"
+
+msgid "Your mod list could not be read"
+msgstr "Ta liste de mods n'a pas pu être lue"
+
+msgid "The last saved list is still available. Restore it to keep your mods, or start with an empty list. Your mod files are kept either way."
+msgstr "La dernière liste enregistrée est toujours disponible. Restaure-la pour garder tes mods, ou repars d'une liste vide. Tes fichiers de mods sont conservés dans les deux cas."
+
+msgid "Start empty"
+msgstr "Repartir à vide"
+
+msgid "Restore my last list"
+msgstr "Restaurer ma dernière liste"

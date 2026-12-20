@@ -14,10 +14,55 @@ use crate::vpk;
 const STORE: &str = "store";
 const TRASH: &str = "trash";
 const TRASH_ENTRY: &str = "entry.json";
+const TRASH_REMOVING: &str = ".removing";
+const TRASH_RESTORING: &str = ".restoring";
 const INDEX: &str = "library.json";
+const BACKUP: &str = "library.json.bak";
+const ADD_JOURNAL: &str = ".add.json";
+const UPDATE_JOURNAL: &str = ".update.json";
 const MAX_SLOT: u8 = 99;
 pub const TRASH_DAYS: u64 = 7;
 const DAY_SECS: u64 = 24 * 60 * 60;
+
+#[cfg(test)]
+thread_local! {
+    static FAULT: std::cell::RefCell<Option<&'static str>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[cfg(test)]
+struct FaultGuard;
+
+#[cfg(test)]
+impl Drop for FaultGuard {
+    fn drop(&mut self) {
+        FAULT.with(|slot| *slot.borrow_mut() = None);
+    }
+}
+
+/// Run `f` with a failure injected at `point` (tests only).
+#[cfg(test)]
+pub(crate) fn with_fault<T>(point: &'static str, f: impl FnOnce() -> T) -> T {
+    FAULT.with(|slot| *slot.borrow_mut() = Some(point));
+    let _guard = FaultGuard;
+    f()
+}
+
+#[cfg(test)]
+fn fault(point: &'static str) -> io::Result<()> {
+    let hit = FAULT.with(|slot| *slot.borrow() == Some(point));
+    if hit {
+        Err(io::Error::other(format!("injected fault at {point}")))
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg(not(test))]
+#[inline]
+fn fault(_point: &'static str) -> io::Result<()> {
+    Ok(())
+}
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(tag = "type")]
@@ -91,6 +136,36 @@ struct SlotMeta {
     inode: Option<u64>,
 }
 
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+struct MovedFile {
+    from: PathBuf,
+    name: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct AddJournal {
+    id: String,
+    moved: Vec<MovedFile>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct ExpectedVpk {
+    name: String,
+    files: Vec<String>,
+    stamp: SlotMeta,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+struct UpdateMarker {
+    mod_id: u64,
+    file_ids: Vec<u64>,
+    version: i64,
+    files: Vec<MovedFile>,
+    /// What the new store files must look like once the update is saved.
+    #[serde(default)]
+    expected: Vec<ExpectedVpk>,
+}
+
 #[derive(Serialize, Deserialize, Default)]
 struct Index {
     #[serde(default)]
@@ -138,58 +213,25 @@ impl Library {
         }
     }
 
-    /// Forget the slots we placed without touching any file. Used when the
-    /// game folder changes so a stale map never deletes files in the new one.
-    pub fn clear_slots(&mut self) {
-        if self.slots.is_empty() && self.slot_meta.is_empty() {
-            return;
+    fn from_index(data: &Path, index: Index) -> Self {
+        let Index {
+            mut mods,
+            slots,
+            mut slot_meta,
+            mut profiles,
+            active,
+        } = index;
+        // Older libraries stored codenames: one name per hero.
+        for m in &mut mods {
+            m.hero = m.hero.as_deref().map(hero_name);
+            // Mods adopted from DMM before 0.1.4 had no version, so
+            // they were never checked for updates.
+            if let Source::GameBanana { version, .. } = &mut m.source
+                && *version == 0
+            {
+                *version = m.vpks.first().map_or(0, |v| file_date(&v.stored));
+            }
         }
-        self.slots.clear();
-        self.slot_meta.clear();
-        let _ = self.save();
-    }
-
-    pub fn load(data: &Path) -> io::Result<Self> {
-        let file = data.join(INDEX);
-        let (mods, slots, mut slot_meta, mut profiles, active) = match fs::read(&file) {
-            Ok(bytes) => {
-                let index: Index = match serde_json::from_slice(&bytes) {
-                    Ok(index) => index,
-                    Err(e) => {
-                        // Never let the next save overwrite an unreadable index.
-                        // shortcut: if the rename fails the file stays and the next save keeps it only as .bak; rare (own data dir).
-                        let _ = crate::config::quarantine(&file);
-                        return Err(io::Error::new(
-                            io::ErrorKind::InvalidData,
-                            format!("library.json: {e}"),
-                        ));
-                    }
-                };
-                let mut mods = index.mods;
-                // Older libraries stored codenames: one name per hero.
-                for m in &mut mods {
-                    m.hero = m.hero.as_deref().map(hero_name);
-                    // Mods adopted from DMM before 0.1.4 had no version, so
-                    // they were never checked for updates.
-                    if let Source::GameBanana { version, .. } = &mut m.source
-                        && *version == 0
-                    {
-                        *version = m.vpks.first().map_or(0, |v| file_date(&v.stored));
-                    }
-                }
-                (
-                    mods,
-                    index.slots,
-                    index.slot_meta,
-                    index.profiles,
-                    index.active,
-                )
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                (Vec::new(), BTreeMap::new(), BTreeMap::new(), Vec::new(), 0)
-            }
-            Err(e) => return Err(e),
-        };
         // Libraries written before slot metadata existed: take it from the
         // stored files still present.
         slot_meta.retain(|nn, _| slots.contains_key(nn));
@@ -207,14 +249,158 @@ impl Library {
             });
         }
         let active = active.min(profiles.len() - 1);
-        Ok(Self {
+        Self {
             mods,
             slots,
             slot_meta,
             profiles,
             active,
             data: data.to_path_buf(),
-        })
+        }
+    }
+
+    fn parse_index(data: &Path, bytes: &[u8]) -> io::Result<Self> {
+        let index: Index = serde_json::from_slice(bytes).map_err(|e| {
+            io::Error::new(io::ErrorKind::InvalidData, format!("library.json: {e}"))
+        })?;
+        Ok(Self::from_index(data, index))
+    }
+
+    pub fn load(data: &Path) -> io::Result<Self> {
+        let file = data.join(INDEX);
+        match fs::read(&file) {
+            Ok(bytes) => match Self::parse_index(data, &bytes) {
+                Ok(lib) => Ok(lib),
+                Err(e) => {
+                    // Never let the next save overwrite an unreadable index.
+                    // shortcut: if the rename fails the file stays and the next save keeps it only as .bak; rare (own data dir).
+                    let _ = crate::config::quarantine(&file);
+                    Err(e)
+                }
+            },
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                Ok(Self::from_index(data, Index::default()))
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// True when the previous index kept next to `library.json` parses.
+    pub fn backup_readable(data: &Path) -> bool {
+        fs::read(data.join(BACKUP))
+            .ok()
+            .and_then(|bytes| Self::parse_index(data, &bytes).ok())
+            .is_some()
+    }
+
+    /// Parse `library.json.bak` like `load`, without touching the broken
+    /// current file and without quarantining the backup.
+    pub fn load_backup(data: &Path) -> io::Result<Self> {
+        let bytes = fs::read(data.join(BACKUP))?;
+        Self::parse_index(data, &bytes)
+    }
+
+    /// Rebuild a list from `store/<id>/` folders when `library.json` and its
+    /// backup are both unreadable. Every mod starts disabled.
+    pub fn rebuild_from_store(data: &Path) -> io::Result<Self> {
+        // Recover interrupted store work first, with the entries the store
+        // still holds as context, then list what actually remains.
+        let mut scratch = Self::scan_store(data)?;
+        if let Err(e) = scratch.recover_store() {
+            crate::log::line(&format!("store recovery before rebuild failed: {e}"));
+        }
+        let mut lib = Self::scan_store(data)?;
+        lib.save()?;
+        Ok(lib)
+    }
+
+    fn scan_store(data: &Path) -> io::Result<Self> {
+        let store = data.join(STORE);
+        let mut dirs: Vec<(String, PathBuf)> = Vec::new();
+        if let Ok(entries) = fs::read_dir(&store) {
+            for item in entries.flatten() {
+                let path = item.path();
+                if !path.is_dir() {
+                    continue;
+                }
+                let Some(name) = item.file_name().to_str().map(str::to_string) else {
+                    continue;
+                };
+                if name.ends_with(".new") || name.ends_with(".old") {
+                    continue;
+                }
+                dirs.push((name, path));
+            }
+        }
+        dirs.sort_by(|a, b| a.0.cmp(&b.0));
+        let mut lib = Self::new(data);
+        let mut order = 0u32;
+        for (id, dir) in dirs {
+            let Ok(entries) = fs::read_dir(&dir) else {
+                continue;
+            };
+            let mut files: Vec<PathBuf> = entries
+                .flatten()
+                .map(|item| item.path())
+                .filter(|path| path.is_file())
+                .collect();
+            files.sort();
+            let mut vpks = Vec::new();
+            let mut paths = Vec::new();
+            let mut valid = true;
+            for file in files {
+                match vpk::list_paths(&file) {
+                    Ok(list) => {
+                        paths.extend(list.iter().cloned());
+                        vpks.push(InstalledVpk {
+                            stored: file,
+                            files: list,
+                        });
+                    }
+                    Err(_) => {
+                        valid = false;
+                        break;
+                    }
+                }
+            }
+            if !valid || vpks.is_empty() {
+                continue;
+            }
+            let kind = crate::classify::kind_from_paths(&paths);
+            let hero = crate::classify::hero_from_paths(&paths);
+            let source = match id.strip_prefix("gb-").and_then(|n| n.parse::<u64>().ok()) {
+                Some(mod_id) => Source::GameBanana {
+                    mod_id,
+                    file_ids: Vec::new(),
+                    version: vpks.first().map_or(0, |v| file_date(&v.stored)),
+                },
+                None => Source::Local,
+            };
+            order += 1;
+            lib.mods.push(InstalledMod {
+                id: id.clone(),
+                name: id,
+                kind,
+                hero,
+                source,
+                vpks,
+                enabled: false,
+                order,
+                image: None,
+            });
+        }
+        Ok(lib)
+    }
+
+    /// Forget the slots we placed without touching any file. Used when the
+    /// game folder changes so a stale map never deletes files in the new one.
+    pub fn clear_slots(&mut self) {
+        if self.slots.is_empty() && self.slot_meta.is_empty() {
+            return;
+        }
+        self.slots.clear();
+        self.slot_meta.clear();
+        let _ = self.save();
     }
 
     pub fn save(&mut self) -> io::Result<()> {
@@ -232,7 +418,28 @@ impl Library {
         crate::config::write_atomic(&self.data.join(INDEX), &json)
     }
 
-    /// Move VPK files into the store and register the mod (disabled).
+    /// True when `id` is not used by an installed mod, a trash folder or a
+    /// leftover store folder, so local ids never collide with a removed mod.
+    fn id_free(&self, id: &str) -> bool {
+        if self.mods.iter().any(|m| m.id == id) {
+            return false;
+        }
+        let store = self.data.join(STORE);
+        let trash = self.data.join(TRASH);
+        !trash.join(id).exists()
+            && !store.join(id).exists()
+            && !store.join(format!("{id}.new")).exists()
+            && !store.join(format!("{id}.old")).exists()
+            && !store.join(format!("{id}{ADD_JOURNAL}")).exists()
+            && !store.join(format!("{id}{UPDATE_JOURNAL}")).exists()
+            && !read_trash(&self.data)
+                .iter()
+                .any(|(_, entry)| entry.mod_entry.id == id)
+    }
+
+    /// Move VPK files into the store and register the mod (disabled). The
+    /// move is staged with a journal so a failure or a stop never leaves a
+    /// half-added mod or loses the incoming file.
     pub fn add(
         &mut self,
         name: &str,
@@ -243,10 +450,16 @@ impl Library {
     ) -> io::Result<String> {
         let id = match &source {
             Source::GameBanana { mod_id, .. } => format!("gb-{mod_id}"),
-            Source::Local => (1u32..)
-                .map(|n| format!("local-{n}"))
-                .find(|id| !self.mods.iter().any(|m| &m.id == id))
-                .unwrap(),
+            Source::Local => {
+                let mut n = 1u32;
+                loop {
+                    let id = format!("local-{n}");
+                    if self.id_free(&id) {
+                        break id;
+                    }
+                    n += 1;
+                }
+            }
         };
         if self.mods.iter().any(|m| m.id == id) {
             return Err(io::Error::new(
@@ -254,23 +467,74 @@ impl Library {
                 format!("mod {id} is already installed"),
             ));
         }
+        let store = self.data.join(STORE);
+        fs::create_dir_all(&store)?;
+        let dir = store.join(&id);
+        if dir.exists() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("stored mod {id} is already there"),
+            ));
+        }
+        let staging = store.join(format!("{id}.new"));
+        let journal_path = store.join(format!("{id}{ADD_JOURNAL}"));
+        let _ = fs::remove_dir_all(&staging);
 
-        let dir = self.data.join(STORE).join(&id);
-        fs::create_dir_all(&dir)?;
-        let mut vpks = Vec::with_capacity(vpk_files.len());
-        for file in vpk_files {
+        let mut moved = Vec::with_capacity(vpk_files.len());
+        for file in &vpk_files {
             let file_name = file
                 .file_name()
                 .ok_or_else(|| {
                     io::Error::new(io::ErrorKind::InvalidInput, "VPK path has no file name")
                 })?
-                .to_owned();
-            let stored = dir.join(&file_name);
-            move_file(&file, &stored)?;
-            let files = vpk::list_paths(&stored)?;
-            vpks.push(InstalledVpk { stored, files });
+                .to_string_lossy()
+                .into_owned();
+            moved.push(MovedFile {
+                from: file.clone(),
+                name: file_name,
+            });
+        }
+        write_json(
+            &journal_path,
+            &AddJournal {
+                id: id.clone(),
+                moved: moved.clone(),
+            },
+        )?;
+
+        let staged: io::Result<Vec<InstalledVpk>> = (|| {
+            fs::create_dir_all(&staging)?;
+            for item in &moved {
+                move_file(&item.from, &staging.join(&item.name))?;
+            }
+            let mut vpks = Vec::with_capacity(moved.len());
+            for item in &moved {
+                let files = vpk::list_paths(&staging.join(&item.name))?;
+                vpks.push(InstalledVpk {
+                    stored: dir.join(&item.name),
+                    files,
+                });
+            }
+            Ok(vpks)
+        })();
+        let vpks = match staged {
+            Ok(vpks) => vpks,
+            Err(e) => {
+                rollback_moved(&staging, &moved);
+                let _ = fs::remove_dir_all(&staging);
+                let _ = fs::remove_file(&journal_path);
+                return Err(e);
+            }
+        };
+        if let Err(e) = fs::rename(&staging, &dir) {
+            rollback_moved(&staging, &moved);
+            let _ = fs::remove_dir_all(&staging);
+            let _ = fs::remove_file(&journal_path);
+            return Err(e);
         }
 
+        let mods_before = self.mods.clone();
+        let profiles_before = self.profiles.clone();
         let order = self.mods.iter().map(|m| m.order).max().unwrap_or(0) + 1;
         self.mods.push(InstalledMod {
             id: id.clone(),
@@ -283,7 +547,15 @@ impl Library {
             order,
             image: None,
         });
-        self.save()?;
+        if let Err(e) = fault("add.before_save").and_then(|()| self.save()) {
+            self.mods = mods_before;
+            self.profiles = profiles_before;
+            rollback_moved(&dir, &moved);
+            let _ = fs::remove_dir_all(&dir);
+            let _ = fs::remove_file(&journal_path);
+            return Err(e);
+        }
+        let _ = fs::remove_file(&journal_path);
         Ok(id)
     }
 
@@ -406,7 +678,7 @@ impl Library {
         self.apply_enabled(&enabled, game)
     }
 
-    fn apply_enabled(&mut self, enabled: &[String], game: &GamePaths) -> io::Result<()> {
+    fn apply_enabled_state(&mut self, enabled: &[String]) {
         let mut chosen: Vec<String> = Vec::new();
         let mut rank = 0u32;
         for id in enabled {
@@ -447,6 +719,10 @@ impl Library {
                 m.order = rank;
             }
         }
+    }
+
+    fn apply_enabled(&mut self, enabled: &[String], game: &GamePaths) -> io::Result<()> {
+        self.apply_enabled_state(enabled);
         self.save()?;
         self.sync_checked(game)
     }
@@ -498,7 +774,8 @@ impl Library {
     }
 
     /// Swap a mod's files for a newer version, keeping its place and state.
-    /// The old files are kept until the new ones are in.
+    /// Files move through `.new`, the old folder is kept as `.old` and a
+    /// marker records what to roll back if the app stops before the save.
     pub fn update(
         &mut self,
         id: &str,
@@ -512,31 +789,97 @@ impl Library {
             Source::GameBanana { mod_id, .. } => mod_id,
             Source::Local => return Err(not_found(id)),
         };
-        let dir = self.data.join(STORE).join(id);
-        let old = self.data.join(STORE).join(format!("{id}.old"));
-        let _ = fs::remove_dir_all(&old);
-        fs::rename(&dir, &old)?;
-        let moved: io::Result<Vec<InstalledVpk>> = (|| {
-            fs::create_dir_all(&dir)?;
-            vpk_files
-                .iter()
-                .map(|file| {
-                    let name = file.file_name().ok_or_else(|| not_found(id))?;
-                    let stored = dir.join(name);
-                    move_file(file, &stored)?;
-                    let files = vpk::list_paths(&stored)?;
-                    Ok(InstalledVpk { stored, files })
-                })
-                .collect()
+        let store = self.data.join(STORE);
+        let dir = store.join(id);
+        let old = store.join(format!("{id}.old"));
+        let staging = store.join(format!("{id}.new"));
+        let marker_path = store.join(format!("{id}{UPDATE_JOURNAL}"));
+        let _ = fs::remove_dir_all(&staging);
+
+        let mut files = Vec::with_capacity(vpk_files.len());
+        for file in &vpk_files {
+            let name = file
+                .file_name()
+                .ok_or_else(|| not_found(id))?
+                .to_string_lossy()
+                .into_owned();
+            files.push(MovedFile {
+                from: file.clone(),
+                name,
+            });
+        }
+        let mut marker = UpdateMarker {
+            mod_id,
+            file_ids: file_ids.clone(),
+            version,
+            files: files.clone(),
+            expected: Vec::new(),
+        };
+        write_json(&marker_path, &marker)?;
+
+        let staged: io::Result<(Vec<InstalledVpk>, Vec<ExpectedVpk>)> = (|| {
+            fs::create_dir_all(&staging)?;
+            for item in &files {
+                move_file(&item.from, &staging.join(&item.name))?;
+            }
+            let mut vpks = Vec::with_capacity(files.len());
+            let mut expected = Vec::with_capacity(files.len());
+            for item in &files {
+                let path = staging.join(&item.name);
+                let files_in = vpk::list_paths(&path)?;
+                let stamp = fingerprint(&path).ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::NotFound, "staged update file vanished")
+                })?;
+                expected.push(ExpectedVpk {
+                    name: item.name.clone(),
+                    files: files_in.clone(),
+                    stamp,
+                });
+                vpks.push(InstalledVpk {
+                    stored: dir.join(&item.name),
+                    files: files_in,
+                });
+            }
+            Ok((vpks, expected))
         })();
-        let vpks = match moved {
+        let (vpks, expected) = match staged {
             Ok(vpks) => vpks,
             Err(e) => {
-                let _ = fs::remove_dir_all(&dir);
-                fs::rename(&old, &dir)?;
+                rollback_moved(&staging, &files);
+                let _ = fs::remove_dir_all(&staging);
+                let _ = fs::remove_file(&marker_path);
                 return Err(e);
             }
         };
+        // The marker now names the exact files the save must point at, so a
+        // crash before the swap cannot be mistaken for a finished update.
+        marker.expected = expected;
+        if let Err(e) = write_json(&marker_path, &marker) {
+            rollback_moved(&staging, &files);
+            let _ = fs::remove_dir_all(&staging);
+            let _ = fs::remove_file(&marker_path);
+            return Err(e);
+        }
+        if let Err(e) = fs::rename(&dir, &old) {
+            rollback_moved(&staging, &files);
+            let _ = fs::remove_dir_all(&staging);
+            let _ = fs::remove_file(&marker_path);
+            return Err(e);
+        }
+        if let Err(e) = fs::rename(&staging, &dir) {
+            let _ = fs::rename(&old, &dir);
+            rollback_moved(&staging, &files);
+            let _ = fs::remove_dir_all(&staging);
+            let _ = fs::remove_file(&marker_path);
+            return Err(e);
+        }
+        if let Err(e) = fault("update.mid_swap") {
+            rollback_update_swap(&dir, &old, &staging, &marker_path, &files);
+            return Err(e);
+        }
+
+        let mods_before = self.mods.clone();
+        let profiles_before = self.profiles.clone();
         if let Some(m) = self.mods.iter_mut().find(|m| m.id == id) {
             m.vpks = vpks;
             m.source = Source::GameBanana {
@@ -545,8 +888,14 @@ impl Library {
                 version,
             };
         }
-        self.save()?;
+        if let Err(e) = fault("update.before_save").and_then(|()| self.save()) {
+            self.mods = mods_before;
+            self.profiles = profiles_before;
+            rollback_update_swap(&dir, &old, &staging, &marker_path, &files);
+            return Err(e);
+        }
         let _ = fs::remove_dir_all(&old);
+        let _ = fs::remove_file(&marker_path);
         self.sync_checked(game)
     }
 
@@ -616,46 +965,88 @@ impl Library {
             .iter()
             .position(|m| m.id == id)
             .ok_or_else(|| not_found(id))?;
-        let removed = self.mods.remove(index);
+        let removed = self.mods[index].clone();
         let mut profiles = Vec::new();
         let mut positions = BTreeMap::new();
-        for profile in &mut self.profiles {
+        let mut new_profiles = self.profiles.clone();
+        for profile in &mut new_profiles {
             if let Some(pos) = profile.enabled.iter().position(|enabled| enabled == id) {
                 profiles.push(profile.name.clone());
                 positions.insert(profile.name.clone(), pos);
                 profile.enabled.remove(pos);
             }
         }
-        let trash_dir = self.data.join(TRASH).join(&removed.id);
-        if trash_dir.exists() {
-            fs::remove_dir_all(&trash_dir)?;
-        }
-        fs::create_dir_all(&trash_dir)?;
-        let store_dir = self.data.join(STORE).join(&removed.id);
-        if store_dir.exists() {
-            for item in fs::read_dir(&store_dir)? {
-                let item = item?;
-                move_file(&item.path(), &trash_dir.join(item.file_name()))?;
-            }
-            let _ = fs::remove_dir_all(&store_dir);
-        }
+        let (_key, trash_dir) = self.fresh_trash_dir(&removed.id)?;
         let entry = TrashEntry {
-            mod_entry: removed,
+            mod_entry: removed.clone(),
             profiles,
             positions,
             removed_at: now_unix(),
         };
-        write_trash_entry(&trash_dir, &entry)?;
-        self.save()?;
+        let marker = trash_dir.join(TRASH_REMOVING);
+        let store_dir = self.data.join(STORE).join(&removed.id);
+        let cleanup = |trash_dir: &Path| {
+            let _ = fs::remove_file(trash_dir.join(TRASH_ENTRY));
+            let _ = fs::remove_file(trash_dir.join(TRASH_REMOVING));
+            let _ = fs::remove_dir(trash_dir);
+        };
+        if let Err(e) = write_json(&marker, &()) {
+            cleanup(&trash_dir);
+            return Err(e);
+        }
+        if let Err(e) = write_trash_entry(&trash_dir, &entry) {
+            cleanup(&trash_dir);
+            return Err(e);
+        }
+        if let Err(e) = fault("remove.after_entry") {
+            cleanup(&trash_dir);
+            return Err(e);
+        }
+
+        let mut moved_names: Vec<String> = Vec::new();
+        let move_res: io::Result<()> = (|| {
+            if store_dir.exists() {
+                for item in fs::read_dir(&store_dir)? {
+                    let item = item?;
+                    let name = item.file_name();
+                    move_file(&item.path(), &trash_dir.join(&name))?;
+                    moved_names.push(name.to_string_lossy().into_owned());
+                }
+            }
+            Ok(())
+        })();
+        if let Err(e) = move_res {
+            move_back_to_store(&trash_dir, &store_dir, &moved_names);
+            cleanup(&trash_dir);
+            return Err(e);
+        }
+
+        let mods_before = self.mods.clone();
+        let profiles_before = self.profiles.clone();
+        self.mods.remove(index);
+        self.profiles = new_profiles;
+        if let Err(e) = fault("remove.before_save").and_then(|()| self.save()) {
+            self.mods = mods_before;
+            self.profiles = profiles_before;
+            move_back_to_store(&trash_dir, &store_dir, &moved_names);
+            cleanup(&trash_dir);
+            return Err(e);
+        }
+        let _ = fs::remove_file(&marker);
+        let _ = fs::remove_dir(&store_dir);
         self.sync_checked(game)
     }
 
-    /// Removed mods, newest first.
+    /// Removed mods, newest first. The id is the folder holding the entry;
+    /// it differs from the mod id when an older copy is still in the trash.
     pub fn trash(&self) -> Vec<TrashItem> {
         let mut items = read_trash(&self.data)
             .into_iter()
-            .map(|(_, entry)| TrashItem {
-                id: entry.mod_entry.id,
+            .map(|(dir, entry)| TrashItem {
+                id: dir
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
                 name: entry.mod_entry.name,
                 removed_at: entry.removed_at,
             })
@@ -666,20 +1057,20 @@ impl Library {
 
     pub fn restore(&mut self, id: &str, game: &GamePaths) -> io::Result<()> {
         crate::game::ensure_closed()?;
-        if self.mods.iter().any(|m| m.id == id) {
-            return Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                format!("mod {id} is already installed"),
-            ));
-        }
         let trash_dir = self.data.join(TRASH).join(id);
         let raw = fs::read(trash_dir.join(TRASH_ENTRY))?;
         let mut entry: TrashEntry = serde_json::from_slice(&raw).map_err(|e| {
             io::Error::new(io::ErrorKind::InvalidData, format!("{TRASH_ENTRY}: {e}"))
         })?;
-        let store_dir = self.data.join(STORE).join(id);
+        let mod_id = entry.mod_entry.id.clone();
+        if self.mods.iter().any(|m| m.id == mod_id) {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("mod {mod_id} is already installed"),
+            ));
+        }
         for vpk in &entry.mod_entry.vpks {
-            let name = vpk.stored.file_name().ok_or_else(|| not_found(id))?;
+            let name = vpk.stored.file_name().ok_or_else(|| not_found(&mod_id))?;
             if !trash_dir.join(name).exists() {
                 return Err(io::Error::new(
                     io::ErrorKind::NotFound,
@@ -687,24 +1078,49 @@ impl Library {
                 ));
             }
         }
-        fs::create_dir_all(&store_dir)?;
-        for vpk in &mut entry.mod_entry.vpks {
-            let name = vpk
-                .stored
-                .file_name()
-                .ok_or_else(|| not_found(id))?
-                .to_os_string();
-            let target = store_dir.join(&name);
-            move_file(&trash_dir.join(&name), &target)?;
-            vpk.stored = target;
+        let store_dir = self.data.join(STORE).join(&mod_id);
+        let marker = trash_dir.join(TRASH_RESTORING);
+        if store_dir.exists() {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                format!("store folder {mod_id} is already there"),
+            ));
         }
-        entry.mod_entry.id = id.to_string();
-        self.mods.push(entry.mod_entry);
+        write_json(&marker, &())?;
+
+        let mut moved_names: Vec<String> = Vec::new();
+        let move_res: io::Result<()> = (|| {
+            fs::create_dir_all(&store_dir)?;
+            for vpk in &mut entry.mod_entry.vpks {
+                let name = vpk.stored.file_name().ok_or_else(|| not_found(id))?;
+                let target = store_dir.join(name);
+                move_file(&trash_dir.join(name), &target)?;
+                moved_names.push(name.to_string_lossy().into_owned());
+                vpk.stored = target;
+            }
+            Ok(())
+        })();
+        if let Err(e) = move_res {
+            move_back_to_trash(&trash_dir, &store_dir, &moved_names);
+            let _ = fs::remove_file(&marker);
+            return Err(e);
+        }
+        if let Err(e) = fault("restore.mid_move") {
+            move_back_to_trash(&trash_dir, &store_dir, &moved_names);
+            let _ = fs::remove_file(&marker);
+            return Err(e);
+        }
+
+        let mods_before = self.mods.clone();
+        let profiles_before = self.profiles.clone();
+        let slots_before = self.slots.clone();
+        let slot_meta_before = self.slot_meta.clone();
+        self.mods.push(entry.mod_entry.clone());
         for name in &entry.profiles {
             let Some(profile) = self.profiles.iter_mut().find(|p| &p.name == name) else {
                 continue;
             };
-            if profile.enabled.iter().any(|enabled| enabled == id) {
+            if profile.enabled.iter().any(|enabled| enabled == &mod_id) {
                 continue;
             }
             let pos = entry
@@ -713,11 +1129,313 @@ impl Library {
                 .copied()
                 .unwrap_or(profile.enabled.len())
                 .min(profile.enabled.len());
-            profile.enabled.insert(pos, id.to_string());
+            profile.enabled.insert(pos, mod_id.clone());
         }
-        let _ = fs::remove_dir_all(&trash_dir);
         let enabled = self.profiles[self.active].enabled.clone();
-        self.apply_enabled(&enabled, game)
+        self.apply_enabled_state(&enabled);
+        if let Err(e) = fault("restore.before_save").and_then(|()| self.save()) {
+            self.mods = mods_before;
+            self.profiles = profiles_before;
+            self.slots = slots_before;
+            self.slot_meta = slot_meta_before;
+            move_back_to_trash(&trash_dir, &store_dir, &moved_names);
+            let _ = fs::remove_file(&marker);
+            return Err(e);
+        }
+        // The list now holds the mod: only then is the trash entry dropped.
+        // If this fails, the `.restoring` marker lets the next launch drop it.
+        if let Err(e) = fs::remove_dir_all(&trash_dir) {
+            crate::log::line(&format!("could not clear trash {id}: {e}"));
+        }
+        self.sync_checked(game)
+    }
+
+    /// Finish or undo file work left by a stop during add, remove, restore
+    /// or update. Runs at launch before anything is placed in `addons/`.
+    pub fn recover_store(&mut self) -> io::Result<()> {
+        let store = self.data.join(STORE);
+        let mut changed = false;
+        let entries: Vec<PathBuf> = fs::read_dir(&store)
+            .map(|rd| rd.flatten().map(|item| item.path()).collect())
+            .unwrap_or_default();
+
+        // Update markers: commit when library.json already holds the new
+        // version and the store holds exactly its files; roll back to `.old`
+        // (or leave the old folder alone before the swap) otherwise.
+        for path in &entries {
+            if !path.exists() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let Some(id) = name.strip_suffix(UPDATE_JOURNAL) else {
+                continue;
+            };
+            if !path.is_file() {
+                continue;
+            }
+            let Ok(raw) = fs::read(path) else {
+                continue;
+            };
+            let Ok(marker) = serde_json::from_slice::<UpdateMarker>(&raw) else {
+                let _ = fs::remove_file(path);
+                continue;
+            };
+            let dir = store.join(id);
+            let old = store.join(format!("{id}.old"));
+            let staging = store.join(format!("{id}.new"));
+            let current = self.mods.iter().find(|m| m.id == id);
+            let metadata_ok = current.is_some_and(|m| {
+                matches!(
+                    &m.source,
+                    Source::GameBanana { mod_id, file_ids, version }
+                        if *mod_id == marker.mod_id
+                            && *file_ids == marker.file_ids
+                            && *version == marker.version
+                )
+            });
+            // The library entry alone is not proof: the same file ids and
+            // version may already be in the old entry while the swap is
+            // half-done. The saved entry must also match the files the marker
+            // says were staged, and `dir` must hold those exact files.
+            let committed = metadata_ok
+                && !marker.expected.is_empty()
+                && current.is_some_and(|m| {
+                    m.vpks.len() == marker.expected.len()
+                        && m.vpks.iter().zip(&marker.expected).all(|(vpk, ex)| {
+                            vpk.stored.file_name().and_then(|n| n.to_str())
+                                == Some(ex.name.as_str())
+                                && vpk.files == ex.files
+                        })
+                })
+                && marker
+                    .expected
+                    .iter()
+                    .all(|ex| fingerprint(&dir.join(&ex.name)).as_ref() == Some(&ex.stamp));
+            if committed {
+                let _ = fs::remove_dir_all(&staging);
+                let _ = fs::remove_dir_all(&old);
+                let _ = fs::remove_file(path);
+                continue;
+            }
+            if old.exists() {
+                // The swap started: new files are in `dir` or still staging.
+                // Give them back to the caller, then put the old store back.
+                give_back(&marker.files, &[&dir, &staging]);
+                let _ = fs::remove_dir_all(&dir);
+                let _ = fs::remove_dir_all(&staging);
+                // Put the previous version back even when the library has no
+                // entry for the mod (empty or rebuilt list): keeping the old
+                // store folder loses nothing, while deleting it would.
+                if let Err(e) = fs::rename(&old, &dir) {
+                    crate::log::line(&format!("could not restore old store folder {id}: {e}"));
+                }
+            } else {
+                // Stopped before `dir -> .old`: `dir` is still the old store,
+                // only staged files were moved.
+                give_back(&marker.files, &[&staging]);
+                let _ = fs::remove_dir_all(&staging);
+            }
+            let _ = fs::remove_file(path);
+        }
+
+        // Add journals: keep the added mod when the library already has it,
+        // otherwise give staged or stored files back to their source paths.
+        for path in &entries {
+            if !path.exists() || !path.is_file() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let Some(file_id) = name.strip_suffix(ADD_JOURNAL) else {
+                continue;
+            };
+            let Ok(raw) = fs::read(path) else {
+                continue;
+            };
+            let Ok(journal) = serde_json::from_slice::<AddJournal>(&raw) else {
+                let _ = fs::remove_file(path);
+                continue;
+            };
+            let id = if journal.id.is_empty() {
+                file_id.to_string()
+            } else {
+                journal.id.clone()
+            };
+            let dir = store.join(&id);
+            let staging = store.join(format!("{id}.new"));
+            if self.mods.iter().any(|m| m.id == id) {
+                let _ = fs::remove_dir_all(&staging);
+                let _ = fs::remove_file(path);
+                continue;
+            }
+            for item in journal.moved.iter().rev() {
+                for base in [&staging, &dir] {
+                    let src = base.join(&item.name);
+                    if src.exists() {
+                        if let Some(parent) = item.from.parent() {
+                            let _ = fs::create_dir_all(parent);
+                        }
+                        let _ = move_file(&src, &item.from);
+                    }
+                }
+            }
+            let _ = fs::remove_dir_all(&staging);
+            let _ = fs::remove_dir_all(&dir);
+            let _ = fs::remove_file(path);
+        }
+
+        // A staging folder with neither journal is an abandoned add/update.
+        for path in &entries {
+            if !path.exists() || !path.is_dir() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let Some(id) = name.strip_suffix(".new") else {
+                continue;
+            };
+            let has_journal = store.join(format!("{id}{ADD_JOURNAL}")).exists()
+                || store.join(format!("{id}{UPDATE_JOURNAL}")).exists();
+            if !has_journal {
+                let _ = fs::remove_dir_all(path);
+            }
+        }
+
+        // A `.old` folder without a marker comes from an older update that
+        // stopped: restore it unless the library clearly points at new files.
+        for path in &entries {
+            if !path.exists() || !path.is_dir() {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let Some(id) = name.strip_suffix(".old") else {
+                continue;
+            };
+            if store.join(format!("{id}{UPDATE_JOURNAL}")).exists() {
+                continue;
+            }
+            let dir = store.join(id);
+            let expected_there = self.mods.iter().find(|m| m.id == id).is_some_and(|m| {
+                !m.vpks.is_empty()
+                    && m.vpks
+                        .iter()
+                        .all(|v| v.stored.file_name().is_some_and(|n| dir.join(n).is_file()))
+            });
+            if expected_there {
+                let _ = fs::remove_dir_all(path);
+            } else if self.mods.iter().any(|m| m.id == id) {
+                let _ = fs::remove_dir_all(&dir);
+                let _ = fs::rename(path, &dir);
+            } else {
+                let _ = fs::remove_dir_all(path);
+            }
+        }
+
+        // Trash folders: markers tell an interrupted remove (complete it)
+        // from an interrupted restore (roll it back or drop the used entry).
+        let trash_root = self.data.join(TRASH);
+        let trash_dirs: Vec<PathBuf> = fs::read_dir(&trash_root)
+            .map(|rd| rd.flatten().map(|item| item.path()).collect())
+            .unwrap_or_default();
+        let mut finish_removing: Vec<PathBuf> = Vec::new();
+        for dir in trash_dirs {
+            if !dir.is_dir() {
+                continue;
+            }
+            let removing = dir.join(TRASH_REMOVING);
+            let restoring = dir.join(TRASH_RESTORING);
+            let entry_path = dir.join(TRASH_ENTRY);
+            let parsed = fs::read(&entry_path)
+                .ok()
+                .and_then(|raw| serde_json::from_slice::<TrashEntry>(&raw).ok());
+            let Some(entry) = parsed else {
+                // A marker without readable metadata is ours, but never wipe
+                // files a real entry could still need: drop the marker and
+                // remove the folder only when nothing but metadata remains.
+                if !removing.exists() && !restoring.exists() {
+                    continue;
+                }
+                let _ = fs::remove_file(&removing);
+                let _ = fs::remove_file(&restoring);
+                let payload = fs::read_dir(&dir).is_ok_and(|items| {
+                    items.flatten().any(|item| {
+                        let name = item.file_name();
+                        let name = name.to_string_lossy();
+                        name != TRASH_ENTRY
+                            && !name.starts_with(TRASH_REMOVING)
+                            && !name.starts_with(TRASH_RESTORING)
+                            && !name.ends_with(".tmp")
+                    })
+                });
+                if !payload {
+                    let _ = fs::remove_file(&entry_path);
+                    let _ = fs::remove_dir(&dir);
+                }
+                continue;
+            };
+            let mod_id = entry.mod_entry.id.clone();
+            let store_dir = store.join(&mod_id);
+            let mod_present = self.mods.iter().any(|m| m.id == mod_id);
+            if restoring.exists() {
+                if mod_present {
+                    // Restore was saved: the trash entry is spent.
+                    let _ = fs::remove_dir_all(&dir);
+                } else {
+                    for vpk in &entry.mod_entry.vpks {
+                        let Some(name) = vpk.stored.file_name() else {
+                            continue;
+                        };
+                        let src = store_dir.join(name);
+                        if src.exists() {
+                            let _ = fs::create_dir_all(&dir);
+                            let _ = move_file(&src, &dir.join(name));
+                        }
+                    }
+                    let _ = fs::remove_dir(&store_dir);
+                    let _ = fs::remove_file(&restoring);
+                }
+            } else if mod_present && removing.exists() {
+                // Remove stopped before saving: finish moving files to the
+                // trash, then drop the mod from the library. The marker stays
+                // until the new library.json is on disk.
+                if store_dir.exists() {
+                    if let Ok(items) = fs::read_dir(&store_dir) {
+                        for item in items.flatten() {
+                            let name = item.file_name();
+                            let dest = dir.join(&name);
+                            if !dest.exists() {
+                                let _ = move_file(&item.path(), &dest);
+                            } else {
+                                let _ = fs::remove_file(item.path());
+                            }
+                        }
+                    }
+                    let _ = fs::remove_dir_all(&store_dir);
+                }
+                self.mods.retain(|m| m.id != mod_id);
+                for profile in &mut self.profiles {
+                    profile.enabled.retain(|enabled| enabled != &mod_id);
+                }
+                finish_removing.push(removing);
+                changed = true;
+            } else if !mod_present && removing.exists() {
+                // Remove was saved before the marker was cleared.
+                let _ = fs::remove_file(&removing);
+            }
+        }
+        if changed {
+            self.save()?;
+            for marker in finish_removing {
+                let _ = fs::remove_file(marker);
+            }
+        }
+        Ok(())
     }
 
     /// Drop trash entries older than seven days.
@@ -961,6 +1679,26 @@ impl Library {
             .collect()
     }
 
+    /// Create a new trash folder for `id`: `<id>`, then `<id>-2`, `<id>-3`…
+    /// An existing entry is never overwritten or removed.
+    fn fresh_trash_dir(&self, id: &str) -> io::Result<(String, PathBuf)> {
+        let root = self.data.join(TRASH);
+        fs::create_dir_all(&root)?;
+        for n in 1u32.. {
+            let key = if n == 1 {
+                id.to_string()
+            } else {
+                format!("{id}-{n}")
+            };
+            let dir = root.join(&key);
+            if !dir.exists() {
+                fs::create_dir(&dir)?;
+                return Ok((key, dir));
+            }
+        }
+        unreachable!("an unused trash name always exists")
+    }
+
     fn get(&self, id: &str) -> io::Result<&InstalledMod> {
         self.mods
             .iter()
@@ -1015,9 +1753,206 @@ fn now_unix() -> u64 {
 }
 
 fn write_trash_entry(dir: &Path, entry: &TrashEntry) -> io::Result<()> {
-    let json = serde_json::to_vec_pretty(entry)
+    write_json(&dir.join(TRASH_ENTRY), entry)
+}
+
+fn write_json<T: Serialize>(path: &Path, value: &T) -> io::Result<()> {
+    let json = serde_json::to_vec_pretty(value)
         .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-    fs::write(dir.join(TRASH_ENTRY), json)
+    crate::config::write_replace(path, &json)
+}
+
+/// Move files of a staged add or update back to their original paths.
+fn rollback_moved(dir: &Path, moved: &[MovedFile]) {
+    for item in moved.iter().rev() {
+        let src = dir.join(&item.name);
+        if !src.exists() {
+            continue;
+        }
+        if let Some(parent) = item.from.parent()
+            && let Err(e) = fs::create_dir_all(parent)
+        {
+            crate::log::line(&format!(
+                "rollback could not create {}: {e}",
+                parent.display()
+            ));
+            continue;
+        }
+        if let Err(e) = move_file(&src, &item.from) {
+            crate::log::line(&format!(
+                "rollback could not move {} back: {e}",
+                src.display()
+            ));
+        }
+    }
+}
+
+/// Move incoming files found in any of `bases` back to their original paths.
+fn give_back(files: &[MovedFile], bases: &[&Path]) {
+    for item in files.iter().rev() {
+        for base in bases {
+            let src = base.join(&item.name);
+            if !src.exists() {
+                continue;
+            }
+            let moved = (|| -> io::Result<()> {
+                if let Some(parent) = item.from.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                move_file(&src, &item.from)
+            })();
+            if let Err(e) = moved {
+                crate::log::line(&format!("could not give {} back: {e}", item.from.display()));
+            }
+        }
+    }
+}
+
+/// Undo an update swap: new files go back to their source, the old stored
+/// folder goes back into `store/<id>`, and the marker disappears.
+fn rollback_update_swap(
+    dir: &Path,
+    old: &Path,
+    staging: &Path,
+    marker: &Path,
+    files: &[MovedFile],
+) {
+    rollback_moved(dir, files);
+    let _ = fs::remove_dir_all(dir);
+    let _ = fs::remove_dir_all(staging);
+    if old.exists()
+        && let Err(e) = fs::rename(old, dir)
+    {
+        crate::log::line(&format!("could not restore old store folder: {e}"));
+    }
+    let _ = fs::remove_file(marker);
+}
+
+fn move_back_to_store(trash_dir: &Path, store_dir: &Path, moved: &[String]) {
+    if moved.is_empty() {
+        return;
+    }
+    if let Err(e) = fs::create_dir_all(store_dir) {
+        crate::log::line(&format!(
+            "rollback could not open {}: {e}",
+            store_dir.display()
+        ));
+        return;
+    }
+    for name in moved.iter().rev() {
+        let src = trash_dir.join(name);
+        if !src.exists() {
+            continue;
+        }
+        if let Err(e) = move_file(&src, &store_dir.join(name)) {
+            crate::log::line(&format!(
+                "rollback could not move {} back to store: {e}",
+                src.display()
+            ));
+        }
+    }
+}
+
+/// Move files named in `moved` from `store_dir` back to `trash_dir`, then
+/// remove the now empty store folder.
+fn move_back_to_trash(trash_dir: &Path, store_dir: &Path, moved: &[String]) {
+    for name in moved.iter().rev() {
+        let src = store_dir.join(name);
+        if !src.exists() {
+            continue;
+        }
+        if let Err(e) = move_file(&src, &trash_dir.join(name)) {
+            crate::log::line(&format!(
+                "rollback could not move {} back to trash: {e}",
+                src.display()
+            ));
+        }
+    }
+    let _ = fs::remove_dir(store_dir);
+}
+
+/// Delete `pakNN_dir.vpk` files in `addons/` whose contents are exactly one
+/// of the files stored under `store/`. Foreign and unrelated files stay.
+pub fn remove_orphan_paks(store: &Path, addons: &Path) -> io::Result<usize> {
+    fn walk(dir: &Path, out: &mut Vec<(PathBuf, u64)>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for item in entries.flatten() {
+            let path = item.path();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if let Ok(meta) = fs::metadata(&path)
+                && meta.is_file()
+            {
+                out.push((path, meta.len()));
+            }
+        }
+    }
+    let mut stored: Vec<(PathBuf, u64)> = Vec::new();
+    walk(store, &mut stored);
+    let Ok(entries) = fs::read_dir(addons) else {
+        return Ok(0);
+    };
+    let mut removed = 0usize;
+    for item in entries.flatten() {
+        let path = item.path();
+        if !path.is_file() {
+            continue;
+        }
+        let name = item.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        if !is_pak_name(name) {
+            continue;
+        }
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        let mut ours = false;
+        for (candidate, len) in &stored {
+            if *len != meta.len() {
+                continue;
+            }
+            if same_contents(&path, candidate)? {
+                ours = true;
+                break;
+            }
+        }
+        if ours {
+            fs::remove_file(&path)?;
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
+fn is_pak_name(name: &str) -> bool {
+    name.strip_prefix("pak")
+        .and_then(|rest| rest.strip_suffix("_dir.vpk"))
+        .is_some_and(|digits| digits.len() == 2 && digits.bytes().all(|b| b.is_ascii_digit()))
+}
+
+fn same_contents(a: &Path, b: &Path) -> io::Result<bool> {
+    use std::io::Read;
+    let mut left = fs::File::open(a)?;
+    let mut right = fs::File::open(b)?;
+    let mut left_buf = [0u8; 64 * 1024];
+    let mut right_buf = [0u8; 64 * 1024];
+    loop {
+        let n = left.read(&mut left_buf)?;
+        let m = right.read(&mut right_buf)?;
+        if n != m {
+            return Ok(false);
+        }
+        if n == 0 {
+            return Ok(true);
+        }
+        if left_buf[..n] != right_buf[..m] {
+            return Ok(false);
+        }
+    }
 }
 
 fn read_trash(data: &Path) -> Vec<(PathBuf, TrashEntry)> {
@@ -2126,13 +3061,18 @@ mod tests {
     #[test]
     fn restore_refuses_when_reinstalled() {
         let mut ctx = setup();
+        let source = || Source::GameBanana {
+            mod_id: 42,
+            file_ids: vec![1],
+            version: 1,
+        };
         let id = ctx
             .lib
             .add(
                 "A",
                 Kind::Audio,
                 None,
-                Source::Local,
+                source(),
                 vec![ctx.vpk("a.vpk", &[("sounds/a.vsnd_c", b"a")])],
             )
             .unwrap();
@@ -2143,7 +3083,7 @@ mod tests {
                 "A2",
                 Kind::Audio,
                 None,
-                Source::Local,
+                source(),
                 vec![ctx.vpk("b.vpk", &[("sounds/b.vsnd_c", b"b")])],
             )
             .unwrap();
@@ -2196,6 +3136,864 @@ mod tests {
         assert_eq!(left[0].id, ids[1]);
         assert!(!ctx.lib.data.join(TRASH).join(&ids[0]).exists());
         assert!(ctx.lib.data.join(TRASH).join(&ids[1]).exists());
+    }
+
+    fn audio_vpk(ctx: &Ctx, name: &str, body: &[u8]) -> PathBuf {
+        ctx.vpk(
+            &format!("{name}.vpk"),
+            &[(&format!("sounds/{name}.vsnd_c"), body)],
+        )
+    }
+
+    fn add_audio(ctx: &mut Ctx, name: &str, body: &[u8]) -> String {
+        let src = audio_vpk(ctx, name, body);
+        ctx.lib
+            .add(name, Kind::Audio, None, Source::Local, vec![src])
+            .unwrap()
+    }
+
+    #[test]
+    fn local_ids_skip_trash_and_older_copy_restores_while_newer_is_installed() {
+        let mut ctx = setup();
+        let a = add_audio(&mut ctx, "a", b"a");
+        assert_eq!(a, "local-1");
+        ctx.lib.set_enabled(&a, true, &ctx.game).unwrap();
+        ctx.lib.remove(&a, &ctx.game).unwrap();
+
+        let b = add_audio(&mut ctx, "b", b"b");
+        assert_eq!(b, "local-2", "a trashed local id is never reused");
+        assert_eq!(ctx.lib.trash().len(), 1);
+        assert_eq!(ctx.lib.trash()[0].id, "local-1");
+
+        // Restoring uses the trash folder key; the installed mod keeps its id.
+        ctx.lib.restore("local-1", &ctx.game).unwrap();
+        assert!(ctx.lib.mods.iter().any(|m| m.id == "local-1"));
+        assert!(ctx.lib.mods.iter().any(|m| m.id == "local-2"));
+        assert_eq!(
+            fs::read(ctx.lib.data.join("store/local-1/a.vpk")).unwrap(),
+            vpk::synthetic(&[("sounds/a.vsnd_c", b"a")])
+        );
+        assert_eq!(
+            fs::read(ctx.lib.data.join("store/local-2/b.vpk")).unwrap(),
+            vpk::synthetic(&[("sounds/b.vsnd_c", b"b")])
+        );
+        assert!(ctx.lib.trash().is_empty());
+
+        // Removing B creates its own entry and never touches A's files.
+        ctx.lib.remove(&b, &ctx.game).unwrap();
+        assert_eq!(ctx.lib.trash().len(), 1);
+        assert_eq!(ctx.lib.trash()[0].id, "local-2");
+        assert_eq!(ctx.lib.trash()[0].name, "b");
+        assert!(ctx.lib.mods.iter().any(|m| m.id == "local-1"));
+    }
+
+    #[test]
+    fn removing_the_same_mod_twice_never_overwrites_a_trash_entry() {
+        let mut ctx = setup();
+        let source = || Source::GameBanana {
+            mod_id: 42,
+            file_ids: vec![1],
+            version: 1,
+        };
+        let a = ctx
+            .lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                source(),
+                vec![audio_vpk(&ctx, "a", b"a")],
+            )
+            .unwrap();
+        ctx.lib.remove(&a, &ctx.game).unwrap();
+        let a2 = ctx
+            .lib
+            .add(
+                "A2",
+                Kind::Audio,
+                None,
+                source(),
+                vec![audio_vpk(&ctx, "a2", b"a2")],
+            )
+            .unwrap();
+        assert_eq!(a2, "gb-42");
+        ctx.lib.remove(&a2, &ctx.game).unwrap();
+
+        let mut keys: Vec<String> = ctx.lib.trash().into_iter().map(|t| t.id).collect();
+        keys.sort();
+        assert_eq!(keys, ["gb-42", "gb-42-2"]);
+        let trash_root = ctx.lib.data.join(TRASH);
+        assert!(trash_root.join("gb-42/a.vpk").is_file());
+        assert!(trash_root.join("gb-42-2/a2.vpk").is_file());
+        assert_eq!(
+            fs::read(trash_root.join("gb-42/a.vpk")).unwrap(),
+            vpk::synthetic(&[("sounds/a.vsnd_c", b"a")])
+        );
+        assert_eq!(
+            fs::read(trash_root.join("gb-42-2/a2.vpk")).unwrap(),
+            vpk::synthetic(&[("sounds/a2.vsnd_c", b"a2")])
+        );
+
+        // Restore the newer entry by its key; the older one stays in trash.
+        ctx.lib.restore("gb-42-2", &ctx.game).unwrap();
+        assert_eq!(ctx.lib.mods.len(), 1);
+        assert_eq!(ctx.lib.mods[0].name, "A2");
+        assert_eq!(ctx.lib.trash().len(), 1);
+        assert_eq!(ctx.lib.trash()[0].id, "gb-42");
+        assert!(trash_root.join("gb-42/a.vpk").is_file());
+        assert!(!trash_root.join("gb-42-2").exists());
+    }
+
+    #[test]
+    fn failed_add_leaves_nothing_half_and_gives_files_back() {
+        let mut ctx = setup();
+        let good = audio_vpk(&ctx, "good", b"good");
+        let bad = ctx.tmp.path().join("bad.vpk");
+        fs::write(&bad, b"not a vpk").unwrap();
+        let err = ctx
+            .lib
+            .add(
+                "A",
+                Kind::Audio,
+                None,
+                Source::Local,
+                vec![good.clone(), bad.clone()],
+            )
+            .unwrap_err();
+        assert_ne!(err.kind(), io::ErrorKind::Other);
+        assert!(good.is_file());
+        assert!(bad.is_file());
+        assert!(ctx.lib.mods.is_empty());
+        let store = ctx.lib.data.join(STORE);
+        assert!(!store.join("local-1").exists());
+        assert!(!store.join("local-1.new").exists());
+        assert!(!store.join("local-1.add.json").exists());
+
+        let before = audio_vpk(&ctx, "before", b"before");
+        let bytes = fs::read(&before).unwrap();
+        let err = with_fault("add.before_save", || {
+            ctx.lib
+                .add("B", Kind::Audio, None, Source::Local, vec![before.clone()])
+        })
+        .unwrap_err();
+        assert!(err.to_string().contains("injected"));
+        assert_eq!(fs::read(&before).unwrap(), bytes);
+        assert!(ctx.lib.mods.is_empty());
+        assert!(!store.join("local-1").exists());
+        assert!(!store.join("local-1.new").exists());
+        assert!(!store.join("local-1.add.json").exists());
+        assert_eq!(Library::load(&ctx.lib.data).unwrap().mods.len(), 0);
+    }
+
+    #[test]
+    fn failed_remove_keeps_the_mod_installed_and_placed() {
+        let mut ctx = setup();
+        let id = add_audio(&mut ctx, "a", b"a");
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        let stored = ctx.lib.mods[0].vpks[0].stored.clone();
+        let placed = fs::read(ctx.placed(1)).unwrap();
+        for point in ["remove.after_entry", "remove.before_save"] {
+            let err = with_fault(point, || ctx.lib.remove(&id, &ctx.game)).unwrap_err();
+            assert!(err.to_string().contains("injected"), "{point}");
+            assert_eq!(ctx.lib.mods.len(), 1, "{point}");
+            assert_eq!(fs::read(&stored).unwrap(), placed, "{point}");
+            assert_eq!(fs::read(ctx.placed(1)).unwrap(), placed, "{point}");
+            assert!(ctx.lib.trash().is_empty(), "{point}");
+            assert!(!ctx.lib.data.join(TRASH).join(&id).exists(), "{point}");
+            let reloaded = Library::load(&ctx.lib.data).unwrap();
+            assert_eq!(reloaded.mods.len(), 1, "{point}");
+            assert!(reloaded.synced(&ctx.game), "{point}");
+        }
+    }
+
+    #[test]
+    fn failed_restore_leaves_the_mod_in_trash_and_files_intact() {
+        let mut ctx = setup();
+        let id = add_audio(&mut ctx, "a", b"a");
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        ctx.lib.remove(&id, &ctx.game).unwrap();
+        let trash_dir = ctx.lib.data.join(TRASH).join(&id);
+        let store_dir = ctx.lib.data.join(STORE).join(&id);
+        for point in ["restore.mid_move", "restore.before_save"] {
+            let err = with_fault(point, || ctx.lib.restore(&id, &ctx.game)).unwrap_err();
+            assert!(err.to_string().contains("injected"), "{point}");
+            assert!(ctx.lib.mods.is_empty(), "{point}");
+            assert!(!store_dir.exists(), "{point}");
+            assert!(!trash_dir.join(TRASH_RESTORING).exists(), "{point}");
+            assert!(trash_dir.join("a.vpk").is_file(), "{point}");
+            assert_eq!(ctx.lib.trash().len(), 1, "{point}");
+            let reloaded = Library::load(&ctx.lib.data).unwrap();
+            assert!(reloaded.mods.is_empty(), "{point}");
+            assert_eq!(reloaded.trash().len(), 1, "{point}");
+        }
+        ctx.lib.restore(&id, &ctx.game).unwrap();
+        assert_eq!(ctx.lib.mods.len(), 1);
+        assert!(ctx.lib.synced(&ctx.game));
+    }
+
+    #[test]
+    fn failed_update_keeps_the_old_version_and_gives_incoming_back() {
+        let mut ctx = setup();
+        let source = Source::GameBanana {
+            mod_id: 7,
+            file_ids: vec![1],
+            version: 1,
+        };
+        let id = ctx
+            .lib
+            .add(
+                "m",
+                Kind::Audio,
+                None,
+                source,
+                vec![audio_vpk(&ctx, "v1", b"1")],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        let old_bytes = vpk::synthetic(&[("sounds/v1.vsnd_c", b"1")]);
+        for point in ["update.mid_swap", "update.before_save"] {
+            let v2 = ctx.vpk(&format!("v2-{point}.vpk"), &[("sounds/v2.vsnd_c", b"2")]);
+            let v2_bytes = fs::read(&v2).unwrap();
+            let err = with_fault(point, || {
+                ctx.lib.update(&id, vec![v2.clone()], vec![2], 2, &ctx.game)
+            })
+            .unwrap_err();
+            assert!(err.to_string().contains("injected"), "{point}");
+            assert_eq!(ctx.lib.mods[0].vpks[0].files, ["sounds/v1.vsnd_c"]);
+            assert_eq!(fs::read(&v2).unwrap(), v2_bytes, "{point}");
+            let stored = &ctx.lib.mods[0].vpks[0].stored;
+            assert_eq!(fs::read(stored).unwrap(), old_bytes, "{point}");
+            assert_eq!(fs::read(ctx.placed(1)).unwrap(), old_bytes, "{point}");
+            let store = ctx.lib.data.join(STORE);
+            assert!(!store.join("gb-7.old").exists(), "{point}");
+            assert!(!store.join("gb-7.new").exists(), "{point}");
+            assert!(!store.join("gb-7.update.json").exists(), "{point}");
+            let reloaded = Library::load(&ctx.lib.data).unwrap();
+            assert_eq!(reloaded.mods[0].vpks[0].files, ["sounds/v1.vsnd_c"]);
+        }
+    }
+
+    fn write_update_marker(store: &Path, id: &str, marker: &UpdateMarker) {
+        write_json(&store.join(format!("{id}{UPDATE_JOURNAL}")), marker).unwrap();
+    }
+
+    fn expected_vpk(path: &Path, name: &str) -> ExpectedVpk {
+        ExpectedVpk {
+            name: name.to_string(),
+            files: vpk::list_paths(path).unwrap(),
+            stamp: fingerprint(path).unwrap(),
+        }
+    }
+
+    #[test]
+    fn interrupted_update_before_swap_gives_staged_files_back_even_with_same_metadata() {
+        let mut ctx = setup();
+        let source = Source::GameBanana {
+            mod_id: 7,
+            file_ids: vec![1],
+            version: 1,
+        };
+        let id = ctx
+            .lib
+            .add(
+                "m",
+                Kind::Audio,
+                None,
+                source.clone(),
+                vec![audio_vpk(&ctx, "v1", b"1")],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        let store = ctx.lib.data.join(STORE);
+        let dir = store.join(&id);
+        let staging = store.join(format!("{id}.new"));
+        fs::create_dir_all(&staging).unwrap();
+        let incoming = audio_vpk(&ctx, "v1-new", b"2");
+        let bytes = fs::read(&incoming).unwrap();
+        fs::rename(&incoming, staging.join("v1-new.vpk")).unwrap();
+        let expected = expected_vpk(&staging.join("v1-new.vpk"), "v1-new.vpk");
+        // Same mod id, file ids and version as the library already holds:
+        // only the staged stock stamp tells this is not committed yet.
+        let marker = UpdateMarker {
+            mod_id: 7,
+            file_ids: vec![1],
+            version: 1,
+            files: vec![MovedFile {
+                from: incoming.clone(),
+                name: "v1-new.vpk".into(),
+            }],
+            expected: vec![expected],
+        };
+        write_update_marker(&store, &id, &marker);
+
+        ctx.lib.recover_store().unwrap();
+        assert_eq!(fs::read(&incoming).unwrap(), bytes);
+        assert!(!staging.exists());
+        assert!(!store.join(format!("{id}{UPDATE_JOURNAL}")).exists());
+        assert!(!store.join(format!("{id}.old")).exists());
+        assert_eq!(
+            fs::read(dir.join("v1.vpk")).unwrap(),
+            vpk::synthetic(&[("sounds/v1.vsnd_c", b"1")])
+        );
+        assert_eq!(ctx.lib.mods[0].vpks[0].files, ["sounds/v1.vsnd_c"]);
+        assert!(ctx.lib.synced(&ctx.game));
+    }
+
+    #[test]
+    fn interrupted_update_after_swap_before_save_restores_the_old_store() {
+        let mut ctx = setup();
+        let source = Source::GameBanana {
+            mod_id: 7,
+            file_ids: vec![1],
+            version: 1,
+        };
+        let id = ctx
+            .lib
+            .add(
+                "m",
+                Kind::Audio,
+                None,
+                source,
+                vec![audio_vpk(&ctx, "v1", b"1")],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        let store = ctx.lib.data.join(STORE);
+        let dir = store.join(&id);
+        let old = store.join(format!("{id}.old"));
+        let staging = store.join(format!("{id}.new"));
+        fs::create_dir_all(&staging).unwrap();
+        let incoming = ctx.vpk("v2-incoming.vpk", &[("sounds/v2.vsnd_c", b"2")]);
+        let bytes = fs::read(&incoming).unwrap();
+        fs::rename(&incoming, staging.join("v2-incoming.vpk")).unwrap();
+        let expected = expected_vpk(&staging.join("v2-incoming.vpk"), "v2-incoming.vpk");
+        let marker = UpdateMarker {
+            mod_id: 7,
+            file_ids: vec![2],
+            version: 2,
+            files: vec![MovedFile {
+                from: incoming.clone(),
+                name: "v2-incoming.vpk".into(),
+            }],
+            expected: vec![expected],
+        };
+        write_update_marker(&store, &id, &marker);
+        // Crash after the two renames, before library.json was saved.
+        fs::rename(&dir, &old).unwrap();
+        fs::rename(&staging, &dir).unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert_eq!(fs::read(&incoming).unwrap(), bytes);
+        assert!(!old.exists());
+        assert!(!staging.exists());
+        assert!(!store.join(format!("{id}{UPDATE_JOURNAL}")).exists());
+        assert_eq!(
+            fs::read(dir.join("v1.vpk")).unwrap(),
+            vpk::synthetic(&[("sounds/v1.vsnd_c", b"1")])
+        );
+        assert_eq!(ctx.lib.mods[0].vpks[0].files, ["sounds/v1.vsnd_c"]);
+        assert!(ctx.lib.synced(&ctx.game));
+    }
+
+    #[test]
+    fn interrupted_update_after_save_keeps_the_new_store_and_drops_old() {
+        let mut ctx = setup();
+        let source = Source::GameBanana {
+            mod_id: 7,
+            file_ids: vec![1],
+            version: 1,
+        };
+        let id = ctx
+            .lib
+            .add(
+                "m",
+                Kind::Audio,
+                None,
+                source,
+                vec![audio_vpk(&ctx, "v1", b"1")],
+            )
+            .unwrap();
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        let store = ctx.lib.data.join(STORE);
+        let dir = store.join(&id);
+        let old = store.join(format!("{id}.old"));
+        let staging = store.join(format!("{id}.new"));
+        fs::create_dir_all(&staging).unwrap();
+        let incoming = ctx.vpk("v2.vpk", &[("sounds/v2.vsnd_c", b"2")]);
+        let new_bytes = fs::read(&incoming).unwrap();
+        fs::rename(&incoming, staging.join("v2.vpk")).unwrap();
+        let expected = expected_vpk(&staging.join("v2.vpk"), "v2.vpk");
+        let marker = UpdateMarker {
+            mod_id: 7,
+            file_ids: vec![2],
+            version: 2,
+            files: vec![MovedFile {
+                from: incoming,
+                name: "v2.vpk".into(),
+            }],
+            expected: vec![expected],
+        };
+        write_update_marker(&store, &id, &marker);
+        fs::rename(&dir, &old).unwrap();
+        fs::rename(&staging, &dir).unwrap();
+        // Crash after library.json was saved, before `.old` and the marker
+        // were removed (addons/ still holds the previous sync).
+        ctx.lib.mods[0].vpks = vec![InstalledVpk {
+            stored: dir.join("v2.vpk"),
+            files: vec!["sounds/v2.vsnd_c".into()],
+        }];
+        ctx.lib.mods[0].source = Source::GameBanana {
+            mod_id: 7,
+            file_ids: vec![2],
+            version: 2,
+        };
+        ctx.lib.save().unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert!(!old.exists());
+        assert!(!staging.exists());
+        assert!(!store.join(format!("{id}{UPDATE_JOURNAL}")).exists());
+        assert_eq!(fs::read(dir.join("v2.vpk")).unwrap(), new_bytes);
+        assert!(!dir.join("v1.vpk").exists());
+        let reloaded = Library::load(&ctx.lib.data).unwrap();
+        assert_eq!(reloaded.mods[0].vpks[0].files, ["sounds/v2.vsnd_c"]);
+        assert!(reloaded.mods[0].vpks[0].stored.ends_with("v2.vpk"));
+        // The next launch sync replaces the old placed pak.
+        ctx.lib.sync(&ctx.game).unwrap();
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), new_bytes);
+    }
+
+    #[test]
+    fn trash_markers_without_entry_are_cleaned_safely() {
+        let mut ctx = setup();
+        let trash = ctx.lib.data.join(TRASH);
+        let only_marker = trash.join("local-1");
+        fs::create_dir_all(&only_marker).unwrap();
+        fs::write(only_marker.join(TRASH_RESTORING), b"{}").unwrap();
+        let with_payload = trash.join("local-2");
+        fs::create_dir_all(&with_payload).unwrap();
+        fs::write(with_payload.join(TRASH_RESTORING), b"{}").unwrap();
+        fs::write(with_payload.join("keep.vpk"), b"data").unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert!(!only_marker.exists());
+        assert!(!with_payload.join(TRASH_RESTORING).exists());
+        assert!(with_payload.join("keep.vpk").is_file());
+    }
+
+    #[test]
+    fn rebuild_from_store_lists_valid_mods_disabled_and_ignores_leftovers() {
+        let mut ctx = setup();
+        let a = add_audio(&mut ctx, "a", b"a");
+        assert_eq!(a, "local-1");
+        let g = ctx
+            .lib
+            .add(
+                "G",
+                Kind::Ui,
+                None,
+                Source::GameBanana {
+                    mod_id: 42,
+                    file_ids: vec![7],
+                    version: 99,
+                },
+                vec![ctx.vpk("g.vpk", &[("panorama/hud/g.vxml_c", b"g")])],
+            )
+            .unwrap();
+        assert_eq!(g, "gb-42");
+        ctx.lib.set_enabled(&a, true, &ctx.game).unwrap();
+        let store = ctx.lib.data.join(STORE);
+        fs::create_dir_all(store.join("junk")).unwrap();
+        fs::write(store.join("junk/readme.txt"), b"not a vpk").unwrap();
+        fs::create_dir_all(store.join("gb-42.old")).unwrap();
+        fs::copy(store.join("gb-42/g.vpk"), store.join("gb-42.old/g.vpk")).unwrap();
+        fs::create_dir_all(store.join("local-1.new")).unwrap();
+        fs::copy(store.join("local-1/a.vpk"), store.join("local-1.new/a.vpk")).unwrap();
+
+        let rebuilt = Library::rebuild_from_store(&ctx.lib.data).unwrap();
+        let mut ids: Vec<&str> = rebuilt.mods.iter().map(|m| m.id.as_str()).collect();
+        ids.sort();
+        assert_eq!(ids, ["gb-42", "local-1"]);
+        for m in &rebuilt.mods {
+            assert!(!m.enabled);
+            assert!(!m.vpks.is_empty());
+        }
+        let gb = rebuilt.mods.iter().find(|m| m.id == "gb-42").unwrap();
+        assert!(matches!(
+            &gb.source,
+            Source::GameBanana {
+                mod_id: 42,
+                file_ids,
+                version
+            } if file_ids.is_empty() && *version > 0
+        ));
+        let local = rebuilt.mods.iter().find(|m| m.id == "local-1").unwrap();
+        assert_eq!(local.source, Source::Local);
+        assert_eq!(local.kind, Kind::Audio);
+        let saved = Library::load(&ctx.lib.data).unwrap();
+        assert_eq!(saved.mods.len(), 2);
+        assert!(saved.mods.iter().all(|m| !m.enabled));
+    }
+
+    #[test]
+    fn rebuild_from_store_recovers_an_interrupted_update_before_listing() {
+        let mut ctx = setup();
+        let source = Source::GameBanana {
+            mod_id: 7,
+            file_ids: vec![1],
+            version: 1,
+        };
+        let id = ctx
+            .lib
+            .add(
+                "m",
+                Kind::Audio,
+                None,
+                source,
+                vec![audio_vpk(&ctx, "v1", b"1")],
+            )
+            .unwrap();
+        let store = ctx.lib.data.join(STORE);
+        let dir = store.join(&id);
+        let old = store.join(format!("{id}.old"));
+        let staging = store.join(format!("{id}.new"));
+        fs::create_dir_all(&staging).unwrap();
+        let incoming = ctx.vpk("v2.vpk", &[("sounds/v2.vsnd_c", b"2")]);
+        fs::rename(&incoming, staging.join("v2.vpk")).unwrap();
+        let expected = expected_vpk(&staging.join("v2.vpk"), "v2.vpk");
+        write_update_marker(
+            &store,
+            &id,
+            &UpdateMarker {
+                mod_id: 7,
+                file_ids: vec![2],
+                version: 2,
+                files: vec![MovedFile {
+                    from: incoming.clone(),
+                    name: "v2.vpk".into(),
+                }],
+                expected: vec![expected],
+            },
+        );
+        fs::rename(&dir, &old).unwrap();
+        fs::rename(&staging, &dir).unwrap();
+
+        let rebuilt = Library::rebuild_from_store(&ctx.lib.data).unwrap();
+        assert_eq!(rebuilt.mods.len(), 1);
+        assert_eq!(rebuilt.mods[0].id, id);
+        assert_eq!(rebuilt.mods[0].vpks[0].files, ["sounds/v1.vsnd_c"]);
+        assert!(rebuilt.mods[0].vpks[0].stored.ends_with("v1.vpk"));
+        assert!(incoming.is_file());
+        assert!(ctx.lib.data.join("store/gb-7/v1.vpk").is_file());
+        assert!(!old.exists() && !staging.exists());
+        assert!(!store.join("gb-7.update.json").exists());
+        let saved = Library::load(&ctx.lib.data).unwrap();
+        assert_eq!(saved.mods.len(), 1);
+        assert_eq!(saved.mods[0].vpks[0].files, ["sounds/v1.vsnd_c"]);
+    }
+
+    #[test]
+    fn orphan_pak_cleanup_removes_only_files_matching_the_store() {
+        let mut ctx = setup();
+        let a = add_audio(&mut ctx, "a", b"a");
+        ctx.lib.set_enabled(&a, true, &ctx.game).unwrap();
+        let stored = ctx.lib.mods[0].vpks[0].stored.clone();
+        let bytes = fs::read(&stored).unwrap();
+        let addons = ctx.game.addons();
+        // An old copy of our mod in another slot.
+        fs::write(addons.join("pak05_dir.vpk"), &bytes).unwrap();
+        // Same size, different bytes: not ours.
+        let mut foreign_same_size = bytes.clone();
+        *foreign_same_size.last_mut().unwrap() ^= 0xFF;
+        fs::write(addons.join("pak02_dir.vpk"), &foreign_same_size).unwrap();
+        // A normal foreign pak and an unrelated file.
+        fs::write(
+            addons.join("pak03_dir.vpk"),
+            vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]),
+        )
+        .unwrap();
+        fs::write(addons.join("notes.txt"), b"keep").unwrap();
+
+        let removed = remove_orphan_paks(&ctx.lib.data.join(STORE), &addons).unwrap();
+        assert_eq!(removed, 2);
+        assert!(!addons.join("pak01_dir.vpk").exists());
+        assert!(!addons.join("pak05_dir.vpk").exists());
+        assert_eq!(
+            fs::read(addons.join("pak02_dir.vpk")).unwrap(),
+            foreign_same_size
+        );
+        assert!(addons.join("pak03_dir.vpk").is_file());
+        assert!(addons.join("notes.txt").is_file());
+        assert!(stored.is_file());
+    }
+
+    #[test]
+    fn interrupted_update_without_a_library_entry_keeps_the_old_store() {
+        let mut ctx = setup();
+        let source = Source::GameBanana {
+            mod_id: 7,
+            file_ids: vec![1],
+            version: 1,
+        };
+        let id = ctx
+            .lib
+            .add(
+                "m",
+                Kind::Audio,
+                None,
+                source,
+                vec![audio_vpk(&ctx, "v1", b"1")],
+            )
+            .unwrap();
+        let v1_bytes = vpk::synthetic(&[("sounds/v1.vsnd_c", b"1")]);
+        let store = ctx.lib.data.join(STORE);
+        let dir = store.join(&id);
+        let old = store.join(format!("{id}.old"));
+        let staging = store.join(format!("{id}.new"));
+        fs::create_dir_all(&staging).unwrap();
+        let incoming = ctx.vpk("v2.vpk", &[("sounds/v2.vsnd_c", b"2")]);
+        fs::rename(&incoming, staging.join("v2.vpk")).unwrap();
+        let expected = expected_vpk(&staging.join("v2.vpk"), "v2.vpk");
+        write_update_marker(
+            &store,
+            &id,
+            &UpdateMarker {
+                mod_id: 7,
+                file_ids: vec![2],
+                version: 2,
+                files: vec![MovedFile {
+                    from: incoming.clone(),
+                    name: "v2.vpk".into(),
+                }],
+                expected: vec![expected],
+            },
+        );
+        fs::rename(&dir, &old).unwrap();
+        fs::rename(&staging, &dir).unwrap();
+
+        // The list is gone (Start empty): the old version still stays.
+        let mut empty = Library::new(&ctx.lib.data);
+        empty.recover_store().unwrap();
+        assert!(!old.exists());
+        assert!(!staging.exists());
+        assert_eq!(fs::read(dir.join("v1.vpk")).unwrap(), v1_bytes);
+        assert!(!dir.join("v2.vpk").exists());
+        assert!(incoming.is_file());
+        assert!(empty.mods.is_empty());
+    }
+
+    #[test]
+    fn local_trash_entries_do_not_collide_or_overwrite_each_other() {
+        let mut ctx = setup();
+        let a = add_audio(&mut ctx, "a", b"a");
+        assert_eq!(a, "local-1");
+        ctx.lib.remove(&a, &ctx.game).unwrap();
+        let b = add_audio(&mut ctx, "b", b"b");
+        assert_eq!(b, "local-2");
+        ctx.lib.remove(&b, &ctx.game).unwrap();
+
+        let mut keys: Vec<String> = ctx.lib.trash().into_iter().map(|t| t.id).collect();
+        keys.sort();
+        assert_eq!(keys, ["local-1", "local-2"]);
+        let trash = ctx.lib.data.join(TRASH);
+        assert_eq!(
+            fs::read(trash.join("local-1/a.vpk")).unwrap(),
+            vpk::synthetic(&[("sounds/a.vsnd_c", b"a")])
+        );
+        assert_eq!(
+            fs::read(trash.join("local-2/b.vpk")).unwrap(),
+            vpk::synthetic(&[("sounds/b.vsnd_c", b"b")])
+        );
+        // Restoring one leaves the other entry in the trash.
+        ctx.lib.restore("local-1", &ctx.game).unwrap();
+        assert!(ctx.lib.mods.iter().any(|m| m.id == "local-1"));
+        assert_eq!(ctx.lib.trash().len(), 1);
+        assert_eq!(ctx.lib.trash()[0].id, "local-2");
+    }
+
+    #[test]
+    fn interrupted_add_is_recovered_from_its_journal() {
+        let mut ctx = setup();
+        let store = ctx.lib.data.join(STORE);
+        fs::create_dir_all(&store).unwrap();
+
+        // Stopped while moving into `<id>.new`.
+        let first = audio_vpk(&ctx, "a", b"a");
+        let first_bytes = fs::read(&first).unwrap();
+        let staging = store.join("local-1.new");
+        fs::create_dir_all(&staging).unwrap();
+        fs::rename(&first, staging.join("a.vpk")).unwrap();
+        write_json(
+            &store.join("local-1.add.json"),
+            &AddJournal {
+                id: "local-1".into(),
+                moved: vec![MovedFile {
+                    from: first.clone(),
+                    name: "a.vpk".into(),
+                }],
+            },
+        )
+        .unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert_eq!(fs::read(&first).unwrap(), first_bytes);
+        assert!(!staging.exists());
+        assert!(!store.join("local-1").exists());
+        assert!(!store.join("local-1.add.json").exists());
+        assert!(ctx.lib.mods.is_empty());
+
+        // Stopped after `<id>.new` was renamed to `<id>`, before the save.
+        let second = audio_vpk(&ctx, "b", b"b");
+        let second_bytes = fs::read(&second).unwrap();
+        let dir = store.join("local-1");
+        fs::create_dir_all(&dir).unwrap();
+        fs::rename(&second, dir.join("b.vpk")).unwrap();
+        write_json(
+            &store.join("local-1.add.json"),
+            &AddJournal {
+                id: "local-1".into(),
+                moved: vec![MovedFile {
+                    from: second.clone(),
+                    name: "b.vpk".into(),
+                }],
+            },
+        )
+        .unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert_eq!(fs::read(&second).unwrap(), second_bytes);
+        assert!(!dir.exists());
+        assert!(!store.join("local-1.add.json").exists());
+        assert!(ctx.lib.mods.is_empty());
+        assert!(Library::load(&ctx.lib.data).unwrap().mods.is_empty());
+    }
+
+    #[test]
+    fn interrupted_remove_is_finished_at_launch() {
+        let mut ctx = setup();
+        let moved_already = add_audio(&mut ctx, "a", b"a");
+        let still_stored = add_audio(&mut ctx, "b", b"b");
+        ctx.lib
+            .set_enabled(&moved_already, true, &ctx.game)
+            .unwrap();
+        ctx.lib.set_enabled(&still_stored, true, &ctx.game).unwrap();
+        let trash_root = ctx.lib.data.join(TRASH);
+
+        // One mod's file already moved to the trash, before the save.
+        let entry = TrashEntry {
+            mod_entry: ctx
+                .lib
+                .mods
+                .iter()
+                .find(|m| m.id == moved_already)
+                .unwrap()
+                .clone(),
+            profiles: vec!["Principal".into()],
+            positions: BTreeMap::from([("Principal".to_string(), 0)]),
+            removed_at: now_unix(),
+        };
+        let dir = trash_root.join(&moved_already);
+        fs::create_dir_all(&dir).unwrap();
+        write_trash_entry(&dir, &entry).unwrap();
+        write_json(&dir.join(TRASH_REMOVING), &()).unwrap();
+        let stored = ctx
+            .lib
+            .mods
+            .iter()
+            .find(|m| m.id == moved_already)
+            .unwrap()
+            .vpks[0]
+            .stored
+            .clone();
+        fs::rename(&stored, dir.join("a.vpk")).unwrap();
+
+        // Another whose files are still in `store/`.
+        let entry_b = TrashEntry {
+            mod_entry: ctx
+                .lib
+                .mods
+                .iter()
+                .find(|m| m.id == still_stored)
+                .unwrap()
+                .clone(),
+            profiles: vec!["Principal".into()],
+            positions: BTreeMap::from([("Principal".to_string(), 1)]),
+            removed_at: now_unix(),
+        };
+        let dir_b = trash_root.join(&still_stored);
+        fs::create_dir_all(&dir_b).unwrap();
+        write_trash_entry(&dir_b, &entry_b).unwrap();
+        write_json(&dir_b.join(TRASH_REMOVING), &()).unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert!(ctx.lib.mods.is_empty());
+        assert!(ctx.lib.profiles()[0].enabled.is_empty());
+        for (dir, name) in [(&dir, "a.vpk"), (&dir_b, "b.vpk")] {
+            assert!(!dir.join(TRASH_REMOVING).exists());
+            assert!(dir.join(name).is_file());
+            assert!(dir.join(TRASH_ENTRY).is_file());
+        }
+        assert!(!ctx.lib.data.join(STORE).join(&still_stored).exists());
+        assert_eq!(ctx.lib.trash().len(), 2);
+        let reloaded = Library::load(&ctx.lib.data).unwrap();
+        assert!(reloaded.mods.is_empty());
+        assert_eq!(reloaded.trash().len(), 2);
+    }
+
+    #[test]
+    fn interrupted_restore_goes_back_to_the_trash_at_launch() {
+        let mut ctx = setup();
+        let id = add_audio(&mut ctx, "a", b"a");
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        ctx.lib.remove(&id, &ctx.game).unwrap();
+        let trash_dir = ctx.lib.data.join(TRASH).join(&id);
+        let store_dir = ctx.lib.data.join(STORE).join(&id);
+
+        // Stopped after the files moved to `store/` and the marker was
+        // written, before the library was saved with the mod back.
+        fs::create_dir_all(&store_dir).unwrap();
+        fs::rename(trash_dir.join("a.vpk"), store_dir.join("a.vpk")).unwrap();
+        write_json(&trash_dir.join(TRASH_RESTORING), &()).unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert!(ctx.lib.mods.is_empty());
+        assert!(!store_dir.exists());
+        assert!(trash_dir.join("a.vpk").is_file());
+        assert!(!trash_dir.join(TRASH_RESTORING).exists());
+        assert_eq!(ctx.lib.trash().len(), 1);
+        let reloaded = Library::load(&ctx.lib.data).unwrap();
+        assert!(reloaded.mods.is_empty());
+        assert_eq!(reloaded.trash().len(), 1);
+
+        // The entry is still restorable by hand.
+        ctx.lib.restore(&id, &ctx.game).unwrap();
+        assert_eq!(ctx.lib.mods.len(), 1);
+        assert!(ctx.lib.synced(&ctx.game));
+    }
+
+    #[test]
+    fn restore_marker_left_after_a_saved_restore_is_dropped() {
+        let mut ctx = setup();
+        let id = add_audio(&mut ctx, "a", b"a");
+        ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+        ctx.lib.remove(&id, &ctx.game).unwrap();
+        let trash_dir = ctx.lib.data.join(TRASH).join(&id);
+        let entry: TrashEntry =
+            serde_json::from_slice(&fs::read(trash_dir.join(TRASH_ENTRY)).unwrap()).unwrap();
+        // Saved restore, but cleaning the old trash folder failed: the mod is
+        // in the library and its file is back in `store/`.
+        let store_dir = ctx.lib.data.join(STORE).join(&id);
+        fs::create_dir_all(&store_dir).unwrap();
+        fs::rename(trash_dir.join("a.vpk"), store_dir.join("a.vpk")).unwrap();
+        write_json(&trash_dir.join(TRASH_RESTORING), &()).unwrap();
+        ctx.lib.mods.push(entry.mod_entry);
+        ctx.lib.save().unwrap();
+
+        ctx.lib.recover_store().unwrap();
+        assert!(!trash_dir.exists());
+        assert!(store_dir.join("a.vpk").is_file());
+        assert_eq!(ctx.lib.mods.len(), 1);
+        assert!(ctx.lib.trash().is_empty());
     }
 
     #[test]

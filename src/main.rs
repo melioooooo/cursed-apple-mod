@@ -79,6 +79,10 @@ struct App {
     notice_action: Option<NoticeAction>,
     store: store::StoreState,
     first_run: bool,
+    /// The last list is readable from `.bak` and the player must choose.
+    library_broken: bool,
+    /// Old `pakNN` files still have to leave `addons/` once Deadlock closes.
+    pending_orphan_paks: bool,
     /// DMM installs seen on the first launch (or after picking a folder).
     dmm: Option<Vec<dmm::DmmMod>>,
     /// One import or DMM takeover at a time.
@@ -193,6 +197,215 @@ fn cli_text(arg: Option<&str>) -> Option<String> {
     }
 }
 
+struct LaunchLibrary {
+    lib: Library,
+    offer_backup: bool,
+    rebuilt: bool,
+}
+
+/// Load the list, offering a readable backup when the current file is broken
+/// and otherwise rebuilding from `store/`.
+fn load_launch_library(data: &Path, notice: &mut Option<Notice>) -> LaunchLibrary {
+    match Library::load(data) {
+        Ok(lib) => LaunchLibrary {
+            lib,
+            offer_backup: false,
+            rebuilt: false,
+        },
+        Err(e) => {
+            log::line(&format!("library unreadable: {e}"));
+            *notice = Some(Notice::error("library-reset", ""));
+            if Library::backup_readable(data) {
+                return LaunchLibrary {
+                    lib: Library::new(data),
+                    offer_backup: true,
+                    rebuilt: false,
+                };
+            }
+            match Library::rebuild_from_store(data) {
+                Ok(lib) => LaunchLibrary {
+                    lib,
+                    offer_backup: false,
+                    rebuilt: true,
+                },
+                Err(re) => {
+                    log::line(&format!("store rebuild failed: {re}"));
+                    LaunchLibrary {
+                        lib: Library::new(data),
+                        offer_backup: false,
+                        rebuilt: false,
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn sweep_digits(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn sweep_is_file(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_file())
+}
+
+fn sweep_is_dir(path: &Path) -> bool {
+    std::fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_dir())
+}
+
+/// Delete leftovers of ours at launch: download/import work folders, the
+/// updater's half-downloaded binary, and our temp files. Only names we make
+/// are touched; foreign files in those folders stay. Never while a download
+/// runs.
+fn sweep_launch_leftovers(cache: &Path, data: &Path, exe: Option<&Path>, active_downloads: usize) {
+    if active_downloads > 0 {
+        return;
+    }
+    // `cache/downloads/<mod id>-<attempt>/`
+    let downloads = cache.join("downloads");
+    if let Ok(items) = std::fs::read_dir(&downloads) {
+        for item in items.flatten() {
+            let path = item.path();
+            let name = item.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            let Some((mod_id, attempt)) = name.split_once('-') else {
+                continue;
+            };
+            if sweep_digits(mod_id) && sweep_digits(attempt) && sweep_is_dir(&path) {
+                let _ = std::fs::remove_dir_all(&path);
+            }
+        }
+    }
+    let _ = std::fs::remove_dir(&downloads);
+
+    // `cache/import/<mod id>/` for shared profiles, and the flat VPKs an
+    // interrupted local import leaves directly in `cache/import/`.
+    let import = cache.join("import");
+    if let Ok(items) = std::fs::read_dir(&import) {
+        for item in items.flatten() {
+            let path = item.path();
+            let name = item.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if sweep_digits(name) && sweep_is_dir(&path) {
+                let _ = std::fs::remove_dir_all(&path);
+            } else if name.to_ascii_lowercase().ends_with(".vpk") && sweep_is_file(&path) {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+    let _ = std::fs::remove_dir(&import);
+
+    // `cache/configs/<file id>.7z` and its `.part`.
+    let configs = cache.join("configs");
+    if let Ok(items) = std::fs::read_dir(&configs) {
+        for item in items.flatten() {
+            let path = item.path();
+            let name = item.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            let id = name
+                .strip_suffix(".7z")
+                .or_else(|| name.strip_suffix(".part"));
+            if id.is_some_and(sweep_digits) && sweep_is_file(&path) {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+
+    for path in [
+        data.join("library.json.tmp"),
+        data.join("settings.json.tmp"),
+        cache.join("news.json.tmp"),
+    ] {
+        if sweep_is_file(&path) {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    // Store journal temps and trash entry temps.
+    let store = data.join("store");
+    if let Ok(items) = std::fs::read_dir(&store) {
+        for item in items.flatten() {
+            let path = item.path();
+            let name = item.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            if (name.ends_with(".add.json.tmp") || name.ends_with(".update.json.tmp"))
+                && sweep_is_file(&path)
+            {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+    let trash = data.join("trash");
+    if let Ok(items) = std::fs::read_dir(&trash) {
+        for item in items.flatten() {
+            let dir = item.path();
+            if !sweep_is_dir(&dir) {
+                continue;
+            }
+            for name in ["entry.json.tmp", ".removing.tmp", ".restoring.tmp"] {
+                let path = dir.join(name);
+                if sweep_is_file(&path) {
+                    let _ = std::fs::remove_file(&path);
+                }
+            }
+        }
+    }
+
+    if let Some(exe) = exe {
+        let mut new = exe.as_os_str().to_os_string();
+        new.push(".new");
+        let new = PathBuf::from(new);
+        let mut part = new.as_os_str().to_os_string();
+        part.push(".part");
+        let part = PathBuf::from(part);
+        if sweep_is_file(&new) {
+            let _ = std::fs::remove_file(&new);
+        }
+        if sweep_is_file(&part) {
+            let _ = std::fs::remove_file(&part);
+        }
+    }
+}
+
+/// Remove our `.tmp` writes next to `gameinfo.gi` and in `addons/`.
+fn sweep_game_leftovers(game: &game::GamePaths) {
+    for name in [
+        "gameinfo.gi.tmp",
+        "gameinfo.gi.cursed-backup.tmp",
+        "gameinfo.gi.cursed-backup-build.tmp",
+    ] {
+        let path = game.root.join(name);
+        if sweep_is_file(&path) {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+    let addons = game.addons();
+    if let Ok(items) = std::fs::read_dir(&addons) {
+        for item in items.flatten() {
+            let path = item.path();
+            let name = item.file_name();
+            let Some(name) = name.to_str() else {
+                continue;
+            };
+            let ours = name
+                .strip_prefix("pak")
+                .and_then(|rest| rest.strip_suffix("_dir.vpk.tmp"))
+                .is_some_and(|slot| slot.len() == 2 && sweep_digits(slot));
+            if ours && sweep_is_file(&path) {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     // The browser starts us with a GameBanana 1-click link as argument.
     let arg = std::env::args().nth(1);
@@ -239,6 +452,8 @@ fn main() -> Result<(), slint::PlatformError> {
         std::env::consts::OS,
         std::env::consts::ARCH
     ));
+    let current_exe = std::env::current_exe().ok();
+    sweep_launch_leftovers(&cache, &data, current_exe.as_deref(), 0);
 
     let mut notice = None;
     let (settings, first_run) = match config::Settings::load(&data) {
@@ -263,38 +478,57 @@ fn main() -> Result<(), slint::PlatformError> {
         notice = game_notice;
     }
 
-    let mut lib = match Library::load(&data) {
-        Ok(lib) => lib,
-        Err(e) => {
-            log::line(&format!("library unreadable: {e}"));
-            notice = Some(Notice::error("library-reset", ""));
-            Library::new(&data)
-        }
-    };
+    if let Some(game) = &game {
+        sweep_game_leftovers(game);
+    }
+    let loaded = load_launch_library(&data, &mut notice);
+    let mut lib = loaded.lib;
+    let library_broken = loaded.offer_backup;
+    let library_rebuilt = loaded.rebuilt;
+    if !library_broken && let Err(e) = lib.recover_store() {
+        log::line(&format!("store recovery failed: {e}"));
+    }
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    lib.purge_trash(now);
+    if !library_broken {
+        lib.purge_trash(now);
+    }
     // Store images are not kept on disk any more (older versions cached every
     // thumbnail, and audio previews piled up): only installed mods' pictures stay.
     let _ = std::fs::remove_dir_all(cache.join("thumbs"));
     let _ = std::fs::remove_dir_all(cache.join("previews"));
-    let keep: Vec<&str> = lib.mods.iter().filter_map(|m| m.image.as_deref()).collect();
-    images::prune(&cache.join("pictures"), &keep);
+    if !library_broken {
+        let keep: Vec<&str> = lib.mods.iter().filter_map(|m| m.image.as_deref()).collect();
+        images::prune(&cache.join("pictures"), &keep);
+    }
 
     // Deadlock updates and other managers may rewrite gameinfo.gi: repair at
     // every launch, and re-place our paks if a slot was removed.
     // While the game runs these wait: its banner says so, and the home check
     // offers the repair once it closes.
     let busy = |e: &std::io::Error| e.kind() == std::io::ErrorKind::ResourceBusy;
+    let mut pending_orphan_paks = false;
     if let Some(game) = &game {
         // One game check for both writes (each one starts `tasklist` on
         // Windows).
         match game::ensure_closed() {
-            Err(e) if busy(&e) => {}
+            Err(e) if busy(&e) => {
+                // A rebuilt list still has old paks in addons: clean them once
+                // Deadlock closes.
+                pending_orphan_paks = library_rebuilt;
+            }
             Err(e) => notice = Some(Notice::error("addons-failed", e.to_string())),
             Ok(()) => {
+                if library_rebuilt
+                    && let Err(e) =
+                        library::remove_orphan_paks(&lib.data().join("store"), &game.addons())
+                {
+                    log::line(&format!("orphan paks cleanup failed: {e}"));
+                    notice = Some(Notice::error("addons-failed", e.to_string()));
+                    pending_orphan_paks = true;
+                }
                 if let Err(e) = lib.sync_checked(game) {
                     notice = Some(Notice::error("addons-failed", e.to_string()));
                 }
@@ -323,6 +557,8 @@ fn main() -> Result<(), slint::PlatformError> {
         notice_action: None,
         store: Default::default(),
         first_run,
+        library_broken,
+        pending_orphan_paks,
         dmm,
         busy: false,
         import_cancel: None,
@@ -947,6 +1183,7 @@ fn watch_game(ui: &AppWindow) {
                     ui.set_game_running(now);
                     if !now {
                         app.quick_exit = quick && app.lib.mods.iter().any(|m| m.enabled);
+                        retry_pending_orphans(app);
                         if app.vanilla_run {
                             put_mods_back(app);
                             show_notice(ui, app);
@@ -1249,7 +1486,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move || {
             if let Some(ui) = weak.upgrade() {
-                run_check(&ui, &mut state.borrow_mut(), false);
+                let mut app = state.borrow_mut();
+                retry_pending_orphans(&mut app);
+                run_check(&ui, &mut app, false);
             }
         }
     });
@@ -1301,7 +1540,18 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                             show_notice(&ui, &app);
                         }
                         Ok(()) => {
-                            if let Err(e) = app.lib.sync_checked(&game) {
+                            let synced = if app.pending_orphan_paks {
+                                match cleanup_orphans_checked(&mut app.lib, &game) {
+                                    Ok(()) => {
+                                        app.pending_orphan_paks = false;
+                                        Ok(())
+                                    }
+                                    Err(e) => Err(e),
+                                }
+                            } else {
+                                app.lib.sync_checked(&game)
+                            };
+                            if let Err(e) = synced {
                                 app.say_error("addons-failed", e.to_string());
                                 show_notice(&ui, &app);
                             } else if app.settings.cfg != cfg::CfgState::default()
@@ -1369,7 +1619,21 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let app = &mut *app;
             let Some(game) = app.game.clone() else { return };
             match health::repair(&game, &mut app.lib, &app.settings.cfg, &app.problems) {
-                Ok(()) => app.say_code("repaired", ""),
+                Ok(()) => {
+                    let mut cleaned = true;
+                    if app.pending_orphan_paks {
+                        match cleanup_orphans_checked(&mut app.lib, &game) {
+                            Ok(()) => app.pending_orphan_paks = false,
+                            Err(e) => {
+                                cleaned = false;
+                                app.say_error("addons-failed", e.to_string());
+                            }
+                        }
+                    }
+                    if cleaned {
+                        app.say_code("repaired", "");
+                    }
+                }
                 Err(e) => app.say_error("repair-failed", e.to_string()),
             }
             refresh_all(&ui, app);
@@ -1451,6 +1715,26 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let Some(ui) = weak.upgrade() else { return };
             let mut app = state.borrow_mut();
             restore_mod(&ui, &mut app, &id);
+        }
+    });
+
+    ui.on_restore_library({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            restore_last_library(&ui, &mut app);
+        }
+    });
+
+    ui.on_start_empty_library({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            start_empty_library(&ui, &mut app);
         }
     });
 
@@ -2342,6 +2626,129 @@ fn restore_mod(ui: &AppWindow, app: &mut App, id: &str) {
     show_notice(ui, app);
 }
 
+fn restore_backup_library(data: &Path) -> std::io::Result<Library> {
+    let mut lib = Library::load_backup(data)?;
+    lib.recover_store()?;
+    // Never let saving the choice overwrite the readable backup with the
+    // unreadable current file.
+    crate::config::quarantine(&data.join("library.json"))?;
+    lib.save()?;
+    Ok(lib)
+}
+
+fn start_empty_library_at(data: &Path) -> std::io::Result<Library> {
+    let mut lib = Library::new(data);
+    if let Err(e) = lib.recover_store() {
+        log::line(&format!("store recovery failed: {e}"));
+    }
+    // Keep the previous list readable for anyone inspecting `.bak`, never
+    // replaced by the unreadable current file. Stored mod files stay.
+    crate::config::quarantine(&data.join("library.json"))?;
+    lib.save()?;
+    Ok(lib)
+}
+
+/// Delete old paks matching `store/`, then place what the library wants.
+/// The caller has already checked that Deadlock is closed.
+fn cleanup_orphans_checked(lib: &mut Library, game: &game::GamePaths) -> std::io::Result<()> {
+    library::remove_orphan_paks(&lib.data().join("store"), &game.addons())?;
+    lib.sync_checked(game)
+}
+
+/// Finish a Start empty / Restore choice once Deadlock is known closed.
+/// Returns `true` when the game was busy and cleanup must be retried later.
+fn settle_chosen_library(
+    lib: &mut Library,
+    game: Option<&game::GamePaths>,
+    closed: std::io::Result<()>,
+) -> std::io::Result<bool> {
+    let Some(game) = game else { return Ok(false) };
+    match closed {
+        Ok(()) => {
+            cleanup_orphans_checked(lib, game)?;
+            Ok(false)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::ResourceBusy => Ok(true),
+        Err(e) => Err(e),
+    }
+}
+
+/// Retry deferred orphan-pak cleanup when the game is no longer running.
+fn retry_pending_orphans(app: &mut App) {
+    if !app.pending_orphan_paks {
+        return;
+    }
+    let Some(game) = app.game.clone() else {
+        app.pending_orphan_paks = false;
+        return;
+    };
+    match game::ensure_closed() {
+        Ok(()) => match cleanup_orphans_checked(&mut app.lib, &game) {
+            Ok(()) => {
+                app.pending_orphan_paks = false;
+                log::line("orphan paks cleaned");
+            }
+            Err(e) => log::line(&format!("orphan paks cleanup failed: {e}")),
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::ResourceBusy => {}
+        Err(e) => log::line(&format!("could not check game before orphan cleanup: {e}")),
+    }
+}
+
+fn restore_last_library(ui: &AppWindow, app: &mut App) {
+    app.clear_notice();
+    let mut lib = match restore_backup_library(&app.data) {
+        Ok(lib) => lib,
+        Err(e) => {
+            app.say_error("failed", e.to_string());
+            return refresh_all(ui, app);
+        }
+    };
+    let closed = if app.game.is_some() {
+        game::ensure_closed()
+    } else {
+        Ok(())
+    };
+    let settled = settle_chosen_library(&mut lib, app.game.as_ref(), closed);
+    app.lib = lib;
+    app.library_broken = false;
+    match settled {
+        Ok(pending) => app.pending_orphan_paks = pending,
+        Err(e) => {
+            app.pending_orphan_paks = true;
+            app.say_error("addons-failed", e.to_string());
+        }
+    }
+    refresh_all(ui, app);
+}
+
+fn start_empty_library(ui: &AppWindow, app: &mut App) {
+    app.clear_notice();
+    let mut empty = match start_empty_library_at(&app.data) {
+        Ok(empty) => empty,
+        Err(e) => {
+            app.say_error("failed", e.to_string());
+            return refresh_all(ui, app);
+        }
+    };
+    let closed = if app.game.is_some() {
+        game::ensure_closed()
+    } else {
+        Ok(())
+    };
+    let settled = settle_chosen_library(&mut empty, app.game.as_ref(), closed);
+    app.lib = empty;
+    app.library_broken = false;
+    match settled {
+        Ok(pending) => app.pending_orphan_paks = pending,
+        Err(e) => {
+            app.pending_orphan_paks = true;
+            app.say_error("addons-failed", e.to_string());
+        }
+    }
+    refresh_all(ui, app);
+}
+
 /// Onboarding line under the steps, translated by Slint from its code.
 fn onboarding_status(ui: &AppWindow, code: &str, arg: impl Into<String>) {
     ui.set_onboarding_status(code.into());
@@ -2406,6 +2813,7 @@ fn refresh_all(ui: &AppWindow, app: &App) {
 
 fn refresh_onboarding(ui: &AppWindow, app: &App) {
     ui.set_first_run(app.first_run);
+    ui.set_library_broken(app.library_broken);
     ui.set_onboarding_has_game(app.game.is_some());
     let path = app
         .game
@@ -3354,6 +3762,327 @@ mod tests {
         assert_eq!(lib.profiles()[index].name, "Config de max");
         let second = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed")));
         assert_eq!(second, "Config de max (2)");
+    }
+
+    fn fake_game(tmp: &tempfile::TempDir) -> crate::game::GamePaths {
+        let game = crate::game::GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        std::fs::create_dir_all(game.addons()).unwrap();
+        game
+    }
+
+    fn vpk_file(dir: &Path, name: &str, body: &[u8]) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(
+            &path,
+            crate::vpk::synthetic(&[("sounds/test.vsnd_c", body)]),
+        )
+        .unwrap();
+        path
+    }
+
+    fn write_fixture(path: &Path, bytes: &[u8]) {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).unwrap();
+        }
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn unreadable_library_with_backup_offers_restore_and_restores_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let game = fake_game(&tmp);
+        let incoming = tmp.path().join("incoming");
+        let source = vpk_file(&incoming, "a.vpk", b"ours");
+
+        let mut lib = Library::load(&data).unwrap();
+        let id = lib
+            .add("A", Kind::Audio, None, library::Source::Local, vec![source])
+            .unwrap();
+        lib.set_enabled(&id, true, &game).unwrap();
+        lib.save().unwrap();
+        assert!(Library::backup_readable(&data));
+        let foreign = crate::vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]);
+        std::fs::write(game.addons().join("pak09_dir.vpk"), &foreign).unwrap();
+        std::fs::write(data.join("library.json"), b"{broken").unwrap();
+
+        let mut notice = None;
+        let loaded = load_launch_library(&data, &mut notice);
+        assert!(loaded.offer_backup);
+        assert!(!loaded.rebuilt);
+        assert!(loaded.lib.mods.is_empty());
+        assert_eq!(
+            notice.as_ref().map(|n| (n.code, n.error)),
+            Some(("library-reset", true))
+        );
+        assert!(!data.join("library.json").exists());
+        assert!(Library::backup_readable(&data));
+
+        let mut restored = restore_backup_library(&data).unwrap();
+        assert_eq!(restored.mods.len(), 1);
+        assert_eq!(restored.mods[0].id, id);
+        assert!(restored.mods[0].enabled);
+        let pending = settle_chosen_library(&mut restored, Some(&game), Ok(())).unwrap();
+        assert!(!pending);
+        assert!(restored.synced(&game));
+        assert_eq!(
+            std::fs::read(game.addons().join("pak09_dir.vpk")).unwrap(),
+            foreign
+        );
+        let saved = Library::load(&data).unwrap();
+        assert_eq!(saved.mods.len(), 1);
+        assert!(saved.mods[0].enabled);
+        assert!(Library::backup_readable(&data));
+    }
+
+    #[test]
+    fn unreadable_library_without_backup_rebuilds_from_store_and_cleans_old_paks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let game = fake_game(&tmp);
+        let incoming = tmp.path().join("incoming");
+        let source = vpk_file(&incoming, "a.vpk", b"ours");
+
+        let mut lib = Library::load(&data).unwrap();
+        let id = lib
+            .add("A", Kind::Audio, None, library::Source::Local, vec![source])
+            .unwrap();
+        lib.set_enabled(&id, true, &game).unwrap();
+        let stored = lib.mods[0].vpks[0].stored.clone();
+        let stored_bytes = std::fs::read(&stored).unwrap();
+        std::fs::write(data.join("library.json.bak"), b"bad backup").unwrap();
+        let foreign = crate::vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]);
+        std::fs::write(game.addons().join("pak09_dir.vpk"), &foreign).unwrap();
+        std::fs::write(game.addons().join("pak02_dir.vpk"), &stored_bytes).unwrap();
+        std::fs::write(data.join("library.json"), b"{broken").unwrap();
+
+        let mut notice = None;
+        let loaded = load_launch_library(&data, &mut notice);
+        assert!(!loaded.offer_backup);
+        assert!(loaded.rebuilt);
+        assert_eq!(loaded.lib.mods.len(), 1);
+        assert_eq!(loaded.lib.mods[0].id, id);
+        assert!(!loaded.lib.mods[0].enabled);
+        assert_eq!(notice.as_ref().map(|n| n.code), Some("library-reset"));
+
+        let mut lib = loaded.lib;
+        let pending = settle_chosen_library(&mut lib, Some(&game), Ok(())).unwrap();
+        assert!(!pending);
+        assert!(!game.addons().join("pak01_dir.vpk").exists());
+        assert!(!game.addons().join("pak02_dir.vpk").exists());
+        assert_eq!(
+            std::fs::read(game.addons().join("pak09_dir.vpk")).unwrap(),
+            foreign
+        );
+        assert_eq!(std::fs::read(&stored).unwrap(), stored_bytes);
+        let saved = Library::load(&data).unwrap();
+        assert_eq!(saved.mods.len(), 1);
+        assert!(!saved.mods[0].enabled);
+    }
+
+    #[test]
+    fn starting_empty_keeps_store_files_and_takes_old_paks_out() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let game = fake_game(&tmp);
+        let incoming = tmp.path().join("incoming");
+        let source = vpk_file(&incoming, "a.vpk", b"ours");
+
+        let mut lib = Library::load(&data).unwrap();
+        let id = lib
+            .add("A", Kind::Audio, None, library::Source::Local, vec![source])
+            .unwrap();
+        lib.set_enabled(&id, true, &game).unwrap();
+        let trashed = lib
+            .add(
+                "B",
+                Kind::Audio,
+                None,
+                library::Source::Local,
+                vec![vpk_file(&incoming, "b.vpk", b"trash")],
+            )
+            .unwrap();
+        lib.remove(&trashed, &game).unwrap();
+        lib.save().unwrap();
+
+        let stored = data.join("store").join(&id).join("a.vpk");
+        let stored_bytes = std::fs::read(&stored).unwrap();
+        let foreign = crate::vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]);
+        std::fs::write(game.addons().join("pak09_dir.vpk"), &foreign).unwrap();
+        std::fs::write(data.join("library.json"), b"{broken").unwrap();
+
+        let mut notice = None;
+        let loaded = load_launch_library(&data, &mut notice);
+        assert!(loaded.offer_backup);
+        let mut empty = start_empty_library_at(&data).unwrap();
+        assert!(empty.mods.is_empty());
+        assert!(stored.is_file());
+        assert!(data.join("trash").join(&trashed).is_dir());
+        let pending = settle_chosen_library(&mut empty, Some(&game), Ok(())).unwrap();
+        assert!(!pending);
+        assert!(!game.addons().join("pak01_dir.vpk").exists());
+        assert_eq!(
+            std::fs::read(game.addons().join("pak09_dir.vpk")).unwrap(),
+            foreign
+        );
+        assert_eq!(std::fs::read(&stored).unwrap(), stored_bytes);
+        assert!(Library::backup_readable(&data));
+        assert!(Library::load(&data).unwrap().mods.is_empty());
+    }
+
+    #[test]
+    fn chosen_library_cleanup_waits_for_a_busy_game() {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path().join("data");
+        let game = fake_game(&tmp);
+        let stored = vpk_file(&data.join("store").join("local-1"), "a.vpk", b"ours");
+        let bytes = std::fs::read(&stored).unwrap();
+        std::fs::write(game.addons().join("pak01_dir.vpk"), &bytes).unwrap();
+        let foreign = crate::vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]);
+        std::fs::write(game.addons().join("pak09_dir.vpk"), &foreign).unwrap();
+        let mut lib = Library::new(&data);
+
+        let busy = Err(std::io::Error::new(
+            std::io::ErrorKind::ResourceBusy,
+            "game running",
+        ));
+        assert!(settle_chosen_library(&mut lib, Some(&game), busy).unwrap());
+        assert!(game.addons().join("pak01_dir.vpk").exists());
+
+        let failed = settle_chosen_library(
+            &mut lib,
+            Some(&game),
+            Err(std::io::Error::other("cannot check")),
+        );
+        assert!(failed.is_err());
+        assert!(game.addons().join("pak01_dir.vpk").exists());
+
+        assert!(!settle_chosen_library(&mut lib, Some(&game), Ok(())).unwrap());
+        assert!(!game.addons().join("pak01_dir.vpk").exists());
+        assert_eq!(
+            std::fs::read(game.addons().join("pak09_dir.vpk")).unwrap(),
+            foreign
+        );
+        assert!(!settle_chosen_library(&mut lib, None, Ok(())).unwrap());
+    }
+
+    #[test]
+    fn launch_sweep_removes_only_our_leftovers_and_never_during_a_download() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cache = tmp.path().join("cache");
+        let data = tmp.path().join("data");
+        let exe = tmp.path().join("bin").join("cursed-apple-mod");
+
+        let mut ours = Vec::new();
+        for (path, bytes) in [
+            (cache.join("downloads/123-0/vpks/a.vpk"), &b"download"[..]),
+            (cache.join("import/42/vpks/b.vpk"), &b"import"[..]),
+            (cache.join("import/My Mod.vpk"), &b"local import"[..]),
+            (cache.join("configs/123.7z"), &b"config"[..]),
+            (cache.join("configs/456.part"), &b"part"[..]),
+            (data.join("library.json.tmp"), &b"index"[..]),
+            (data.join("settings.json.tmp"), &b"settings"[..]),
+            (cache.join("news.json.tmp"), &b"news"[..]),
+            (data.join("store/local-1.add.json.tmp"), &b"journal"[..]),
+            (data.join("store/local-1.update.json.tmp"), &b"journal"[..]),
+            (data.join("trash/local-1/entry.json.tmp"), &b"entry"[..]),
+            (data.join("trash/local-1/.removing.tmp"), &b"marker"[..]),
+            (data.join("trash/local-1/.restoring.tmp"), &b"marker"[..]),
+            (
+                PathBuf::from(format!("{}.new", exe.display())),
+                &b"update"[..],
+            ),
+            (
+                PathBuf::from(format!("{}.new.part", exe.display())),
+                &b"update part"[..],
+            ),
+        ] {
+            write_fixture(&path, bytes);
+            ours.push(path);
+        }
+        let mut keep = Vec::new();
+        for (path, bytes) in [
+            (cache.join("downloads/notes.txt"), &b"notes"[..]),
+            (cache.join("downloads/not-digits-0/keep"), &b"foreign"[..]),
+            (cache.join("import/readme.txt"), &b"notes"[..]),
+            (cache.join("configs/notes.txt"), &b"notes"[..]),
+            (data.join("store/local-1.add.json"), &b"real journal"[..]),
+            (data.join("store/keep.txt"), &b"keep"[..]),
+            (data.join("trash/local-1/entry.json"), &b"entry"[..]),
+            (data.join("trash/local-1/a.vpk"), &b"payload"[..]),
+            (exe.clone(), &b"binary"[..]),
+            (
+                PathBuf::from(format!("{}.bak", exe.display())),
+                &b"old binary"[..],
+            ),
+        ] {
+            write_fixture(&path, bytes);
+            keep.push(path);
+        }
+
+        sweep_launch_leftovers(&cache, &data, Some(&exe), 1);
+        for path in ours.iter().chain(keep.iter()) {
+            assert!(path.exists(), "active download changed {}", path.display());
+        }
+
+        sweep_launch_leftovers(&cache, &data, Some(&exe), 0);
+        for path in &ours {
+            assert!(!path.exists(), "leftover kept: {}", path.display());
+        }
+        for path in &keep {
+            assert!(path.exists(), "foreign file removed: {}", path.display());
+        }
+        assert!(!cache.join("downloads/123-0").exists());
+        assert!(!cache.join("import/42").exists());
+    }
+
+    #[test]
+    fn game_leftover_sweep_only_removes_our_tmp_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = fake_game(&tmp);
+        let mut ours = Vec::new();
+        for path in [
+            game.root.join("gameinfo.gi.tmp"),
+            game.root.join("gameinfo.gi.cursed-backup.tmp"),
+            game.root.join("gameinfo.gi.cursed-backup-build.tmp"),
+            game.addons().join("pak01_dir.vpk.tmp"),
+        ] {
+            write_fixture(&path, b"tmp");
+            ours.push(path);
+        }
+        let mut keep = Vec::new();
+        for path in [
+            game.root.join("gameinfo.gi"),
+            game.root.join("gameinfo.gi.bak"),
+            game.addons().join("pak01_dir.vpk"),
+            game.addons().join("pak1_dir.vpk.tmp"),
+            game.addons().join("pakXX_dir.vpk.tmp"),
+            game.addons().join("notes.tmp"),
+        ] {
+            write_fixture(&path, b"keep");
+            keep.push(path);
+        }
+
+        sweep_game_leftovers(&game);
+        for path in ours {
+            assert!(!path.exists(), "leftover kept: {}", path.display());
+        }
+        for path in keep {
+            assert!(path.exists(), "foreign file removed: {}", path.display());
+        }
+    }
+
+    #[test]
+    fn broken_library_panel_offers_both_choices() {
+        let app = include_str!("../ui/app.slint");
+        assert!(app.contains("if root.library-broken"));
+        assert!(app.contains("@tr(\"Start empty\")"));
+        assert!(app.contains("@tr(\"Restore my last list\")"));
+        assert!(app.contains("root.start-empty-library();"));
+        assert!(app.contains("root.restore-library();"));
     }
 
     /// Real network and game file, read only: every published config parses.

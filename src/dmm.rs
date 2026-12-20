@@ -73,113 +73,193 @@ fn resolve(addons: &Path, raw: &str) -> PathBuf {
 
 /// Adopt every DMM mod whose VPK files still exist: move the files into our
 /// store, keep enabled/order, take names from `names` (GameBanana profile;
-/// `None` offline) and finally re-sync the addons folder.
+/// `None` offline) and finally re-sync the addons folder. On any failure the
+/// whole takeover is rolled back and `.dmm.json` stays in place.
 pub fn adopt(
     lib: &mut Library,
     game: &GamePaths,
     mods: Vec<DmmMod>,
     names: &dyn Fn(u64) -> Option<(String, String)>,
 ) -> io::Result<usize> {
-    let mut adopted = 0;
-    let mut adopted_ids = Vec::new();
-
-    for (index, dmm) in mods.into_iter().enumerate() {
-        let files: Vec<PathBuf> = dmm.vpks.iter().filter(|p| p.is_file()).cloned().collect();
-        if files.is_empty() {
-            continue;
-        }
-
-        let gb_id = dmm.key.parse::<u64>().ok();
-        if let Some(mod_id) = gb_id
-            && lib.mods.iter().any(
-                |m| matches!(&m.source, Source::GameBanana { mod_id: id, .. } if *id == mod_id),
-            )
-        {
-            continue;
-        }
-
-        let mut paths = Vec::new();
-        for file in &files {
-            paths.extend(vpk::list_paths(file).unwrap_or_default());
-        }
-
-        let (name, kind, hero, source) = match gb_id {
-            Some(mod_id) => {
-                let (name, category) =
-                    names(mod_id).unwrap_or_else(|| (format!("Mod {mod_id}"), String::new()));
-                let kind = classify::kind_from_category(&category)
-                    .unwrap_or_else(|| classify::kind_from_paths(&paths));
-                (
-                    name,
-                    kind,
-                    classify::hero_from_paths(&paths),
-                    Source::GameBanana {
-                        mod_id,
-                        file_ids: Vec::new(),
-                        version: files.first().map_or(0, |f| crate::library::file_date(f)),
-                    },
-                )
-            }
-            None => {
-                let kind = classify::kind_from_paths(&paths);
-                (
-                    dmm.key.clone(),
-                    kind,
-                    classify::hero_from_paths(&paths),
-                    Source::Local,
-                )
-            }
-        };
-
-        let order = if dmm.order == 0 {
-            (index + 1) as u32
-        } else {
-            dmm.order
-        };
-        let id = lib.add(&name, kind, hero.as_deref(), source, files)?;
-        if let Some(installed) = lib.mods.iter_mut().find(|m| m.id == id) {
-            installed.enabled = dmm.enabled;
-            installed.order = order;
-        }
-        adopted_ids.push(id);
-        adopted += 1;
-    }
-
-    // One enabled skin per hero, lowest order wins (same rule as set_enabled).
-    let mut ordered: Vec<usize> = (0..lib.mods.len())
-        .filter(|&i| adopted_ids.contains(&lib.mods[i].id))
-        .collect();
-    ordered.sort_by_key(|&i| lib.mods[i].order);
-    let mut seen: Vec<String> = Vec::new();
-    for i in ordered {
-        let installed = &lib.mods[i];
-        if !installed.enabled || installed.kind != Kind::Skin {
-            continue;
-        }
-        let Some(hero) = installed.hero.as_deref() else {
-            continue;
-        };
-        let hero = hero.to_ascii_lowercase();
-        if seen.contains(&hero) {
-            lib.mods[i].enabled = false;
-        } else {
-            seen.push(hero);
-        }
-    }
-
-    let manifest = game.addons().join(MANIFEST);
-    if manifest.is_file() {
-        let adopted_marker = game.addons().join(".dmm.json.cursed-adopted");
-        if adopted_marker.exists() {
-            fs::remove_file(&adopted_marker)?;
-        }
-        fs::rename(&manifest, &adopted_marker)?;
-    }
-
     crate::game::ensure_closed()?;
-    lib.save()?;
-    lib.sync_checked(game)?;
-    Ok(adopted)
+    let snapshot = lib.clone();
+    let mut adopted_ids: Vec<String> = Vec::new();
+    let mut moves: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut synced = false;
+    let manifest = game.addons().join(MANIFEST);
+    let adopted_marker = game.addons().join(".dmm.json.cursed-adopted");
+
+    let outcome: io::Result<usize> = (|| {
+        let mut adopted = 0;
+        for (index, dmm) in mods.into_iter().enumerate() {
+            let files: Vec<PathBuf> = dmm.vpks.iter().filter(|p| p.is_file()).cloned().collect();
+            if files.is_empty() {
+                continue;
+            }
+
+            let gb_id = dmm.key.parse::<u64>().ok();
+            if let Some(mod_id) = gb_id
+                && lib.mods.iter().any(
+                    |m| matches!(&m.source, Source::GameBanana { mod_id: id, .. } if *id == mod_id),
+                )
+            {
+                continue;
+            }
+
+            let mut paths = Vec::new();
+            for file in &files {
+                paths.extend(vpk::list_paths(file).unwrap_or_default());
+            }
+
+            let (name, kind, hero, source) = match gb_id {
+                Some(mod_id) => {
+                    let (name, category) =
+                        names(mod_id).unwrap_or_else(|| (format!("Mod {mod_id}"), String::new()));
+                    let kind = classify::kind_from_category(&category)
+                        .unwrap_or_else(|| classify::kind_from_paths(&paths));
+                    (
+                        name,
+                        kind,
+                        classify::hero_from_paths(&paths),
+                        Source::GameBanana {
+                            mod_id,
+                            file_ids: Vec::new(),
+                            version: files.first().map_or(0, |f| crate::library::file_date(f)),
+                        },
+                    )
+                }
+                None => {
+                    let kind = classify::kind_from_paths(&paths);
+                    (
+                        dmm.key.clone(),
+                        kind,
+                        classify::hero_from_paths(&paths),
+                        Source::Local,
+                    )
+                }
+            };
+
+            let order = if dmm.order == 0 {
+                (index + 1) as u32
+            } else {
+                dmm.order
+            };
+            let originals = files.clone();
+            let id = lib.add(&name, kind, hero.as_deref(), source, files)?;
+            if let Some(installed) = lib.mods.iter_mut().find(|m| m.id == id) {
+                let stored: Vec<PathBuf> =
+                    installed.vpks.iter().map(|v| v.stored.clone()).collect();
+                installed.enabled = dmm.enabled;
+                installed.order = order;
+                for (stored, original) in stored.into_iter().zip(originals) {
+                    moves.push((stored, original));
+                }
+            }
+            adopted_ids.push(id);
+            adopted += 1;
+        }
+
+        // One enabled skin per hero, lowest order wins (same rule as set_enabled).
+        let mut ordered: Vec<usize> = (0..lib.mods.len())
+            .filter(|&i| adopted_ids.contains(&lib.mods[i].id))
+            .collect();
+        ordered.sort_by_key(|&i| lib.mods[i].order);
+        let mut seen: Vec<String> = Vec::new();
+        for i in ordered {
+            let installed = &lib.mods[i];
+            if !installed.enabled || installed.kind != Kind::Skin {
+                continue;
+            }
+            let Some(hero) = installed.hero.as_deref() else {
+                continue;
+            };
+            let hero = hero.to_ascii_lowercase();
+            if seen.contains(&hero) {
+                lib.mods[i].enabled = false;
+            } else {
+                seen.push(hero);
+            }
+        }
+
+        lib.save()?;
+        // From here `sync_checked` may have placed some paks before failing:
+        // rollback must take whatever the modified list placed out again.
+        synced = true;
+        lib.sync_checked(game)?;
+        Ok(adopted)
+    })();
+
+    let count = match outcome {
+        Ok(count) => count,
+        Err(e) => {
+            rollback(lib, &snapshot, &adopted_ids, &moves, game, synced);
+            return Err(e);
+        }
+    };
+
+    if manifest.is_file() {
+        let renamed = (|| -> io::Result<()> {
+            if adopted_marker.exists() {
+                fs::remove_file(&adopted_marker)?;
+            }
+            fs::rename(&manifest, &adopted_marker)
+        })();
+        if let Err(e) = renamed {
+            rollback(lib, &snapshot, &adopted_ids, &moves, game, synced);
+            return Err(e);
+        }
+    }
+    Ok(count)
+}
+
+/// Put every adopted file back in `addons/`, restore the library as it was
+/// and re-place the mods that were already enabled before the takeover.
+fn rollback(
+    lib: &mut Library,
+    snapshot: &Library,
+    adopted_ids: &[String],
+    moves: &[(PathBuf, PathBuf)],
+    game: &GamePaths,
+    synced: bool,
+) {
+    if synced && let Err(e) = lib.unplace(game) {
+        crate::log::line(&format!("adopt rollback could not unplace mods: {e}"));
+    }
+    for (stored, original) in moves.iter().rev() {
+        if !stored.exists() {
+            continue;
+        }
+        if let Some(parent) = original.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Err(e) = move_file(stored, original) {
+            crate::log::line(&format!(
+                "adopt rollback could not restore {}: {e}",
+                original.display()
+            ));
+        }
+    }
+    let store = lib.data().join("store");
+    for id in adopted_ids {
+        let _ = fs::remove_dir(store.join(id));
+    }
+    *lib = snapshot.clone();
+    if let Err(e) = lib.save() {
+        crate::log::line(&format!("adopt rollback could not save the list: {e}"));
+    }
+    if let Err(e) = lib.sync_checked(game) {
+        crate::log::line(&format!("adopt rollback could not resync: {e}"));
+    }
+}
+
+fn move_file(from: &Path, to: &Path) -> io::Result<()> {
+    match fs::rename(from, to) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            fs::copy(from, to)?;
+            fs::remove_file(from)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -315,6 +395,91 @@ mod tests {
         assert_eq!(gb.name, "Mod 691764");
         assert_eq!(gb.kind, Kind::Ui);
         assert_eq!(gb.hero, None);
+    }
+
+    #[test]
+    fn failed_adoption_puts_every_moved_file_back_and_leaves_no_store_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        let addons = game.addons();
+        fs::create_dir_all(&addons).unwrap();
+        let first_bytes = crate::vpk::synthetic(&[("sounds/first.vsnd_c", b"first")]);
+        let second_bytes = crate::vpk::synthetic(&[("sounds/second.vsnd_c", b"second")]);
+        fs::write(addons.join("pak01_dir.vpk"), &first_bytes).unwrap();
+        fs::write(addons.join("pak02_dir.vpk"), &second_bytes).unwrap();
+        fs::write(addons.join("bad.vpk"), b"not a vpk").unwrap();
+        let manifest = br#"{"version":1,"mods":{"local-abc":{"enabled":false,"order":1,"currentVpks":[],"disabledVpks":["pak01_dir.vpk"]}}}"#;
+        fs::write(addons.join(MANIFEST), manifest).unwrap();
+
+        let mods = vec![
+            DmmMod {
+                key: "local-first".into(),
+                enabled: false,
+                order: 1,
+                vpks: vec![addons.join("pak01_dir.vpk")],
+            },
+            DmmMod {
+                key: "local-second".into(),
+                enabled: false,
+                order: 2,
+                vpks: vec![addons.join("pak02_dir.vpk"), addons.join("bad.vpk")],
+            },
+        ];
+        let data = tmp.path().join("data");
+        let mut lib = Library::load(&data).unwrap();
+        assert!(adopt(&mut lib, &game, mods, &|_| None).is_err());
+
+        assert!(lib.mods.is_empty());
+        assert!(Library::load(&data).unwrap().mods.is_empty());
+        assert_eq!(fs::read(addons.join("pak01_dir.vpk")).unwrap(), first_bytes);
+        assert_eq!(
+            fs::read(addons.join("pak02_dir.vpk")).unwrap(),
+            second_bytes
+        );
+        assert_eq!(fs::read(addons.join("bad.vpk")).unwrap(), b"not a vpk");
+        assert_eq!(fs::read(addons.join(MANIFEST)).unwrap(), manifest);
+        assert!(!addons.join(".dmm.json.cursed-adopted").exists());
+        let store = data.join("store");
+        for name in [
+            "local-1",
+            "local-2",
+            "local-1.new",
+            "local-2.new",
+            "local-1.add.json",
+            "local-2.add.json",
+        ] {
+            assert!(!store.join(name).exists(), "leftover {name}");
+        }
+    }
+
+    #[test]
+    fn failed_manifest_rename_rolls_back_after_sync() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        let addons = game.addons();
+        fs::create_dir_all(&addons).unwrap();
+        let bytes = crate::vpk::synthetic(&[("sounds/original.vsnd_c", b"original")]);
+        fs::write(addons.join("pak01_dir.vpk"), &bytes).unwrap();
+        let manifest = br#"{"version":1,"mods":{"local-abc":{"enabled":true,"order":1,"currentVpks":["pak01_dir.vpk"],"disabledVpks":[]}}}"#;
+        fs::write(addons.join(MANIFEST), manifest).unwrap();
+        // Taking the old manifest name fails, after the mod was synced.
+        fs::create_dir_all(addons.join(".dmm.json.cursed-adopted")).unwrap();
+        let mods = read(&addons).unwrap();
+
+        let data = tmp.path().join("data");
+        let mut lib = Library::load(&data).unwrap();
+        assert!(adopt(&mut lib, &game, mods, &|_| None).is_err());
+
+        assert!(lib.mods.is_empty());
+        assert!(Library::load(&data).unwrap().mods.is_empty());
+        assert_eq!(fs::read(addons.join("pak01_dir.vpk")).unwrap(), bytes);
+        assert_eq!(fs::read(addons.join(MANIFEST)).unwrap(), manifest);
+        assert!(!data.join("store/local-1").exists());
+        assert!(!data.join("store/local-1.new").exists());
     }
 
     #[test]

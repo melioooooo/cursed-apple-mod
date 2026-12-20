@@ -390,6 +390,9 @@ export component AppWindow inherits Window {
     callback open-log();
 
     in-out property <bool> first-run: false;
+    in-out property <bool> library-broken: false;
+    callback restore-library();
+    callback start-empty-library();
     in-out property <bool> onboarding-has-game: false;
     in-out property <string> onboarding-path: "";
     in-out property <string> whats-new: "";
@@ -510,6 +513,9 @@ export component AppWindow inherits Window {
         init => { keys.focus(); }
 
         key-pressed(event) => {
+            if (root.library-broken) {
+                return reject;
+            }
             if (root.first-run) {
                 return reject;
             }
@@ -1108,6 +1114,58 @@ export component AppWindow inherits Window {
             root.onboard-finish();
             if (store) {
                 root.page = 2;
+            }
+        }
+    }
+
+    if root.library-broken: Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #000000aa;
+        TouchArea {
+            clicked => {}
+        }
+    }
+    if root.library-broken: Rectangle {
+        x: (root.width - self.width) / 2;
+        y: max(20px, (root.height - self.height) / 2);
+        width: min(500px, root.width - 80px);
+        height: broken-body.preferred-height;
+        background: Theme.char;
+        border-width: 1px;
+        border-color: Theme.smoke;
+        broken-body := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            Text {
+                text: @tr("Your mod list could not be read").to-uppercase();
+                color: Theme.cream;
+                font-size: 22px;
+                font-weight: 900;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+            Text {
+                text: @tr("The last saved list is still available. Restore it to keep your mods, or start with an empty list. Your mod files are kept either way.");
+                color: Theme.mute;
+                font-size: 14px;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 10px;
+                ActionButton {
+                    label: @tr("Start empty");
+                    clicked => { root.start-empty-library(); }
+                }
+                ActionButton {
+                    label: @tr("Restore my last list");
+                    primary: true;
+                    clicked => { root.restore-library(); }
+                }
             }
         }
     }
