@@ -103,6 +103,9 @@ struct App {
     quick_exit: bool,
     /// A check started by Play is running.
     play_pending: bool,
+    /// A Home check arrived while a Play check ran: replay it once Play's
+    /// result has landed.
+    check_replay: bool,
     /// The Play that opened the untested-build panel was "Play anyway".
     play_forced: bool,
     /// "No mods" took the paks out: put them back once the game closes, so a
@@ -593,6 +596,7 @@ fn main() -> Result<(), slint::PlatformError> {
         lib_view: Default::default(),
         quick_exit: false,
         play_pending: false,
+        check_replay: false,
         play_forced: false,
         vanilla_run: false,
         update_offer: None,
@@ -830,24 +834,26 @@ fn main() -> Result<(), slint::PlatformError> {
     let result = ui.run();
     let mut app = state.borrow_mut();
     app.store.stop_audio();
-    // Quit after "No mods" with the game already closed: leave it modded.
-    if !game::running() {
-        put_mods_back(&mut app);
-    }
+    // Quit after "No mods": put the mods back if Deadlock is closed.
+    put_mods_back(&mut app);
     result
 }
 
-/// After a "No mods" run, place the mods again (the game must be closed).
+/// After a "No mods" run, place the mods again. The game may have been
+/// relaunched since the watcher last saw it closed, so check it fresh; if it
+/// is running, leave the mods off and the next launch puts them back.
 fn put_mods_back(app: &mut App) {
     if !app.vanilla_run {
         return;
     }
     let Some(game) = app.game.clone() else { return };
-    // Callers have just checked that Deadlock is closed.
-    match app.lib.sync_checked(&game) {
+    match app.lib.sync(&game) {
         Ok(()) => {
             app.vanilla_run = false;
             log::line("mods put back after a run without mods");
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::ResourceBusy => {
+            log::line("mods kept off: Deadlock is running");
         }
         Err(e) => app.say_error("addons-failed", e.to_string()),
     }
@@ -1334,10 +1340,23 @@ fn starts_check(play_pending: bool, then_play: bool) -> bool {
     then_play || !play_pending
 }
 
+/// What a check request does: start it, and whether a Home check is owed a
+/// replay after the running Play check lands. A dropped Home check sets the
+/// flag; starting a Home check clears it; a Play check keeps it.
+fn check_decision(play_pending: bool, then_play: bool, replay: bool) -> (bool, bool) {
+    if starts_check(play_pending, then_play) {
+        (true, if then_play { replay } else { false })
+    } else {
+        (false, true)
+    }
+}
+
 /// Check the mods off the UI thread, then show the result on the home page.
 /// With `then_play`, start the game when nothing blocks it.
 fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
-    if !starts_check(app.play_pending, then_play) {
+    let (start, replay) = check_decision(app.play_pending, then_play, app.check_replay);
+    app.check_replay = replay;
+    if !start {
         return;
     }
     app.check_run += 1;
@@ -1395,6 +1414,10 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             app.problems = found;
             if then_play && !blocked {
                 launch_game(ui, app);
+            }
+            if then_play && app.check_replay {
+                app.check_replay = false;
+                run_check(ui, app, false);
             }
         });
     });
@@ -3625,6 +3648,20 @@ mod tests {
         assert!(super::starts_check(true, true));
         assert!(super::starts_check(false, false));
         assert!(super::starts_check(false, true));
+    }
+
+    #[test]
+    fn a_home_check_dropped_for_play_is_replayed_after() {
+        use super::check_decision;
+        // Home while a Play check runs: dropped, replay recorded.
+        assert_eq!(check_decision(true, false, false), (false, true));
+        // The Play check keeps the pending replay while it finishes.
+        assert_eq!(check_decision(true, true, true), (true, true));
+        assert_eq!(check_decision(false, true, true), (true, true));
+        // The replayed Home check starts and clears the flag.
+        assert_eq!(check_decision(false, false, true), (true, false));
+        // Another dropped Home while the Play check still runs keeps it.
+        assert_eq!(check_decision(true, false, true), (false, true));
     }
 
     use super::*;

@@ -124,6 +124,62 @@ pub struct Profile {
     pub enabled: Vec<String>,
 }
 
+/// Cheap identity of one file on disk. `inode` is only available on Unix.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+struct FileStamp {
+    len: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    modified: Option<(u64, u32)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    inode: Option<u64>,
+}
+
+impl FileStamp {
+    fn of(meta: &fs::Metadata) -> Option<Self> {
+        if !meta.is_file() {
+            return None;
+        }
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| (d.as_secs(), d.subsec_nanos()));
+        #[cfg(unix)]
+        let inode = Some(std::os::unix::fs::MetadataExt::ino(meta));
+        #[cfg(not(unix))]
+        let inode = None;
+        Some(Self {
+            len: meta.len(),
+            modified,
+            inode,
+        })
+    }
+
+    /// True when `meta` still describes the exact file this stamp recorded.
+    fn matches(&self, meta: &fs::Metadata) -> bool {
+        if !meta.is_file() || meta.len() != self.len {
+            return false;
+        }
+        if self.modified.is_some() {
+            let now = meta
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| (d.as_secs(), d.subsec_nanos()));
+            if now != self.modified {
+                return false;
+            }
+        }
+        #[cfg(unix)]
+        if let Some(inode) = self.inode
+            && std::os::unix::fs::MetadataExt::ino(meta) != inode
+        {
+            return false;
+        }
+        true
+    }
+}
+
 /// What the stored VPK looked like when it was placed in a slot, so a later
 /// `sync` can tell an untouched file from a changed or foreign one, even when
 /// the stored file itself is gone (mod removed or updated).
@@ -134,6 +190,23 @@ struct SlotMeta {
     modified: Option<(u64, u32)>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     inode: Option<u64>,
+    /// False while the journal is written before this slot's file is placed.
+    #[serde(default = "default_true")]
+    placed: bool,
+    /// Identity of the destination file we placed (or inherited) in this slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    dest: Option<FileStamp>,
+}
+
+impl SlotMeta {
+    /// Same stored source: the fields copied from `fingerprint`.
+    fn same_source(&self, other: &SlotMeta) -> bool {
+        self.len == other.len && self.modified == other.modified && self.inode == other.inode
+    }
+}
+
+fn default_true() -> bool {
+    true
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
@@ -1499,8 +1572,15 @@ impl Library {
     }
 
     fn remove_placed(&mut self, addons: &Path) -> io::Result<()> {
-        for nn in self.slots.keys() {
-            remove_file(&addons.join(pak_name(*nn)))?;
+        let slots = self.slots.clone();
+        let meta = self.slot_meta.clone();
+        for nn in slots.keys() {
+            let dest = addons.join(pak_name(*nn));
+            if slot_is_ours(&slots, &meta, addons, *nn) {
+                remove_file(&dest)?;
+            } else if dest.exists() {
+                crate::log::line(&format!("pak{nn:02} is not the file we placed: left alone"));
+            }
         }
         self.slots.clear();
         self.slot_meta.clear();
@@ -1551,13 +1631,22 @@ impl Library {
         let planned_meta: BTreeMap<u8, SlotMeta> = planned
             .iter()
             .filter_map(|(nn, stored)| {
-                let meta = fingerprint(stored).or_else(|| {
+                if slot_unchanged(&previous_slots, &previous_meta, &addons, *nn, stored) {
+                    return previous_meta.get(nn).cloned().map(|meta| (*nn, meta));
+                }
+                let mut meta = fingerprint(stored).or_else(|| {
                     if previous_slots.get(nn).is_some_and(|from| from == stored) {
                         previous_meta.get(nn).cloned()
                     } else {
                         None
                     }
                 })?;
+                // Written before this slot's file is placed: a stop or a
+                // failed placement leaves the journal so the next sync knows
+                // the slot still needs the new file.
+                meta.placed = false;
+                meta.dest =
+                    destination_stamp_if_ours(&previous_slots, &previous_meta, &addons, *nn);
                 Some((*nn, meta))
             })
             .collect();
@@ -1594,6 +1683,25 @@ impl Library {
                 continue;
             }
             place(from, &dest)?;
+        }
+
+        // Placement finished: record that every slot now holds the new file,
+        // so a later sync treats it as ours and can recognise it if modified.
+        let mut finished_meta = self.slot_meta.clone();
+        for nn in self.slots.keys() {
+            let dest = addons.join(pak_name(*nn));
+            let stamp = fs::metadata(&dest).ok().and_then(|m| FileStamp::of(&m));
+            if let Some(meta) = finished_meta.get_mut(nn) {
+                meta.placed = true;
+                meta.dest = stamp;
+            }
+        }
+        if finished_meta != self.slot_meta {
+            let old_meta = std::mem::replace(&mut self.slot_meta, finished_meta);
+            if let Err(e) = self.save() {
+                self.slot_meta = old_meta;
+                return Err(e);
+            }
         }
 
         if game.gameinfo().is_file() {
@@ -2160,28 +2268,36 @@ fn same_size(a: &Path, b: &Path) -> bool {
 /// Identity of a stored VPK, kept in the journal next to its slot.
 fn fingerprint(path: &Path) -> Option<SlotMeta> {
     let meta = fs::metadata(path).ok()?;
-    if !meta.is_file() {
-        return None;
-    }
-    let modified = meta
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| (d.as_secs(), d.subsec_nanos()));
-    #[cfg(unix)]
-    let inode = Some(std::os::unix::fs::MetadataExt::ino(&meta));
-    #[cfg(not(unix))]
-    let inode = None;
+    let stamp = FileStamp::of(&meta)?;
     Some(SlotMeta {
-        len: meta.len(),
-        modified,
-        inode,
+        len: stamp.len,
+        modified: stamp.modified,
+        inode: stamp.inode,
+        placed: true,
+        dest: None,
     })
 }
 
+/// Current stamp of the destination in `nn`, when that file is still ours:
+/// the pending journal entry keeps it so a failed placement can recognise
+/// (remove or replace) the old file on the next sync.
+fn destination_stamp_if_ours(
+    previous_slots: &BTreeMap<u8, PathBuf>,
+    previous_meta: &BTreeMap<u8, SlotMeta>,
+    addons: &Path,
+    nn: u8,
+) -> Option<FileStamp> {
+    let dest = addons.join(pak_name(nn));
+    let meta = fs::metadata(&dest).ok()?;
+    if !slot_is_ours(previous_slots, previous_meta, addons, nn) {
+        return None;
+    }
+    FileStamp::of(&meta)
+}
+
 /// The slot still holds `stored`, as placed: same journal entry and source,
-/// same stored file, same destination size. Copies across disks keep their
-/// size even without a shared inode.
+/// same stored file, destination marked placed and still the file recorded
+/// there (or same size for legacy entries with no destination stamp).
 fn slot_unchanged(
     previous_slots: &BTreeMap<u8, PathBuf>,
     previous_meta: &BTreeMap<u8, SlotMeta>,
@@ -2193,17 +2309,31 @@ fn slot_unchanged(
         return false;
     }
     let dest = addons.join(pak_name(nn));
+    let Ok(dest_meta) = fs::metadata(&dest) else {
+        return false;
+    };
+    if !dest_meta.is_file() {
+        return false;
+    }
     match previous_meta.get(&nn) {
         Some(meta) => {
-            fingerprint(stored).as_ref() == Some(meta)
-                && fs::metadata(&dest).is_ok_and(|m| m.is_file() && m.len() == meta.len)
+            if !meta.placed || !fingerprint(stored).is_some_and(|fp| fp.same_source(meta)) {
+                return false;
+            }
+            match &meta.dest {
+                Some(stamp) => stamp.matches(&dest_meta),
+                // Legacy entry: only the size was kept.
+                None => dest_meta.len() == meta.len,
+            }
         }
         None => same_size(&dest, stored),
     }
 }
 
-/// The file in `nn` is the one we placed there: its size still matches the
-/// recorded source (which may since have been removed or updated).
+/// The file in `nn` is the one we placed there: its destination stamp still
+/// matches, or on Unix it is a hard link to the recorded stored inode (a
+/// stored file modified in place, e.g. a damaged mod). Legacy entries with no
+/// destination stamp only knew the size.
 fn slot_is_ours(
     previous_slots: &BTreeMap<u8, PathBuf>,
     previous_meta: &BTreeMap<u8, SlotMeta>,
@@ -2211,8 +2341,30 @@ fn slot_is_ours(
     nn: u8,
 ) -> bool {
     let dest = addons.join(pak_name(nn));
+    let Ok(meta) = fs::metadata(&dest) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
     match previous_meta.get(&nn) {
-        Some(meta) => fs::metadata(&dest).is_ok_and(|m| m.is_file() && m.len() == meta.len),
+        Some(slot) => {
+            if let Some(stamp) = &slot.dest {
+                if stamp.matches(&meta) {
+                    return true;
+                }
+                #[cfg(unix)]
+                if let Some(inode) = slot.inode
+                    && std::os::unix::fs::MetadataExt::ino(&meta) == inode
+                    && meta.len() == slot.len
+                {
+                    return true;
+                }
+                false
+            } else {
+                slot.placed && meta.len() == slot.len
+            }
+        }
         None => previous_slots
             .get(&nn)
             .is_some_and(|from| same_size(&dest, from)),
@@ -2221,7 +2373,8 @@ fn slot_is_ours(
 
 /// Link or copy to `<dest>.tmp`, then rename over `dest`: a failure never
 /// leaves a partial `pakNN_dir.vpk`, and the old `dest` stays until the new
-/// copy is ready.
+/// copy is ready (`fs::rename` replaces the file on Unix and Windows; any
+/// failure removes the temp file).
 fn place(from: &Path, dest: &Path) -> io::Result<()> {
     let mut name = dest.as_os_str().to_os_string();
     name.push(".tmp");
@@ -2231,18 +2384,7 @@ fn place(from: &Path, dest: &Path) -> io::Result<()> {
         let _ = fs::remove_file(&temp);
         return Err(e);
     }
-    #[cfg(windows)]
-    let renamed = match fs::rename(&temp, dest) {
-        Ok(()) => Ok(()),
-        Err(_) if dest.exists() => {
-            remove_file(dest)?;
-            fs::rename(&temp, dest)
-        }
-        Err(e) => Err(e),
-    };
-    #[cfg(not(windows))]
-    let renamed = fs::rename(&temp, dest);
-    if let Err(e) = renamed {
+    if let Err(e) = fs::rename(&temp, dest) {
         let _ = fs::remove_file(&temp);
         return Err(e);
     }
@@ -2537,6 +2679,33 @@ mod tests {
     }
 
     #[test]
+    fn failed_same_size_profile_switch_is_repaired_on_the_next_sync() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&ids[1], true, &ctx.game).unwrap();
+        let fun = ctx.lib.create_profile("Fun").unwrap();
+        ctx.lib.switch_profile(fun, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&ids[1], false, &ctx.game).unwrap();
+        ctx.lib.set_enabled(&ids[2], true, &ctx.game).unwrap();
+        let b = ctx.lib.mods[1].vpks[0].stored.clone();
+        let c = ctx.lib.mods[2].vpks[0].stored.clone();
+        assert_eq!(fs::read(ctx.placed(2)).unwrap(), fs::read(&c).unwrap());
+
+        // A directory where `place` writes its temp makes the same-size swap
+        // to `b` fail after the journal already names it.
+        let blocker = ctx.game.addons().join("pak02_dir.vpk.tmp");
+        fs::create_dir(&blocker).unwrap();
+        assert!(ctx.lib.switch_profile(0, &ctx.game).is_err());
+        assert_eq!(fs::read(ctx.placed(2)).unwrap(), fs::read(&c).unwrap());
+
+        fs::remove_dir(&blocker).unwrap();
+        ctx.lib.sync(&ctx.game).unwrap();
+        assert_eq!(fs::read(ctx.placed(2)).unwrap(), fs::read(&b).unwrap());
+        assert_nothing_orphaned(&ctx);
+    }
+
+    #[test]
     fn updating_in_place_with_one_size_replaces_the_placed_file() {
         let mut ctx = setup();
         let dir = ctx.tmp.path().join("v1");
@@ -2620,6 +2789,40 @@ mod tests {
             fs::read(ctx.placed(2)).unwrap(),
             fs::read(&ctx.lib.mods[0].vpks[0].stored).unwrap()
         );
+    }
+
+    #[test]
+    fn a_same_size_foreign_file_in_a_recorded_slot_stays_and_ours_moves() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        let stored = ctx.lib.mods[0].vpks[0].stored.clone();
+        let bytes = fs::read(&stored).unwrap();
+        let mut foreign = bytes.clone();
+        *foreign.last_mut().unwrap() ^= 0xFF;
+        let tmp = ctx.tmp.path().join("foreign.tmp");
+        fs::write(&tmp, &foreign).unwrap();
+        fs::remove_file(ctx.placed(1)).unwrap();
+        fs::rename(&tmp, ctx.placed(1)).unwrap();
+
+        ctx.lib.sync(&ctx.game).unwrap();
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), foreign);
+        let placed: Vec<(u8, PathBuf)> = ctx
+            .lib
+            .placed()
+            .iter()
+            .map(|(nn, stored)| (*nn, stored.clone()))
+            .collect();
+        assert_eq!(placed.len(), 1);
+        let (slot, from) = &placed[0];
+        assert_ne!(*slot, 1);
+        assert_eq!(from, &stored);
+        assert_eq!(fs::read(ctx.placed(*slot)).unwrap(), bytes);
+        assert_eq!(fs::read(&stored).unwrap(), bytes);
+
+        ctx.lib.set_enabled(&ids[0], false, &ctx.game).unwrap();
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), foreign);
+        assert!(!ctx.placed(*slot).exists());
     }
 
     #[test]
@@ -2881,6 +3084,29 @@ mod tests {
         ctx.lib.sync(&ctx.game).unwrap();
         assert!(pak.exists());
         assert!(ctx.lib.synced(&ctx.game));
+    }
+
+    #[test]
+    fn unplace_leaves_a_foreign_file_in_a_recorded_slot() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        ctx.lib.set_enabled(&ids[0], true, &ctx.game).unwrap();
+        let stored = ctx.lib.mods[0].vpks[0].stored.clone();
+        let bytes = fs::read(&stored).unwrap();
+        let mut foreign = bytes.clone();
+        *foreign.last_mut().unwrap() ^= 0xFF;
+        fs::remove_file(ctx.placed(1)).unwrap();
+        fs::write(ctx.placed(1), &foreign).unwrap();
+
+        ctx.lib.unplace(&ctx.game).unwrap();
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), foreign);
+        assert!(stored.is_file());
+
+        ctx.lib.sync(&ctx.game).unwrap();
+        let slot = *ctx.lib.placed().keys().next().unwrap();
+        assert_ne!(slot, 1);
+        assert_eq!(fs::read(ctx.placed(slot)).unwrap(), bytes);
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), foreign);
     }
 
     #[test]

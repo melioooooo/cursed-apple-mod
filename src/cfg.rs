@@ -449,7 +449,7 @@ fn remove_old_autoexec_block(game: &GamePaths) {
             })
             .collect()
     };
-    let _ = fs::write(&path, kept.join("\n") + "\n");
+    let _ = crate::config::write_atomic(&path, (kept.join("\n") + "\n").as_bytes());
 }
 
 #[cfg(test)]
@@ -464,6 +464,24 @@ mod tests {
             custom: vec![],
             community: None,
         }
+    }
+
+    #[test]
+    fn old_autoexec_block_is_removed_through_a_temporary_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        fs::create_dir_all(game.cfg_dir()).unwrap();
+        let path = game.cfg_dir().join("autoexec.cfg");
+        fs::write(
+            &path,
+            format!("bind x y\n{BEGIN}\nfps_max 0\n{END}\nbind z w\n"),
+        )
+        .unwrap();
+        remove_old_autoexec_block(&game);
+        assert_eq!(fs::read_to_string(&path).unwrap(), "bind x y\nbind z w\n");
+        assert!(!game.cfg_dir().join("autoexec.cfg.tmp").exists());
     }
 
     #[test]

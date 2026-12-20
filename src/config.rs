@@ -51,8 +51,9 @@ fn backup(target: &Path) -> io::Result<()> {
 }
 
 /// Replace `target` through a fsynced temporary file and a rename, syncing
-/// the folder so a crash cannot leave a truncated file. Windows cannot rename
-/// over an existing file in one step; the fallback removes then renames.
+/// the folder so a crash cannot leave a truncated file. `fs::rename` replaces
+/// an existing file on Unix and Windows, so the old file stays until the new
+/// one is complete; any failure removes the temporary file.
 pub(crate) fn write_replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = target.parent().unwrap_or_else(|| Path::new("."));
     fs::create_dir_all(parent)?;
@@ -62,31 +63,25 @@ pub(crate) fn write_replace(target: &Path, bytes: &[u8]) -> io::Result<()> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "file has no name"))?;
     name.push(".tmp");
     let temp = parent.join(&name);
-    {
+    let write = (|| -> io::Result<()> {
         let mut file = fs::File::create(&temp)?;
         file.write_all(bytes)?;
         file.sync_all()?;
-    }
-    let prepared = match fs::rename(&temp, target) {
-        Ok(()) => Ok(()),
-        Err(_) if target.exists() => {
-            fs::remove_file(target)?;
-            fs::rename(&temp, target)
+        drop(file);
+        fs::rename(&temp, target)?;
+        #[cfg(unix)]
+        {
+            // Best effort: some filesystems do not allow syncing a directory.
+            if let Ok(dir) = fs::File::open(parent) {
+                let _ = dir.sync_all();
+            }
         }
-        Err(e) => Err(e),
-    };
-    if let Err(e) = prepared {
+        Ok(())
+    })();
+    if write.is_err() {
         let _ = fs::remove_file(&temp);
-        return Err(e);
     }
-    #[cfg(unix)]
-    {
-        // Best effort: some filesystems do not allow syncing a directory.
-        if let Ok(dir) = fs::File::open(parent) {
-            let _ = dir.sync_all();
-        }
-    }
-    Ok(())
+    write
 }
 
 /// Write `bytes` to `target` through `write_replace`, keeping the previous
@@ -329,6 +324,36 @@ mod tests {
         fs::create_dir(tmp.path().join("gameinfo.gi.tmp")).unwrap();
         assert!(write_game_file(&path, "new", Some("1")).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), "old");
+    }
+
+    #[test]
+    fn failed_replace_removes_its_temporary_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("target");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("keep"), b"stay").unwrap();
+        assert!(write_replace(&target, b"new").is_err());
+        assert_eq!(fs::read(target.join("keep")).unwrap(), b"stay");
+        assert!(!tmp.path().join("target.tmp").exists());
+    }
+
+    #[test]
+    fn game_backup_without_a_build_keeps_the_first_copy() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("gameinfo.gi");
+        fs::write(&path, "first").unwrap();
+        write_game_file(&path, "second", None).unwrap();
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("gameinfo.gi.cursed-backup")).unwrap(),
+            "first"
+        );
+        write_game_file(&path, "third", None).unwrap();
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("gameinfo.gi.cursed-backup")).unwrap(),
+            "first"
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), "third");
+        assert!(!tmp.path().join("gameinfo.gi.cursed-backup-build").exists());
     }
 
     #[test]

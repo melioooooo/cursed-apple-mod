@@ -895,28 +895,64 @@ fn install(ui: &AppWindow, app: &mut App) {
     start_download(ui, app, profile, files);
 }
 
+/// Why a download cannot start right now.
+#[derive(Debug, PartialEq, Eq)]
+enum DownloadRefusal {
+    NoGame,
+    GameRunning,
+}
+
+/// Refusal reason for `profile` before starting a download. `game_running` is
+/// only called when the answer can matter (no game or a non-installed mod
+/// never starts the game check).
+fn download_refusal(
+    has_game: bool,
+    installed: bool,
+    closed_checked: bool,
+    game_running: impl FnOnce() -> bool,
+) -> Option<DownloadRefusal> {
+    if !has_game {
+        return Some(DownloadRefusal::NoGame);
+    }
+    if !closed_checked && installed && game_running() {
+        return Some(DownloadRefusal::GameRunning);
+    }
+    None
+}
+
 /// Download and install `files` of `profile` (new install or update).
 fn start_download(ui: &AppWindow, app: &mut App, profile: ModProfile, files: Vec<GbFile>) {
     start_download_inner(ui, app, profile, files, false);
 }
 
+/// Returns false when the download was refused before starting.
 fn start_download_inner(
     ui: &AppWindow,
     app: &mut App,
     profile: ModProfile,
     files: Vec<GbFile>,
     closed_checked: bool,
-) {
-    if app.game.is_none() {
-        app.say_error("no-game", "");
-        return crate::show_notice(ui, app);
-    }
-    // Replacing a mod's files needs Deadlock closed: say so before a long
-    // download rather than after it.
-    if !closed_checked && installed_ids(app).contains(&profile.summary.id) && crate::game::running()
-    {
-        app.say_code("game-running", "");
-        return crate::show_notice(ui, app);
+) -> bool {
+    let installed = installed_ids(app).contains(&profile.summary.id);
+    match download_refusal(
+        app.game.is_some(),
+        installed,
+        closed_checked,
+        crate::game::running,
+    ) {
+        Some(DownloadRefusal::NoGame) => {
+            app.say_error("no-game", "");
+            crate::show_notice(ui, app);
+            return false;
+        }
+        // Replacing a mod's files needs Deadlock closed: say so before a long
+        // download rather than after it.
+        Some(DownloadRefusal::GameRunning) => {
+            app.say_code("game-running", "");
+            crate::show_notice(ui, app);
+            return false;
+        }
+        None => {}
     }
     app.store.active_downloads += 1;
     let key = profile.summary.name.clone();
@@ -1012,6 +1048,7 @@ fn start_download_inner(
             pump_queue(ui, app);
         });
     });
+    true
 }
 
 /// Start the next queued download once no download is running.
@@ -1024,12 +1061,18 @@ fn pump_queue_inner(ui: &AppWindow, app: &mut App, closed_checked: bool) {
         return;
     }
     if let Some((profile, files)) = app.store.queue.pop_front() {
-        let before = app.store.active_downloads;
-        start_download_inner(ui, app, profile, files, closed_checked);
-        // Refused before starting (game running, no game): do not leave the
-        // rest of the queue waiting for a download that will never end.
-        if app.store.active_downloads == before {
+        let name = profile.summary.name.clone();
+        let started = start_download_inner(ui, app, profile, files, closed_checked);
+        // Refused before starting (game running, no game): clear the rest of
+        // the queue and the 0 % rows made for it, nothing will run them.
+        if !started {
+            let mut names = vec![name];
+            names.extend(app.store.queue.iter().map(|(p, _)| p.summary.name.clone()));
             app.store.queue.clear();
+            app.store
+                .downloads
+                .retain(|d| !names.iter().any(|name| name == d.name.as_str()));
+            show_downloads(ui, app);
         }
     }
 }
@@ -1439,6 +1482,25 @@ mod tests {
         assert_eq!(super::day(951_782_400), "2000-02-29");
     }
     use super::*;
+
+    #[test]
+    fn queued_download_refusal_rules() {
+        assert_eq!(
+            download_refusal(false, true, false, || -> bool {
+                panic!("no game must not check the game process")
+            }),
+            Some(DownloadRefusal::NoGame)
+        );
+        assert_eq!(
+            download_refusal(true, true, false, || true),
+            Some(DownloadRefusal::GameRunning)
+        );
+        assert_eq!(download_refusal(true, true, false, || false), None);
+        // A new install may download while the game runs: placement fails later.
+        assert_eq!(download_refusal(true, false, false, || true), None);
+        // An explicit game check already covers the first download.
+        assert_eq!(download_refusal(true, true, true, || true), None);
+    }
 
     #[test]
     fn grouped_counts() {
