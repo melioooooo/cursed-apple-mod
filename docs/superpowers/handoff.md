@@ -1,4 +1,21 @@
-# Reprise du travail (état au 2026-12-19, branche `feat/mod-updates-and-tilt`)
+# Reprise du travail (état au 2026-12-20 soir, branche `feat/mod-updates-and-tilt`)
+
+## Reprise immédiate — tâches 1 à 9 faites, reprendre à la tâche 10
+
+**Rien n'est publié depuis la v0.3.2.** La v0.3.3 est sur `master` (`b9901d4`) sans tag ni release. La branche `feat/mod-updates-and-tilt` est poussée, sans PR ni fusion.
+
+- Le 20/12 : DeepSeek (opencode, autre PC) a fait les tâches 6 à 8, puis Opus (orchestrateur) avec des sous-agents Sonnet a relu 6 à 8, corrigé la 8, fait la 9, l'a fait relire et corriger.
+- Commits du 20/12 : `08fd3ee` + `fd1a49f` (tâche 6 + corrections), `64200f2` + `7110125` (tâche 7 + corrections), `dd663f3` + `2967342` (tâche 8 + corrections : contrôle RAR avant écriture, plafonds `.cursed`, erreurs typées), `5e11610` + `cafcd44` (tâche 9 + corrections : drapeau hors ligne, `open_url` limité à https/steam, `open_path` pour le journal, `trusted_host` strict, `.err` de mise à jour Windows seulement, chemins PowerShell par `$env:CAM_START`).
+- `fmt`, `clippy -D warnings`, tests : propres (254 passés, 14 ignorés). Rien d'essayé sous Windows (`explorer.exe`, `rundll32`, dialogues PowerShell : à vérifier, la CI Windows compile).
+- `.superpowers/` (hors git) a été **reconstitué depuis les logs opencode** sur le PC `elios-cachyos` : l'audit (~85 lignes perdues, surtout la section 2.6 « petit système cible » utile à la tâche 10) et les fiches des tâches 6 à 8. Sur l'autre PC, l'original complet existe encore.
+- Captures de la tâche 9 vues (profil temporaire, faux jeu) : rien de coupé. Reste vu à l'image : le premier point de la ligne FPS dit « off » en anglais ; le voile derrière le premier lancement laisse lire la page (tâche 10, un seul voile) ; noms de héros qui débordent dans Mes mods (tâche 11) ; bulle des filtres icône seule non vérifiée, pas bornée au bord de la fenêtre.
+- Reporté : tâche 6 point 8 (numéros d'emplacement qui montent, limite des orphelins anciens) → tâche 13.
+
+### Choix de l'utilisateur pour la tâche 10 (20/12)
+
+**Chaque bouton a sa propre légère inclinaison** (vu sur la capture du premier lancement : UTILISER, PARCOURIR…, DÉTECTER, CONFIGURER PLUS TARD, SUIVANT penchent chacun un peu différemment). L'utilisateur adore : « très organique, ça épouse parfaitement ce que ce mod manager doit être ». **À garder et à étendre à tous les boutons et contrôles de l'appli** dans le design system unique. Toujours valable : rien ne bouge au repos, pas de bord déchiré, pas de halo, pas de pulsation, pas de carte arrondie.
+
+---
 
 ## Reprise immédiate — branche `feat/mod-updates-and-tilt` (suite de la v0.3.3)
 
