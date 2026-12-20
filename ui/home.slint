@@ -1,4 +1,4 @@
-import { Theme, Kinds } from "theme.slint";
+import { Theme, Kinds, StopName } from "theme.slint";
 import { Reveal } from "glass.slint";
 import { ActionButton, FadeImage, Pip, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
 import { Card, PicTile } from "cards.slint";
@@ -193,16 +193,16 @@ export component HomePage inherits Rectangle {
 
     pure function describe(p: ProblemRow) -> string {
         if (p.code == "damaged") { return @tr("The file of “{}” is damaged or missing. Repair switches the mod off.", p.subject); }
-        if (p.code == "out-of-sync") { return @tr("The addons folder no longer matches your mods."); }
+        if (p.code == "out-of-sync") { return @tr("The game's mods folder no longer matches your mods."); }
         if (p.code == "not-mounted") { return @tr("The game no longer loads mods, probably after an update."); }
         if (p.code == "dmm-overlay") { return @tr("A leftover of Deadlock Mod Manager hides some of your skins."); }
         if (p.code == "fps-missing") { return @tr("A game update erased your FPS settings."); }
         if (p.code == "dmm-active") { return @tr("Deadlock Mod Manager still manages this folder: keep it closed."); }
         if (p.code == "conflict") { return @tr("“{}” goes before “{}”: same files.", p.subject, p.other); }
-        if (p.code == "hidden") { return @tr("Another program's file overrides these mods, remove it from the addons folder: {}", p.subject); }
+        if (p.code == "hidden") { return @tr("Another program's file overrides these mods, remove it from the game's mods folder: {}", p.subject); }
         if (p.code == "needs-base") { return @tr("“{}” only recolors another mod, which is not installed. Install the original mod from its GameBanana page, and keep the recolor first.", p.subject); }
-        if (p.code == "unloadable") { return @tr("“{}” holds no file the game reads: its VPK is packed in the wrong folder.", p.subject); }
-        if (p.code == "gameinfo-unknown") { return @tr("A game update changed gameinfo.gi in a way this version cannot patch: mods are off for now. Look for an app update."); }
+        if (p.code == "unloadable") { return @tr("“{}” holds no file the game reads: its mod file is packed in the wrong folder.", p.subject); }
+        if (p.code == "gameinfo-unknown") { return @tr("A game update changed a game file in a way this version cannot handle: mods are off for now. Look for an app update."); }
         if (p.code == "steam-updating") { return @tr("Steam is updating Deadlock: wait for it to finish, mods are put back when you play."); }
         if (p.code == "quick-exit") { return @tr("Deadlock closed less than a minute after starting. If it crashed, try “No mods”, then switch your mods back on a few at a time to find the culprit."); }
         if (p.code == "game-untested") { return @tr("Deadlock was updated and this version of the app has not been checked with it yet. Mods may cause problems: we advise playing without mods until the next release."); }
@@ -238,10 +238,10 @@ export component HomePage inherits Rectangle {
                     }
                     Text {
                         text: root.running ? @tr("Have a good game. Close it to change your mods.")
-                            : root.state == 3 ? @tr("Point me to the game folder in Settings.")
+                            : root.state == 3 ? @tr("Point me to the game folder in Settings. Steam keeps it in steamapps/common/Deadlock.")
                             : root.blocked ? @tr("Something needs fixing first. Repair never deletes your files.")
                             : @tr("{n} active mod in the {} profile." | "{n} active mods in the {} profile." % root.mod-count, root.profile-name)
-                                + " " + (root.fps-name == "" ? @tr("FPS settings are the game's own.") : @tr("FPS are set to {}.", root.fps-name));
+                                + " " + (root.fps-name == "" ? @tr("FPS settings are the game's own.") : @tr("FPS are set to {}.", StopName.of(root.fps-name)));
                         color: Theme.mute;
                         font-family: Theme.font-family;
                         font-size: 18px;
@@ -277,13 +277,13 @@ export component HomePage inherits Rectangle {
                     tone: Theme.yellow;
                 }
                 if root.updates-auto > 0: Alert {
-                    text: @tr("{} mod(s) have an update.", root.updates-auto);
+                    text: @tr("{n} mod has an update." | "{n} mods have an update." % root.updates-auto);
                     tone: Theme.yellow;
                     action: @tr("Update all");
                     act => { root.update-all(); }
                 }
                 if root.updates-choose > 0: Alert {
-                    text: @tr("{} mod(s) need you to choose a new version.", root.updates-choose);
+                    text: @tr("{n} mod needs you to choose a new version." | "{n} mods need you to choose a new version." % root.updates-choose);
                     tone: Theme.yellow;
                     action: @tr("See");
                     act => { root.go(1); }

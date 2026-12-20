@@ -85,7 +85,7 @@ export component SharePage inherits Rectangle {
                     if root.export-done: VerticalLayout {
                         spacing: 4px;
                         Text {
-                            text: @tr("{} mod(s) shared", root.exported);
+                            text: @tr("{n} mod shared" | "{n} mods shared" % root.exported);
                             color: Theme.cream;
                             font-size: 13px;
                             font-weight: 700;
@@ -93,7 +93,7 @@ export component SharePage inherits Rectangle {
                             wrap: word-wrap;
                         }
                         if root.skipped > 0: Text {
-                            text: @tr("{} mod(s) on your PC are not included", root.skipped);
+                            text: @tr("{n} mod on your PC is not included" | "{n} mods on your PC are not included" % root.skipped);
                             color: Theme.yellow;
                             font-size: 12px;
                             font-family: Theme.font-family;

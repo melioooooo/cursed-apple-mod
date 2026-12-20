@@ -556,7 +556,7 @@ export component StorePage inherits Rectangle {
                 if root.error != "": HorizontalLayout {
                     spacing: 12px;
                     Text {
-                        text: root.error;
+                        text: @tr("GameBanana cannot be reached. Check your connection.");
                         color: Theme.ember.darker(0.3);
                         font-size: 13px;
                         font-family: Theme.font-family;
@@ -652,7 +652,7 @@ export component StorePage inherits Rectangle {
                             }
                         }
                     }
-                    if root.cards.length == 0 && root.ended && !root.loading: VerticalLayout {
+                    if root.cards.length == 0 && root.ended && !root.loading && root.error == "": VerticalLayout {
                         y: 40px;
                         width: grid.width;
                         spacing: 12px;

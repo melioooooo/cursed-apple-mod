@@ -465,11 +465,14 @@ export component Chip inherits Rectangle {
     in property <color> tint: transparent;
     in property <image> icon;
     in property <string> count;
+    // Said on hover when the chip is only an icon.
+    in property <string> tip;
     callback clicked;
 
     property <bool> tinted: tint.alpha > 0;
     height: 28px;
     width: row.preferred-width;
+    z: chip-touch.has-hover ? 10 : 0;
 
     Tilt {
         width: parent.width;
@@ -511,6 +514,22 @@ export component Chip inherits Rectangle {
         mouse-cursor: pointer;
         clicked => {
             root.clicked();
+        }
+    }
+
+    if root.label == "" && root.tip != "" && chip-touch.has-hover: Rectangle {
+        y: root.height + 4px;
+        width: tip-text.preferred-width + 16px;
+        height: 24px;
+        background: Theme.char;
+        tip-text := Text {
+            x: 8px;
+            height: parent.height;
+            text: root.tip;
+            color: Theme.cream;
+            font-size: 11px;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
         }
     }
 }

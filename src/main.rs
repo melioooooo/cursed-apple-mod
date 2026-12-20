@@ -499,6 +499,11 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     };
 
+    if owns_instance && let Some(why) = update::take_failed_install(&std::env::temp_dir()) {
+        log::line(&format!("last app update failed: {why}"));
+        notice = Some(Notice::error("update-failed", ""));
+    }
+
     let version = env!("CARGO_PKG_VERSION").to_string();
     let show_notes = update::should_show(settings.last_seen.as_deref(), &version, first_run);
     let (game, game_notice) = resolve_game(&settings);
@@ -1435,8 +1440,9 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
 /// Open a link or a file with the system's default program.
 fn open_url(url: &str) -> std::io::Result<()> {
     if cfg!(windows) {
-        local::helper("cmd")
-            .args(["/C", "start", "", url])
+        // No shell in between: a `&` in a path or URL cannot split the command.
+        local::helper("rundll32")
+            .args(["url.dll,FileProtocolHandler", url])
             .spawn()?;
     } else {
         std::process::Command::new("xdg-open").arg(url).spawn()?;
@@ -1946,6 +1952,40 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_browse_game({
+        let weak = ui.as_weak();
+        move || {
+            // The folder dialog blocks: keep the window alive while it is open.
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let picked = local::pick_folder(&game::steam_hint());
+                on_ui(&weak, move |ui, app| match picked {
+                    Ok(Some(path)) => {
+                        let found = game::validate(Path::new(&path));
+                        if app.first_run {
+                            match found {
+                                Some(found) => onboarding_game(ui, app, found),
+                                None => onboarding_status(ui, "not-found-at", path),
+                            }
+                        } else {
+                            app.clear_notice();
+                            match found {
+                                Some(found) => switch_game(app, found),
+                                None => app.say_error("not-found-at", path),
+                            }
+                            save_settings(app);
+                            show_settings(&ui.as_weak(), app);
+                        }
+                    }
+                    Ok(None) => {}
+                    Err(local::NoDialog) => {
+                        app.say_error("no-dialog", "");
+                        show_notice(ui, app);
+                    }
+                });
+            });
+        }
+    });
     ui.on_open_log({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -1953,7 +1993,8 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             let file = log::path(&app.cache);
             if let Err(e) = open_url(&file.to_string_lossy()) {
-                app.say_error("open-failed", format!("{}: {e}", file.display()));
+                log::line(&format!("could not open {}: {e}", file.display()));
+                app.say_error("open-failed", file.display().to_string());
                 show_notice(&weak.unwrap(), &app);
             }
         }
@@ -2921,13 +2962,21 @@ fn start_empty_library(ui: &AppWindow, app: &mut App) {
 
 /// Onboarding line under the steps, translated by Slint from its code.
 fn onboarding_status(ui: &AppWindow, code: &str, arg: impl Into<String>) {
+    let arg = arg.into();
+    if !code.is_empty() {
+        log::line(&format!("onboarding: {code} {arg}"));
+    }
     ui.set_onboarding_status(code.into());
-    ui.set_onboarding_arg(arg.into().into());
+    ui.set_onboarding_arg(arg.into());
 }
 
 /// The Share page's export (`export` true) or import error line, as a code.
 fn share_status(ui: &AppWindow, export: bool, code: &str, arg: impl Into<String>) {
-    let arg: slint::SharedString = arg.into().into();
+    let arg: String = arg.into();
+    if !code.is_empty() {
+        log::line(&format!("share: {code} {arg}"));
+    }
+    let arg: slint::SharedString = arg.into();
     if export {
         ui.set_share_export_summary(code.into());
         ui.set_share_export_arg(arg);
@@ -3672,6 +3721,7 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
         .map(|p| p.display().to_string())
         .unwrap_or_default();
     ui.set_game_path(path.into());
+    ui.set_game_hint(game::steam_hint().display().to_string().into());
     ui.set_sidebar_open(!app.settings.sidebar_folded);
     ui.set_language(
         app.settings

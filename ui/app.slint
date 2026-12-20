@@ -319,6 +319,7 @@ export component AppWindow inherits Window {
     callback cfg-select(string);
     callback cfg-apply-focus();
     in-out property <string> game-path: "";
+    in-out property <string> game-hint: "";
     in-out property <string> language: "system";
     in-out property <string> data-path: "";
     in-out property <string> cache-path: "";
@@ -338,10 +339,10 @@ export component AppWindow inherits Window {
         : code == "restored" ? @tr("“{}” restored", arg)
         : code == "updated" ? @tr("{} updated", arg)
         : code == "installed" ? @tr("{} installed", arg)
-        : code == "shared" ? @tr("{} mod(s) shared", arg)
+        : code == "shared" ? @tr("{n} mod shared" | "{n} mods shared" % arg.to-float())
         : code == "imported" ? @tr("Imported {}", arg)
         : code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
-        : code == "import-cancelled" ? @tr("Import cancelled: {} downloaded mod(s) kept", arg)
+        : code == "import-cancelled" ? @tr("Import cancelled: {n} downloaded mod kept" | "Import cancelled: {n} downloaded mods kept" % arg.to-float())
         : code == "updates-unchecked" ? @tr("Could not check your mods for updates. Are you online?")
         : code == "update-failed" ? @tr("The update failed and nothing was changed. Details are in the log.")
         : code == "no-game" ? @tr("Set the Deadlock folder in Settings first.")
@@ -351,35 +352,35 @@ export component AppWindow inherits Window {
         : code == "not-found-at" ? @tr("No Deadlock install at “{}”. Pick the folder that contains game/citadel.", arg)
         : code == "settings-reset" ? @tr("Your settings could not be read: a copy was kept next to them (settings.json.corrupt-…) and defaults are used.")
         : code == "library-reset" ? @tr("Your mod list could not be read: a copy was kept next to it (library.json.corrupt-…).")
-        : code == "addons-failed" ? @tr("Could not update the addons folder: {}", arg)
-        : code == "fps-failed" ? @tr("Could not write the FPS settings: {}", arg)
+        : code == "addons-failed" ? @tr("Could not update the game's mods folder. Details are in the log.")
+        : code == "fps-failed" ? @tr("Could not write the FPS settings. Details are in the log.")
         : code == "fps-written" ? @tr("FPS settings written. Active from the next launch.")
-        : code == "save-failed" ? @tr("Could not save settings: {}", arg)
-        : code == "unplace-failed" ? @tr("Could not take the mods out: {}", arg)
+        : code == "save-failed" ? @tr("Could not save settings. Details are in the log.")
+        : code == "unplace-failed" ? @tr("Could not take the mods out. Details are in the log.")
         : code == "steam-starting" ? @tr("Steam is starting Deadlock.")
-        : code == "steam-failed" ? @tr("Could not start Steam: {}", arg)
+        : code == "steam-failed" ? @tr("Could not start Steam. Details are in the log.")
         : code == "repaired" ? @tr("Repaired.")
-        : code == "repair-failed" ? @tr("Could not repair: {}", arg)
+        : code == "repair-failed" ? @tr("Could not repair. Details are in the log.")
         : code == "unknown-kind" ? @tr("Unknown mod type.")
         : code == "open-failed" ? @tr("Could not open {}", arg)
         : code == "preview-failed" ? @tr("Could not play this preview.")
         : code == "no-dialog" ? @tr("No file dialog found: install kdialog or zenity.")
         : code == "pick-files" ? @tr("Pick at least one file to install.")
-        : code == "enable-failed" ? @tr("Installed, but could not enable: {}", arg)
-        : code == "cursed-failed" ? @tr("Could not write the .cursed file: {}", arg)
-        : code == "config-read-failed" ? @tr("Could not read this config: {}", arg)
+        : code == "enable-failed" ? @tr("Installed, but could not enable it. Details are in the log.")
+        : code == "cursed-failed" ? @tr("Could not write the .cursed file. Details are in the log.")
+        : code == "config-read-failed" ? @tr("Could not read this config. Details are in the log.")
         : code == "share-invalid" ? @tr("This .cursed file cannot be read.")
         : code == "share-too-big" ? @tr("This .cursed file is too large (over 1 MB).")
         : code == "share-too-many-mods" ? @tr("This .cursed file lists more than 200 mods.")
         : code == "share-too-many-files" ? @tr("This .cursed file lists a mod with too many files.")
         : code == "share-too-new" ? @tr("This .cursed file comes from a newer version of the app. Update it first.")
-        : code == "import-problems" ? @tr("Some steps failed: {}", arg)
-        : code == "dmm-taken" ? @tr("Took over {} mod(s) from Deadlock Mod Manager.", arg)
-        : code == "dmm-count" ? @tr("{} mod(s) taken over.", arg)
+        : code == "import-problems" ? @tr("Some steps failed. Details are in the log.")
+        : code == "dmm-taken" ? @tr("Took over {n} mod from Deadlock Mod Manager." | "Took over {n} mods from Deadlock Mod Manager." % arg.to-float())
+        : code == "dmm-count" ? @tr("{n} mod taken over." | "{n} mods taken over." % arg.to-float())
         : code == "no-dmm" ? @tr("No Deadlock Mod Manager install to take over.")
         : code == "dmm-reading" ? @tr("Reading mod names from GameBanana…")
-        : code == "dmm-none-left" ? @tr("No mod files were left to take over. DMM may have removed them.")
-        : code == "dmm-failed" ? @tr("Takeover failed: {}", arg)
+        : code == "dmm-none-left" ? @tr("No mod files were left to take over. Deadlock Mod Manager may have removed them.")
+        : code == "dmm-failed" ? @tr("Takeover failed. Details are in the log.")
         // "failed" and any code without a text: the detail as it is.
         : arg
     }
@@ -455,6 +456,7 @@ export component AppWindow inherits Window {
     in-out property <[FileRow]> detail-files;
     in-out property <bool> detail-installed;
     in-out property <bool> detail-loading;
+    in-out property <bool> detail-offline;
     in-out property <string> detail-downloads;
     in-out property <float> detail-progress: -1;
     in-out property <string> detail-likes;
@@ -474,6 +476,7 @@ export component AppWindow inherits Window {
     callback apply-cfg();
     callback apply-game-path(string);
     callback detect-game();
+    callback browse-game();
     callback set-language(string);
     callback store-search(string);
     callback store-set-sort(int);
@@ -776,6 +779,10 @@ export component AppWindow inherits Window {
                 apply-game-path(path) => {
                     root.apply-game-path(path);
                 }
+                game-hint: root.game-hint;
+                browse-game => {
+                    root.browse-game();
+                }
                 detect-game => {
                     root.detect-game();
                 }
@@ -963,6 +970,7 @@ export component AppWindow inherits Window {
         installed: root.detail-installed;
         updatable: root.detail-updatable;
         loading: root.detail-loading;
+        offline: root.detail-offline;
         audio: root.detail-audio;
         playing: root.detail-playing;
         downloads: root.detail-downloads;
@@ -1120,6 +1128,10 @@ export component AppWindow inherits Window {
         height: root.height;
         has-game: root.onboarding-has-game;
         game-path <=> root.onboarding-path;
+        game-hint: root.game-hint;
+        browse => {
+            root.browse-game();
+        }
         dmm-count: root.onboarding-dmm;
         busy: root.onboarding-busy;
         status: root.say(root.onboarding-status, root.onboarding-arg);

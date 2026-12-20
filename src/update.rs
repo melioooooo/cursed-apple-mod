@@ -12,13 +12,37 @@ use serde::Deserialize;
 const REPO: &str = "https://api.github.com/repos/melioooooo/cursed-apple-mod";
 const SUMS: &str = "SHA256SUMS";
 
-/// Where `/latest` and `/tags/vX` live. `CURSED_UPDATE_API` points the app at
-/// a local mock (dev aid and end-to-end tests), e.g. `http://127.0.0.1:8000`.
+/// Where `/latest` and `/tags/vX` live. In debug builds `CURSED_UPDATE_API`
+/// points the app at a local mock (dev aid and end-to-end tests), e.g.
+/// `http://127.0.0.1:8000`; a published build ignores it.
 fn api_root() -> String {
-    std::env::var("CURSED_UPDATE_API")
-        .unwrap_or_else(|_| format!("{REPO}/releases"))
-        .trim_end_matches('/')
-        .to_string()
+    #[cfg(debug_assertions)]
+    if let Ok(root) = std::env::var("CURSED_UPDATE_API") {
+        return root.trim_end_matches('/').to_string();
+    }
+    format!("{REPO}/releases")
+}
+
+/// Only GitHub may serve an update (the API, the release page, the
+/// downloads). A debug build with a mock API accepts any host.
+fn trusted_host(url: &str) -> bool {
+    #[cfg(debug_assertions)]
+    if std::env::var_os("CURSED_UPDATE_API").is_some() {
+        return true;
+    }
+    // The tests' own mock servers.
+    #[cfg(test)]
+    if url.starts_with("http://127.0.0.1:") {
+        return true;
+    }
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    // A `user@host` or `host:port` form is never one of GitHub's.
+    ["github.com", "githubusercontent.com"]
+        .iter()
+        .any(|ok| host == *ok || host.ends_with(&format!(".{ok}")))
 }
 
 /// The raw binary attached to releases for this platform (the one the
@@ -65,6 +89,9 @@ fn find_asset(assets: &[Asset], name: &str) -> Option<String> {
 /// The newest release as an [`Offer`] when it is newer than `current`, or
 /// `None`. Network or parse failures just mean "nothing new".
 pub fn latest() -> Option<Offer> {
+    if !trusted_host(&api_root()) {
+        return None;
+    }
     let text = crate::gamebanana::agent()
         .get(&format!("{}/latest", api_root()))
         .header("Accept", "application/vnd.github+json")
@@ -362,6 +389,9 @@ pub fn download(
         .sums_url
         .as_deref()
         .ok_or("the release has no checksum file")?;
+    if !trusted_host(asset_url) || !trusted_host(sums_url) {
+        return Err("the update is not hosted on GitHub".into());
+    }
     let sums = crate::gamebanana::agent()
         .get(sums_url)
         .header("Accept", "application/octet-stream")
@@ -483,6 +513,21 @@ fn spawn_restart_linux(exe: &Path, pid: u32) -> Result<(), String> {
         .map_err(|e| format!("could not restart the app: {e}"))
 }
 
+/// What a failed Windows update left in `dir` (the script runs after the app
+/// has quit, so this is the next launch's job). The file is removed.
+pub fn take_failed_install(dir: &Path) -> Option<String> {
+    let mut found = None;
+    for entry in fs::read_dir(dir).ok()?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("cursed-apple-mod-update-") && name.ends_with(".err") {
+            let text = fs::read_to_string(entry.path()).unwrap_or_default();
+            let _ = fs::remove_file(entry.path());
+            found = found.or(Some(text.trim().to_string()));
+        }
+    }
+    found
+}
+
 /// Windows refuses to overwrite a running `.exe`: a hidden PowerShell script
 /// waits for this process to exit, moves the download into place and starts
 /// it. On failure it leaves the error next to the script (and the old exe is
@@ -542,6 +587,35 @@ mod tests {
         assert!(!is_newer("v0.1.4", "0.1.5"));
         assert!(!is_newer("nightly", "0.1.5"));
         assert!(!is_newer("v0.2", "0.1.5"));
+    }
+
+    #[test]
+    fn only_github_hosts_may_serve_an_update() {
+        assert!(trusted_host("https://api.github.com/repos/a/b/releases"));
+        assert!(trusted_host(
+            "https://github.com/a/b/releases/download/v1/x"
+        ));
+        assert!(trusted_host("https://objects.githubusercontent.com/x?y=1"));
+        assert!(!trusted_host("http://github.com/x"));
+        assert!(!trusted_host("https://evilgithub.com/x"));
+        assert!(!trusted_host("https://github.com.evil.test/x"));
+        assert!(!trusted_host("https://github.com@evil.test/x"));
+        assert!(!trusted_host("https://example.test/x"));
+    }
+
+    #[test]
+    fn a_failed_install_is_reported_once() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert_eq!(take_failed_install(tmp.path()), None);
+        fs::write(tmp.path().join("other.err"), "x").unwrap();
+        let err = tmp.path().join("cursed-apple-mod-update-42.err");
+        fs::write(&err, "Access denied\r\n").unwrap();
+        assert_eq!(
+            take_failed_install(tmp.path()).as_deref(),
+            Some("Access denied")
+        );
+        assert!(!err.exists());
+        assert_eq!(take_failed_install(tmp.path()), None);
     }
 
     #[test]

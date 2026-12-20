@@ -47,6 +47,19 @@ export global Theme {
     out property <string> font-label: "VALVE Pulp";
 }
 
+/// Our FPS levels, named in the player's language. Community configs are
+/// names of people and pass through.
+export global StopName {
+    pure public function of(label: string) -> string {
+        if (label == "Pretty") { return @tr("Pretty"); }
+        if (label == "Balanced") { return @tr("Balanced"); }
+        if (label == "Lean") { return @tr("Lean"); }
+        if (label == "Sweaty") { return @tr("Sweaty"); }
+        if (label == "Potato") { return @tr("Potato"); }
+        return label;
+    }
+}
+
 /// Mod types: one colour and one game icon each, the same everywhere.
 export global Kinds {
     pure public function color(id: string) -> color {

@@ -453,7 +453,8 @@ fn fetch(ui: &AppWindow, app: &mut App) {
                 Err(e) => {
                     // Stop asking until "Retry" or the filters change.
                     ui.set_store_ended(true);
-                    ui.set_store_error(format!("GameBanana: {e}").into());
+                    crate::log::line(&format!("store: GameBanana: {e}"));
+                    ui.set_store_error("offline".into());
                 }
             }
         });
@@ -720,6 +721,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     app.store.checked.clear();
     ui.set_detail_progress(-1.0);
     let summary = app.store.summaries.iter().find(|s| s.id == id);
+    let known = summary.is_some();
     ui.set_detail_name(summary.map(|s| s.name.as_str()).unwrap_or_default().into());
     ui.set_detail_author(
         summary
@@ -729,6 +731,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     );
     ui.set_detail_category(summary.map(category_line).unwrap_or_default().into());
     ui.set_detail_text("".into());
+    ui.set_detail_offline(false);
     ui.set_detail_images(ModelRc::default());
     ui.set_detail_big(Default::default());
     ui.set_detail_files(ModelRc::default());
@@ -745,6 +748,11 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     let installed = app.lib.mods.iter().find(
         |m| matches!(m.source, crate::library::Source::GameBanana { mod_id, .. } if mod_id == id),
     );
+    // An installed mod keeps its name and picture from the library.
+    let library_picture = installed.and_then(|m| m.image.clone());
+    if !known && let Some(m) = installed {
+        ui.set_detail_name(m.name.as_str().into());
+    }
     crate::sheet_mod(ui, app, installed);
     ui.set_detail_open(true);
 
@@ -753,10 +761,16 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
         let profile = match gamebanana::profile(id) {
             Ok(p) => p,
             Err(e) => {
+                crate::log::line(&format!("mod {id}: GameBanana: {e}"));
                 return on_ui(&weak, move |ui, app| {
                     if app.store.detail == detail {
                         ui.set_detail_loading(false);
-                        ui.set_detail_text(format!("GameBanana: {e}").into());
+                        ui.set_detail_offline(true);
+                        let picture = library_picture
+                            .and_then(|url| app.pictures.borrow().get(&url).cloned());
+                        if let Some(picture) = picture {
+                            ui.set_detail_images(ModelRc::new(VecModel::from(vec![picture])));
+                        }
                     }
                 });
             }
@@ -1340,7 +1354,8 @@ fn check_updates(ui: &AppWindow, app: &App) {
             }
             if failed == mods.len() {
                 if app.notice.is_none() {
-                    app.say_error("updates-unchecked", "");
+                    // Not an error to dismiss: it goes by itself.
+                    app.say_code("updates-unchecked", "");
                     crate::show_notice(ui, app);
                 }
             } else if failed > 0 {

@@ -48,6 +48,8 @@ export component SettingsPage inherits Rectangle {
     in-out property <bool> advanced: false;
     callback open-log;
     callback apply-game-path(string);
+    in property <string> game-hint: "";
+    callback browse-game;
     callback detect-game;
     callback set-language(string);
 
@@ -86,6 +88,12 @@ export component SettingsPage inherits Rectangle {
                 }
             }
             ActionButton {
+                label: @tr("Browse…");
+                clicked => {
+                    root.browse-game();
+                }
+            }
+            ActionButton {
                 label: @tr("Detect again");
                 clicked => {
                     root.detect-game();
@@ -94,7 +102,7 @@ export component SettingsPage inherits Rectangle {
         }
 
         Text {
-            text: @tr("Leave empty to detect through Steam. The addons folder and the game's files are updated only when a folder is set.");
+            text: @tr("Leave empty to find the game through Steam. Usually: {}", root.game-hint);
             color: Theme.muted;
             font-size: 12px;
             font-family: Theme.font-family;

@@ -80,13 +80,51 @@ pub fn pick_file() -> Result<Option<String>, NoDialog> {
     pick_file_with(&["vpk", "zip", "7z", "rar"])
 }
 
+/// Run a dialog program: `None` when it does not exist, `Some(None)` when
+/// cancelled, `Some(Some(path))` when something was picked.
+fn run_dialog(program: &str, args: &[&str]) -> Option<Option<String>> {
+    let out = helper(program).args(args).output().ok()?;
+    let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    Some((out.status.success() && !path.is_empty()).then_some(path))
+}
+
+/// Folder dialog (the game folder), started in `start` when it exists.
+pub fn pick_folder(start: &Path) -> Result<Option<String>, NoDialog> {
+    if cfg!(windows) {
+        let escaped = start.display().to_string().replace('\'', "''");
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+            $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
+            $d.SelectedPath = '{escaped}'; \
+            if ($d.ShowDialog() -eq 'OK') {{ $d.SelectedPath }}"
+        );
+        return run_dialog("powershell", &["-NoProfile", "-STA", "-Command", &script])
+            .ok_or(NoDialog);
+    }
+    let start = format!("{}/", start.display());
+    run_dialog("kdialog", &["--getexistingdirectory", &start])
+        .or_else(|| {
+            run_dialog(
+                "zenity",
+                &[
+                    "--file-selection",
+                    "--directory",
+                    &format!("--filename={start}"),
+                ],
+            )
+        })
+        .ok_or(NoDialog)
+}
+
+/// zenity wants `--file-filter "Name | *.a *.b"`; without a name and a bar
+/// some versions let nothing through.
+fn zenity_filter(patterns: &[String]) -> String {
+    format!("Mods | {}", patterns.join(" "))
+}
+
 /// Open dialog restricted to the given extensions (no leading dot).
 pub fn pick_file_with(filter: &[&str]) -> Result<Option<String>, NoDialog> {
-    let run = |program: &str, args: &[&str]| {
-        let out = helper(program).args(args).output().ok()?;
-        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        Some((out.status.success() && !path.is_empty()).then_some(path))
-    };
+    let run = run_dialog;
     let patterns: Vec<String> = filter.iter().map(|ext| format!("*.{ext}")).collect();
     if cfg!(windows) {
         let script = format!(
@@ -99,7 +137,7 @@ pub fn pick_file_with(filter: &[&str]) -> Result<Option<String>, NoDialog> {
         return run("powershell", &["-NoProfile", "-STA", "-Command", &script]).ok_or(NoDialog);
     }
     let kdialog_filter = patterns.join(" ");
-    let zenity_filter = patterns.join(" ");
+    let zenity_filter = zenity_filter(&patterns);
     // The first dialog tool that exists answers, cancel included.
     run("kdialog", &["--getopenfilename", ".", &kdialog_filter])
         .or_else(|| {
@@ -114,11 +152,7 @@ pub fn pick_file_with(filter: &[&str]) -> Result<Option<String>, NoDialog> {
 /// "Save as" dialog, started at `default_name` in the Downloads folder.
 /// `Ok(None)` when cancelled.
 pub fn save_file(default_name: &str) -> Result<Option<String>, NoDialog> {
-    let run = |program: &str, args: &[&str]| {
-        let out = helper(program).args(args).output().ok()?;
-        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        Some((out.status.success() && !path.is_empty()).then_some(path))
-    };
+    let run = run_dialog;
     if cfg!(windows) {
         let escaped = default_name.replace('\'', "''");
         let script = format!(
@@ -142,7 +176,7 @@ pub fn save_file(default_name: &str) -> Result<Option<String>, NoDialog> {
                     "--save",
                     "--confirm-overwrite",
                     "--file-filter",
-                    "*.cursed",
+                    "Cursed | *.cursed",
                     &filter,
                 ],
             )
@@ -153,6 +187,12 @@ pub fn save_file(default_name: &str) -> Result<Option<String>, NoDialog> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zenity_filter_has_a_name_and_a_bar() {
+        let patterns = ["*.vpk".to_string(), "*.zip".to_string()];
+        assert_eq!(zenity_filter(&patterns), "Mods | *.vpk *.zip");
+    }
 
     #[test]
     fn cleans_pasted_paths() {

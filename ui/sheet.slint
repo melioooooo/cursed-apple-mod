@@ -56,6 +56,8 @@ export component ModSheet inherits Rectangle {
     in property <bool> installed;
     in property <bool> updatable;
     in property <bool> loading;
+    // GameBanana could not be reached: the page shows what the library knows.
+    in property <bool> offline;
     in property <bool> audio;
     in property <bool> playing;
     in property <string> downloads;
@@ -199,7 +201,7 @@ export component ModSheet inherits Rectangle {
                         }
                     }
                 }
-                if root.loading || root.text != "": Text {
+                if root.loading || root.offline || root.text != "": Text {
                     text: @tr("About").to-uppercase();
                     color: Theme.cream;
                     font-size: 16px;
@@ -216,6 +218,13 @@ export component ModSheet inherits Rectangle {
                             color: Theme.mute;
                             font-size: 14px;
                             font-family: Theme.font-family;
+                        }
+                        if root.offline: Text {
+                            text: @tr("GameBanana cannot be reached. Check your connection.");
+                            color: Theme.mute;
+                            font-size: 14px;
+                            font-family: Theme.font-family;
+                            wrap: word-wrap;
                         }
                         if root.text != "": Text {
                             text: root.text;

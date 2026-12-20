@@ -512,7 +512,7 @@ export component LibraryPage inherits Rectangle {
                             height: 30px;
                             background: Theme.black;
                             active := Text {
-                                text: @tr("{} active", root.on).to-uppercase();
+                                text: @tr("{n} active" | "{n} active" % root.on).to-uppercase();
                                 color: Theme.cyan;
                                 font-size: 11px;
                                 font-weight: 800;
@@ -525,13 +525,13 @@ export component LibraryPage inherits Rectangle {
             }
 
             if root.updates-auto > 0: Alert {
-                text: @tr("{} mod(s) have an update.", root.updates-auto);
+                text: @tr("{n} mod has an update." | "{n} mods have an update." % root.updates-auto);
                 tone: Theme.yellow;
                 action: @tr("Update all");
                 act => { root.update-all(); }
             }
             if root.updates-choose > 0: Alert {
-                text: @tr("{} mod(s) need you to choose a new version.", root.updates-choose);
+                text: @tr("{n} mod needs you to choose a new version." | "{n} mods need you to choose a new version." % root.updates-choose);
                 tone: Theme.yellow;
                 action: "";
                 act => { }
@@ -546,6 +546,7 @@ export component LibraryPage inherits Rectangle {
                     alignment: start;
                     for k[i] in root.split-kinds ? Kinds.all-first : Kinds.all: Chip {
                         label: root.compact ? "" : Kinds.name(k);
+                        tip: Kinds.name(k);
                         icon: Kinds.icon(k);
                         tint: Kinds.color(k);
                         current: root.kind == k;
@@ -561,6 +562,7 @@ export component LibraryPage inherits Rectangle {
                     alignment: start;
                     for k in Kinds.all-rest: Chip {
                         label: root.compact ? "" : Kinds.name(k);
+                        tip: Kinds.name(k);
                         icon: Kinds.icon(k);
                         tint: Kinds.color(k);
                         current: root.kind == k;

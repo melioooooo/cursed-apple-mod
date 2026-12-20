@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { StopName, Theme } from "theme.slint";
 import { ActionButton, Chip, Diamond, DoubleRule, SectionLabel, TextField } from "widgets.slint";
 import { CfgStop } from "cfg.slint";
 
@@ -14,7 +14,9 @@ export component OnboardingOverlay inherits Rectangle {
     in property <image> wordmark;
     in property <[CfgStop]> fps-stops;
     in property <string> fps-picked;
+    in property <string> game-hint: "";
     callback detect();
+    callback browse();
     callback use-path(string);
     callback takeover();
     callback select-fps(string);
@@ -97,7 +99,7 @@ export component OnboardingOverlay inherits Rectangle {
                     }
                     Text {
                         text: root.has-game ? root.game-path
-                            : @tr("Steam did not tell us. Pick the Deadlock folder, the one with the game folder inside.");
+                            : @tr("Steam did not tell us. Pick the Deadlock folder, the one with the game folder inside. Usually: {}", root.game-hint);
                         color: Theme.muted;
                         font-size: 13px;
                         font-family: Theme.font-family;
@@ -130,6 +132,13 @@ export component OnboardingOverlay inherits Rectangle {
                             }
                         }
                         ActionButton {
+                            label: @tr("Browse…");
+                            active: !root.busy;
+                            clicked => {
+                                root.browse();
+                            }
+                        }
+                        ActionButton {
                             label: @tr("Detect");
                             active: !root.busy;
                             clicked => {
@@ -144,7 +153,7 @@ export component OnboardingOverlay inherits Rectangle {
                     spacing: Theme.space-m;
                     Text {
                         text: root.dmm-count > 0
-                            ? @tr("You already have {} mod(s) from Deadlock Mod Manager.", root.dmm-count)
+                            ? @tr("You already have {n} mod from Deadlock Mod Manager." | "You already have {n} mods from Deadlock Mod Manager." % root.dmm-count)
                             : @tr("Your mods are here, in My mods.");
                         color: Theme.ink;
                         font-size: 20px;
@@ -162,7 +171,7 @@ export component OnboardingOverlay inherits Rectangle {
                     if root.dmm-count > 0: HorizontalLayout {
                         alignment: start;
                         ActionButton {
-                            label: @tr("Bring {} mod(s) here", root.dmm-count);
+                            label: @tr("Bring {n} mod here" | "Bring {n} mods here" % root.dmm-count);
                             primary: true;
                             active: !root.busy;
                             clicked => {
@@ -204,7 +213,7 @@ export component OnboardingOverlay inherits Rectangle {
                         for stop in root.fps-stops: HorizontalLayout {
                             padding-right: stop.community ? 0 : 6px;
                             if !stop.community: Chip {
-                                label: stop.label;
+                                label: StopName.of(stop.label);
                                 current: root.fps-picked == stop.id;
                                 clicked => {
                                     root.select-fps(stop.id);

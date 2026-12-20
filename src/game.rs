@@ -100,6 +100,29 @@ pub fn steam_roots() -> Vec<PathBuf> {
     dedupe(roots)
 }
 
+/// Where Deadlock usually is, for the "pick the folder" hints: under the
+/// Steam folder that exists, else under the platform's usual one.
+pub fn steam_hint() -> PathBuf {
+    let usual = if cfg!(windows) {
+        PathBuf::from(r"C:\Program Files (x86)\Steam")
+    } else {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default()
+            .join(".local/share/Steam")
+    };
+    hint_in(&steam_roots(), usual)
+}
+
+fn hint_in(roots: &[PathBuf], usual: PathBuf) -> PathBuf {
+    let steam = roots
+        .iter()
+        .find(|root| root.join("steamapps").is_dir())
+        .cloned()
+        .unwrap_or(usual);
+    steam.join("steamapps").join("common").join("Deadlock")
+}
+
 /// Shown when a change is refused because the game has its files open.
 pub const RUNNING: &str = "Deadlock is running: close it to change your mods.";
 
@@ -252,6 +275,18 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn hint_follows_the_steam_folder_that_exists() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("Steam");
+        std::fs::create_dir_all(real.join("steamapps")).unwrap();
+        let usual = tmp.path().join("usual");
+        let ends = Path::new("steamapps/common/Deadlock");
+        let roots = [tmp.path().join("none"), real.clone()];
+        assert_eq!(hint_in(&roots, usual.clone()), real.join(ends));
+        assert_eq!(hint_in(&[], usual.clone()), usual.join(ends));
+    }
 
     #[test]
     fn reads_steam_manifest() {

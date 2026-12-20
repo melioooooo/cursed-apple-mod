@@ -1,4 +1,4 @@
-import { Theme } from "theme.slint";
+import { StopName, Theme } from "theme.slint";
 import { TextEdit } from "std-widgets.slint";
 import { ActionButton, Chip, Diamond, PageTitle, SectionLabel, SmoothFlick } from "widgets.slint";
 
@@ -47,7 +47,7 @@ component Track inherits Rectangle {
             y: 4px;
             width: parent.width;
             horizontal-alignment: center;
-            text: stop.label.to-lowercase();
+            text: StopName.of(stop.label).to-lowercase();
             color: parent.chosen ? Theme.accent : (touch.has-hover ? Theme.ink : Theme.muted);
             font-size: 13px;
             font-family: Theme.font-label;
@@ -70,7 +70,7 @@ component Track inherits Rectangle {
             y: parent.height - self.height;
             width: parent.width;
             horizontal-alignment: center;
-            text: stop.label;
+            text: StopName.of(stop.label);
             color: parent.chosen ? Theme.accent : (touch.has-hover ? Theme.ink : Theme.muted);
             font-size: 12px;
             font-weight: 700;
@@ -213,7 +213,7 @@ export component CfgPage inherits Rectangle {
                             horizontal-stretch: 1;
                             spacing: 2px;
                             Text {
-                                text: (root.picked == "" ? @tr("Off") : root.picked-name)
+                                text: (root.picked == "" ? @tr("Off") : StopName.of(root.picked-name))
                                     + (root.count > 0 ? " · " + @tr("{} settings", root.count) : "");
                                 color: Theme.ink;
                                 font-size: 20px;
@@ -351,7 +351,7 @@ export component CfgPage inherits Rectangle {
                 }
 
                 ActionButton {
-                    label: root.picked == root.active ? @tr("In use") : @tr("Apply");
+                    label: root.picked == root.active ? @tr("Applied") : @tr("Apply");
                     primary: root.picked != root.active;
                     active: root.picked != root.active && !root.loading;
                     clicked => {

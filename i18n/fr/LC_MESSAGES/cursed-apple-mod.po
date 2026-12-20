@@ -70,6 +70,9 @@ msgstr "Chemin du dossier Deadlock"
 msgid "Use path"
 msgstr "Utiliser"
 
+msgid "Browse…"
+msgstr "Parcourir…"
+
 msgid "Detect"
 msgstr "Détecter"
 
@@ -82,8 +85,8 @@ msgstr "Chemin du dossier Deadlock (game/citadel)"
 msgid "Detect again"
 msgstr "Détecter à nouveau"
 
-msgid "Leave empty to detect through Steam. The addons folder and the game's files are updated only when a folder is set."
-msgstr "Laisse vide pour détecter via Steam. Le dossier addons et les fichiers du jeu ne sont mis à jour que si un dossier est choisi."
+msgid "Leave empty to find the game through Steam. Usually: {}"
+msgstr "Laisse vide pour trouver le jeu via Steam. En général : {}"
 
 msgid "LANGUAGE"
 msgstr "LANGUE"
@@ -118,8 +121,10 @@ msgstr "Ton profil actuel est enregistré dans le fichier de ton choix."
 msgid "Send my setup"
 msgstr "Envoyer ma config"
 
-msgid "{} mod(s) on your PC are not included"
-msgstr "{} mod(s) de ton PC ne sont pas inclus"
+msgid "{n} mod on your PC is not included"
+msgid_plural "{n} mods on your PC are not included"
+msgstr[0] "{n} mod de ton PC n'est pas inclus"
+msgstr[1] "{n} mods de ton PC ne sont pas inclus"
 
 msgid "LOAD A FRIEND'S SETUP"
 msgstr "CHARGER LA CONFIG D'UN POTE"
@@ -166,8 +171,8 @@ msgstr "FPS"
 msgid "The file of “{}” is damaged or missing. Repair switches the mod off."
 msgstr "Le fichier de « {} » est abîmé ou manquant. Réparer désactive ce mod."
 
-msgid "The addons folder no longer matches your mods."
-msgstr "Le dossier addons ne correspond plus à tes mods."
+msgid "The game's mods folder no longer matches your mods."
+msgstr "Le dossier de mods du jeu ne correspond plus à tes mods."
 
 msgid "The game no longer loads mods, probably after an update."
 msgstr "Le jeu ne charge plus les mods, sans doute après une mise à jour."
@@ -181,11 +186,11 @@ msgstr "Une mise à jour du jeu a effacé tes réglages FPS."
 msgid "Deadlock Mod Manager still manages this folder: keep it closed."
 msgstr "Deadlock Mod Manager gère encore ce dossier : garde-le fermé."
 
-msgid "Another program's file overrides these mods, remove it from the addons folder: {}"
-msgstr "Un fichier d'un autre programme écrase ces mods, retire-le du dossier addons : {}"
+msgid "Another program's file overrides these mods, remove it from the game's mods folder: {}"
+msgstr "Un fichier d'un autre programme écrase ces mods, retire-le du dossier de mods du jeu : {}"
 
-msgid "“{}” holds no file the game reads: its VPK is packed in the wrong folder."
-msgstr "« {} » ne contient aucun fichier que le jeu lit : son VPK est rangé dans le mauvais dossier."
+msgid "“{}” holds no file the game reads: its mod file is packed in the wrong folder."
+msgstr "« {} » ne contient aucun fichier que le jeu lit : son fichier de mod est rangé dans le mauvais dossier."
 
 msgid "Partly hidden by {}"
 msgstr "En partie masqué par {}"
@@ -204,8 +209,8 @@ msgid_plural "{n} mods are older than the last game update: check them in game."
 msgstr[0] "{n} mod est plus ancien que la dernière mise à jour du jeu : vérifie-le en jeu."
 msgstr[1] "{n} mods sont plus anciens que la dernière mise à jour du jeu : vérifie-les en jeu."
 
-msgid "Point me to the game folder in Settings."
-msgstr "Indique-moi le dossier du jeu dans les Réglages."
+msgid "Point me to the game folder in Settings. Steam keeps it in steamapps/common/Deadlock."
+msgstr "Indique-moi le dossier du jeu dans les Réglages. Steam le garde dans steamapps/common/Deadlock."
 
 msgid "Something needs fixing first. Repair never deletes your files."
 msgstr "Il y a quelque chose à régler d'abord. Réparer ne supprime jamais tes fichiers."
@@ -386,8 +391,23 @@ msgstr "PLUS JOLI"
 msgid "MORE FRAMES"
 msgstr "PLUS FLUIDE"
 
-msgid "In use"
-msgstr "Utilisé"
+msgid "Applied"
+msgstr "Appliqué"
+
+msgid "Pretty"
+msgstr "Joli"
+
+msgid "Balanced"
+msgstr "Équilibré"
+
+msgid "Lean"
+msgstr "Léger"
+
+msgid "Sweaty"
+msgstr "Compétitif"
+
+msgid "Potato"
+msgstr "Patate"
 
 msgid "Reading this config from GameBanana…"
 msgstr "Je lis cette config sur GameBanana…"
@@ -410,14 +430,16 @@ msgstr "Deadlock est installé, tout est prêt."
 msgid "Where is Deadlock installed?"
 msgstr "Où est installé Deadlock ?"
 
-msgid "Steam did not tell us. Pick the Deadlock folder, the one with the game folder inside."
-msgstr "Steam ne nous l'a pas dit. Choisis le dossier Deadlock, celui qui contient le dossier game."
+msgid "Steam did not tell us. Pick the Deadlock folder, the one with the game folder inside. Usually: {}"
+msgstr "Steam ne nous l'a pas dit. Choisis le dossier Deadlock, celui qui contient le dossier game. En général : {}"
 
 msgid "Use another folder"
 msgstr "Utiliser un autre dossier"
 
-msgid "You already have {} mod(s) from Deadlock Mod Manager."
-msgstr "Tu as déjà {} mod(s) de Deadlock Mod Manager."
+msgid "You already have {n} mod from Deadlock Mod Manager."
+msgid_plural "You already have {n} mods from Deadlock Mod Manager."
+msgstr[0] "Tu as déjà {n} mod venant de Deadlock Mod Manager."
+msgstr[1] "Tu as déjà {n} mods venant de Deadlock Mod Manager."
 
 msgid "Your mods are here, in My mods."
 msgstr "Tes mods sont là, dans Mes mods."
@@ -425,8 +447,10 @@ msgstr "Tes mods sont là, dans Mes mods."
 msgid "Bring them here to manage everything in one place. Close Deadlock Mod Manager first: while open, it can undo the changes."
 msgstr "Récupère-les ici pour tout gérer au même endroit. Ferme d'abord Deadlock Mod Manager : ouvert, il peut annuler les changements."
 
-msgid "Bring {} mod(s) here"
-msgstr "Récupérer {} mod(s)"
+msgid "Bring {n} mod here"
+msgid_plural "Bring {n} mods here"
+msgstr[0] "Amener {n} mod ici"
+msgstr[1] "Amener {n} mods ici"
 
 msgid "Prettier or faster?"
 msgstr "Plus beau ou plus fluide ?"
@@ -549,8 +573,10 @@ msgstr "{0}/{1}"
 msgid "more active"
 msgstr "autres actifs"
 
-msgid "{} active"
-msgstr "{} actif(s)"
+msgid "{n} active"
+msgid_plural "{n} active"
+msgstr[0] "{n} actif"
+msgstr[1] "{n} actifs"
 
 msgid "Active"
 msgstr "Actifs"
@@ -612,6 +638,9 @@ msgstr "Téléchargés"
 msgid "Newest"
 msgstr "Récents"
 
+msgid "GameBanana cannot be reached. Check your connection."
+msgstr "GameBanana est injoignable. Vérifie ta connexion."
+
 msgid "Nothing on the counter"
 msgstr "Rien sur le comptoir"
 
@@ -633,11 +662,15 @@ msgstr "Nouveaux fichiers sur GameBanana : choisis le tien."
 msgid "Update all"
 msgstr "Tout mettre à jour"
 
-msgid "{} mod(s) have an update."
-msgstr "{} mod(s) ont une mise à jour."
+msgid "{n} mod has an update."
+msgid_plural "{n} mods have an update."
+msgstr[0] "{n} mod a une mise à jour."
+msgstr[1] "{n} mods ont une mise à jour."
 
-msgid "{} mod(s) need you to choose a new version."
-msgstr "{} mod(s) demandent de choisir une nouvelle version."
+msgid "{n} mod needs you to choose a new version."
+msgid_plural "{n} mods need you to choose a new version."
+msgstr[0] "{n} mod demande que tu choisisses une nouvelle version."
+msgstr[1] "{n} mods demandent que tu choisisses une nouvelle version."
 
 msgid "Choose a new version"
 msgstr "Choisir la nouvelle version"
@@ -690,14 +723,18 @@ msgstr "« {} » restauré"
 msgid "{} updated"
 msgstr "{} mis à jour"
 
-msgid "{} mod(s) shared"
-msgstr "{} mod(s) partagés"
+msgid "{n} mod shared"
+msgid_plural "{n} mods shared"
+msgstr[0] "{n} mod partagé"
+msgstr[1] "{n} mods partagés"
 
 msgid "Imported {}"
 msgstr "Importé : {}"
 
-msgid "Import cancelled: {} downloaded mod(s) kept"
-msgstr "Import annulé : {} mod(s) téléchargé(s) conservé(s)"
+msgid "Import cancelled: {n} downloaded mod kept"
+msgid_plural "Import cancelled: {n} downloaded mods kept"
+msgstr[0] "Import annulé : {n} mod téléchargé gardé"
+msgstr[1] "Import annulé : {n} mods téléchargés gardés"
 
 msgid "Search my mods"
 msgstr "Chercher dans mes mods"
@@ -744,8 +781,8 @@ msgstr "GameBanana met du temps à répondre, on attend encore…"
 msgid "Deadlock was updated: your mods and FPS settings were put back."
 msgstr "Deadlock a été mis à jour : tes mods et tes réglages FPS ont été remis en place."
 
-msgid "A game update changed gameinfo.gi in a way this version cannot patch: mods are off for now. Look for an app update."
-msgstr "Une mise à jour du jeu a changé gameinfo.gi d'une façon que cette version ne sait pas corriger : les mods sont coupés pour l'instant. Cherche une mise à jour de l'appli."
+msgid "A game update changed a game file in a way this version cannot handle: mods are off for now. Look for an app update."
+msgstr "Une mise à jour du jeu a changé un fichier du jeu d'une façon que cette version ne gère pas : les mods sont coupés pour l'instant. Cherche une mise à jour de l'appli."
 
 msgid "Steam is updating Deadlock: wait for it to finish, mods are put back when you play."
 msgstr "Steam met Deadlock à jour : attends la fin, les mods seront remis en place quand tu joueras."
@@ -792,32 +829,32 @@ msgstr "Tes réglages étaient illisibles : une copie est gardée à côté (set
 msgid "Your mod list could not be read: a copy was kept next to it (library.json.corrupt-…)."
 msgstr "Ta liste de mods était illisible : une copie est gardée à côté (library.json.corrupt-…)."
 
-msgid "Could not update the addons folder: {}"
-msgstr "Impossible de mettre à jour le dossier addons : {}"
+msgid "Could not update the game's mods folder. Details are in the log."
+msgstr "Impossible de mettre à jour le dossier de mods du jeu. Les détails sont dans le journal."
 
-msgid "Could not write the FPS settings: {}"
-msgstr "Impossible d'écrire les réglages FPS : {}"
+msgid "Could not write the FPS settings. Details are in the log."
+msgstr "Impossible d'écrire les réglages FPS. Les détails sont dans le journal."
 
 msgid "FPS settings written. Active from the next launch."
 msgstr "Réglages FPS enregistrés. Actifs au prochain lancement."
 
-msgid "Could not save settings: {}"
-msgstr "Impossible d'enregistrer les réglages : {}"
+msgid "Could not save settings. Details are in the log."
+msgstr "Impossible d'enregistrer les réglages. Les détails sont dans le journal."
 
-msgid "Could not take the mods out: {}"
-msgstr "Impossible de retirer les mods : {}"
+msgid "Could not take the mods out. Details are in the log."
+msgstr "Impossible de retirer les mods. Les détails sont dans le journal."
 
 msgid "Steam is starting Deadlock."
 msgstr "Steam lance Deadlock."
 
-msgid "Could not start Steam: {}"
-msgstr "Impossible de lancer Steam : {}"
+msgid "Could not start Steam. Details are in the log."
+msgstr "Impossible de lancer Steam. Les détails sont dans le journal."
 
 msgid "Repaired."
 msgstr "Réparé."
 
-msgid "Could not repair: {}"
-msgstr "Réparation impossible : {}"
+msgid "Could not repair. Details are in the log."
+msgstr "Réparation impossible. Les détails sont dans le journal."
 
 msgid "Unknown mod type."
 msgstr "Type de mod inconnu."
@@ -831,14 +868,14 @@ msgstr "Impossible de lire cet aperçu."
 msgid "Pick at least one file to install."
 msgstr "Choisis au moins un fichier à installer."
 
-msgid "Installed, but could not enable: {}"
-msgstr "Installé, mais impossible de l'activer : {}"
+msgid "Installed, but could not enable it. Details are in the log."
+msgstr "Installé, mais impossible de l'activer. Les détails sont dans le journal."
 
-msgid "Could not write the .cursed file: {}"
-msgstr "Impossible d'écrire le fichier .cursed : {}"
+msgid "Could not write the .cursed file. Details are in the log."
+msgstr "Impossible d'écrire le fichier .cursed. Les détails sont dans le journal."
 
-msgid "Could not read this config: {}"
-msgstr "Impossible de lire cette config : {}"
+msgid "Could not read this config. Details are in the log."
+msgstr "Impossible de lire cette config. Les détails sont dans le journal."
 
 msgid "This .cursed file cannot be read."
 msgstr "Ce fichier .cursed est illisible."
@@ -846,14 +883,18 @@ msgstr "Ce fichier .cursed est illisible."
 msgid "This .cursed file comes from a newer version of the app. Update it first."
 msgstr "Ce fichier .cursed vient d'une version plus récente de l'appli. Mets-la à jour d'abord."
 
-msgid "Some steps failed: {}"
-msgstr "Certaines étapes ont échoué : {}"
+msgid "Some steps failed. Details are in the log."
+msgstr "Certaines étapes ont échoué. Les détails sont dans le journal."
 
-msgid "Took over {} mod(s) from Deadlock Mod Manager."
-msgstr "{} mod(s) repris de Deadlock Mod Manager."
+msgid "Took over {n} mod from Deadlock Mod Manager."
+msgid_plural "Took over {n} mods from Deadlock Mod Manager."
+msgstr[0] "{n} mod repris de Deadlock Mod Manager."
+msgstr[1] "{n} mods repris de Deadlock Mod Manager."
 
-msgid "{} mod(s) taken over."
-msgstr "{} mod(s) repris."
+msgid "{n} mod taken over."
+msgid_plural "{n} mods taken over."
+msgstr[0] "{n} mod repris."
+msgstr[1] "{n} mods repris."
 
 msgid "No Deadlock Mod Manager install to take over."
 msgstr "Aucune installation de Deadlock Mod Manager à reprendre."
@@ -861,11 +902,11 @@ msgstr "Aucune installation de Deadlock Mod Manager à reprendre."
 msgid "Reading mod names from GameBanana…"
 msgstr "Lecture des noms de mods sur GameBanana…"
 
-msgid "No mod files were left to take over. DMM may have removed them."
-msgstr "Plus aucun fichier de mod à reprendre. DMM les a peut-être supprimés."
+msgid "No mod files were left to take over. Deadlock Mod Manager may have removed them."
+msgstr "Plus aucun fichier de mod à reprendre. Deadlock Mod Manager les a peut-être supprimés."
 
-msgid "Takeover failed: {}"
-msgstr "La reprise a échoué : {}"
+msgid "Takeover failed. Details are in the log."
+msgstr "La reprise a échoué. Les détails sont dans le journal."
 
 msgid "No file dialog found: install kdialog or zenity."
 msgstr "Aucune fenêtre de choix de fichier trouvée : installe kdialog ou zenity."
