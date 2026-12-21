@@ -1,0 +1,78 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><base href="../"><title>Pixel 03 · Taillé</title><style>@font-face{font-family:HJ;src:url(3/fonts/handjet-var.woff2)}@font-face{font-family:Archivo;src:url(../../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2);font-weight:100 900;font-stretch:62% 125%}@font-face{font-family:Archivo;src:url(../../node_modules/@fontsource-variable/archivo/files/archivo-latin-ext-wdth-normal.woff2);font-weight:100 900;font-stretch:62% 125%;unicode-range:U+0100-024F,U+1E00-1EFF}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;background:#2a2622;font-family:Archivo;color:#f7e9d5;padding:28px;display:grid;gap:16px;
+ grid-template-columns:600px 780px 1fr;grid-template-rows:84px 448px 448px;grid-template-areas:"head head head" "logo app type" "fav hero kit";overflow:hidden;-webkit-font-smoothing:antialiased}
+.tile{position:relative;overflow:hidden;background:#100e0e}
+.cap{position:absolute;left:20px;bottom:14px;font:800 11px/1 Archivo;font-stretch:118%;letter-spacing:.1em;text-transform:uppercase;color:#b3a692}
+.head{grid-area:head;display:flex;align-items:center;gap:26px;padding:0 4px}
+.head .num{font:800 56px/1 Archivo;font-stretch:125%;color:#c9a45c}
+.head h1{font:900 40px/1 Archivo;font-stretch:125%;text-transform:uppercase;white-space:nowrap}
+.head p{font:400 16px/1.4 Archivo;max-width:1080px;color:#d9cdb9;margin-left:auto}
+.b{position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:8px;padding:11px 18px;font:800 13px/1 Archivo;font-stretch:118%;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.b::before{content:"";position:absolute;inset:0;transform:rotate(var(--a));z-index:-1;background:var(--bg)}
+.b.pri{--bg:#4d9de0;color:#100e0e} .b.sec{--bg:#3d3833;color:#f7e9d5} .b.flat::before{transform:none}
+.b.chip{padding:7px 11px;font-size:11px;--bg:#2c2926;color:#f7e9d5} .b.chip.on{--bg:#f7e9d5;color:#100e0e}
+.tag{position:relative;isolation:isolate;display:inline-block;padding:14px 24px 12px;white-space:nowrap}
+.tag::before{content:"";position:absolute;inset:0;background:var(--bg);transform:rotate(var(--a));z-index:-1}
+.sp{display:flex;flex-direction:column;gap:5px}.sp small{font:700 11px/1.3 Archivo;letter-spacing:.04em;color:#b3a692}
+</style><body>
+<div class="head"><span class="num">03</span><h1>Taillé</h1><p>Le nom est dessiné à la main sur la grille du symbole : fûts de 2 cases, coins coupés d'une case comme ses toits, et le l porte la flèche de la tour. Les titres passent en Handjet, étroit et en points, qui tient les longs mots français.</p></div>
+
+<section class="tile" style="grid-area:logo;display:flex;flex-direction:column;justify-content:center;gap:38px;padding:30px 36px 50px">
+  <img src="3/logo/lockup-en-dark.svg" style="height:132px;align-self:flex-start;max-width:528px;object-fit:contain;object-position:left">
+  <img src="3/logo/lockup-fr-dark.svg" style="height:88px;align-self:flex-start">
+  <span class="cap">Logo · symbole et couleurs inchangés · tout en contours</span>
+</section>
+
+<section class="tile" style="grid-area:app;background:#110e0f url(../../public/shots/hero-app.webp) 0 0 / 1600px 900px no-repeat">
+  <div style="position:absolute;left:0;top:0;width:234px;height:78px;background:#191715"></div>
+  <div style="position:absolute;left:18px;top:14px;display:flex;gap:10px;align-items:flex-end"><img src="../logo/symbol.svg" style="height:40px;margin-bottom:2px"><div><img src="3/logo/wordmark.svg" style="height:34px;display:block;filter:invert(93%) sepia(9%) saturate(500%) hue-rotate(330deg)"><div style="font:800 11px/1 Archivo;font-stretch:104%;letter-spacing:.05em;color:#4d9de0;margin-top:6px">MODS POUR DEADLOCK</div></div></div><div style="position:absolute;left:262px;top:36px;width:300px;height:44px;background:#110e0f"></div><div style="position:absolute;left:272px;top:44px;font:800 34px/1 HJ;text-transform:uppercase;;color:#f7e9d5;letter-spacing:.02em">Choisis un héros</div>
+  <span class="cap" style="background:#100e0e;padding:6px 8px;left:10px;bottom:10px">Appli · capture à taille réelle, nom et titre remplacés</span>
+</section>
+
+<section class="tile" style="grid-area:type;padding:26px 26px 40px;display:flex;flex-direction:column;gap:18px">
+  <div class="sp"><span style="font:800 51px/1 HJ;text-transform:uppercase;color:#f7e9d5">Choisis un héros</span><small>Handjet 800 · 51 px (3 px par point) · titres de page à 34</small></div><div class="sp"><span style="font:800 34px/1 HJ;color:#f7e9d5">Réglages · À vérifier · Ça marche</span><small>Handjet 800 · 34 px (2 px par point) · étiquettes, sections</small></div><div class="sp"><span style="font:500 34px/1 HJ;color:#f7e9d5">Où est mon héros ? Déjà installé, épinglé.</span><small>Handjet 500 · 34 px · jamais sous 34</small></div>
+  <div style="margin-top:2px"><span class="tag" style="--a:-2.6deg;--bg:#f7e9d5;color:#100e0e;font:800 51px/1 HJ;text-transform:uppercase;;">Tous mes mods</span></div>
+  <small style="margin-top:auto;font:600 11px/1.4 Archivo;color:#b3a692">Nom : dessin original (grid.py) · Handjet (Rosetta Type) · SIL OFL 1.1 · accents complets</small>
+</section>
+
+<section class="tile" style="grid-area:fav;background:#f3e7cf;display:flex;flex-direction:column;justify-content:center;gap:40px;padding:36px 36px 50px">
+  <img src="3/logo/lockup-fr-light.svg" style="height:88px;align-self:flex-start">
+  <div style="display:flex;align-items:flex-end;gap:16px">
+    <img src="3/logo/pixel-32-dark.svg" width="64" style="image-rendering:pixelated"><img src="3/logo/pixel-32-dark.svg" width="32"><img src="3/logo/pixel-16-dark.svg" width="16"><img src="3/logo/pixel-16-light.svg" width="16" style="margin-left:10px;outline:1px solid #0002"><img src="3/logo/pixel-32-light.svg" width="32" style="outline:1px solid #0002"><span style="font:700 11px/1.35 Archivo;color:#5e5446;margin-left:14px;max-width:200px">Favicon redessiné sur la grille : 32 cases (à 64 et 32 px) et 16 cases. Le symbole vectoriel reste au-dessus de 48 px.</span>
+  </div>
+  <span class="cap" style="color:#5e5446">Sur papier · favicon 64 / 32 / 16</span>
+</section>
+
+<section class="tile" style="grid-area:hero">
+  <div style="position:absolute;left:0;top:0;width:1560px;height:896px;transform:scale(.5);transform-origin:0 0">
+    <div style="display:flex;align-items:center;gap:28px;padding:28px 60px;border-bottom:2px solid #ffffff14">
+      <img src="3/logo/lockup-fr-dark.svg" style="height:66px">
+      <span style="margin-left:10px;font:800 20px/1 Archivo;font-stretch:118%;letter-spacing:.06em;display:flex;gap:28px;color:#d9cdb9;white-space:nowrap"><span>FONCTIONS</span><span>INSTALLER</span><span>FAQ</span></span>
+      <span style="margin-left:auto;display:flex;gap:14px"><span class="b chip" style="--a:-1deg;font-size:22px;padding:14px 20px">EN</span><span class="b chip on" style="--a:1.2deg;font-size:22px;padding:14px 20px">FR</span><span class="b pri" style="--a:-2deg;font-size:24px;padding:18px 26px">Télécharger</span></span>
+    </div>
+    
+    <div style="position:absolute;left:64px;top:196px;display:flex;flex-direction:column;align-items:flex-start;gap:10px">
+      <span class="tag" style="--a:-1.4deg;--bg:#f7e9d5;color:#100e0e;font:800 170px/0.84 HJ;text-transform:uppercase;;padding:18px 40px 8px;margin-left:0px">Tes mods</span><span class="tag" style="--a:1.2deg;--bg:#f7e9d5;color:#100e0e;font:800 170px/0.84 HJ;text-transform:uppercase;;padding:18px 40px 8px;margin-left:56px">Deadlock, en</span><span class="tag" style="--a:-1deg;--bg:#4d9de0;color:#100e0e;font:800 170px/0.84 HJ;text-transform:uppercase;;padding:18px 40px 8px;margin-left:16px">moins de 40 Mo</span>
+    </div>
+    <div style="position:absolute;left:1140px;top:220px;width:380px;display:flex;flex-direction:column;align-items:flex-start;gap:28px">
+      <p style="font:400 28px/1.42 Archivo;color:#f7e9d5">Une appli native pour Windows et Linux, écrite en Rust. Pas de navigateur embarqué, 39 Mo de RAM.</p>
+      <span class="b pri" style="--a:-2deg;font-size:24px;padding:20px 30px">Pour Linux</span><span class="b sec" style="--a:-1deg;font-size:24px;padding:20px 30px">Pour Windows</span>
+      <p style="font:400 22px/1.3 Archivo;color:#d9cdb9">Choisi pour ton système. <u style="color:#6db3ee">Tous les fichiers</u></p>
+    </div>
+  </div>
+  <span class="cap">Site · haut de page (réduit de moitié)</span>
+</section>
+
+<section class="tile" style="grid-area:kit;padding:28px 26px;display:flex;flex-direction:column;gap:20px">
+  <div style="display:flex;gap:18px;align-items:center"><span class="b pri" style="--a:-2deg;font:800 34px/1 HJ;letter-spacing:.04em;padding:12px 34px 10px"><span style="font-size:.8em">▶</span>&nbsp;Jouer</span><span class="b sec" style="--a:-1deg;">Sans mods</span></div>
+  <div style="display:flex;gap:16px;flex-wrap:wrap"><span class="b sec" style="--a:-2.6deg;">Ajouter depuis mon PC</span><span class="b pri" style="--a:1.2deg;">Utiliser</span><span class="b pri flat" style="--a:-1.8deg;">Survol : à plat</span></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><span class="b chip" style="--a:-1.4deg;">Skins 9</span><span class="b chip" style="--a:-2.6deg;">Audio 9</span><span class="b chip" style="--a:-1deg;">Interface 9</span><span class="b chip on" style="--a:-1.8deg;">Tous 60</span><span class="b chip" style="--a:1.2deg;">Actifs 12</span><span class="b chip" style="--a:-2.3deg;">À vérifier 0</span></div>
+  <div style="display:flex;gap:18px;align-items:center">
+    <span style="position:relative;width:52px;height:24px;display:inline-block"><span style="position:absolute;inset:0;background:#4d9de0;transform:rotate(-1.4deg)"></span><span style="position:absolute;right:5px;top:4px;width:16px;height:16px;background:#100e0e"></span></span>
+    <span style="position:relative;width:52px;height:24px;display:inline-block"><span style="position:absolute;inset:0;background:#3d3833;transform:rotate(1.2deg)"></span><span style="position:absolute;left:5px;top:4px;width:16px;height:16px;background:#f7e9d5"></span></span>
+    
+  </div>
+  <span class="cap">Boutons · chaque contrôle a sa pente, à plat au survol · Jouer prend la face des titres</span>
+</section>
+</body></html>
