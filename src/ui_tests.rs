@@ -1691,3 +1691,66 @@ fn a_click_at_the_centre_of_every_control_presses_it_exactly_once() {
         failures.join("\n")
     );
 }
+
+#[test]
+fn a_sheet_picture_opens_big_and_closes_back_on_it() {
+    let ui = window();
+    ui.set_page(1);
+    let picture = || slint::Image::from_rgba8(slint::SharedPixelBuffer::new(16, 9));
+    ui.set_detail_name("Alpha".into());
+    ui.set_detail_mod("alpha".into());
+    ui.set_detail_installed(true);
+    ui.set_detail_images(ModelRc::new(VecModel::from(vec![picture(), picture()])));
+    ui.set_detail_open(true);
+    settle();
+    tab_to(&ui, "Enlarge picture");
+    press(&ui, Key::Return);
+    // The viewer takes the focus and keeps it.
+    assert_eq!(focused(&ui).as_deref(), Some("Close"));
+    for _ in 0..6 {
+        tab(&ui);
+        let now = focused(&ui).unwrap_or_default();
+        assert!(
+            ["Close", "Next picture"].contains(&now.as_str()),
+            "left the viewer: {now}"
+        );
+    }
+    // The arrows go through the pictures; at the last one, Next goes and the focus stays in.
+    press(&ui, Key::RightArrow);
+    assert!(focused(&ui).is_some_and(|f| ["Close", "Previous picture"].contains(&f.as_str())));
+    press(&ui, Key::Escape);
+    assert!(
+        ui.get_detail_open(),
+        "Escape closes the picture, not the sheet"
+    );
+    assert_eq!(focused(&ui).as_deref(), Some("Enlarge picture"));
+}
+
+#[test]
+fn an_installed_mod_sheet_checks_its_own_updates() {
+    let ui = window();
+    ui.set_page(1);
+    ui.set_detail_name("Alpha".into());
+    ui.set_detail_mod("alpha".into());
+    ui.set_detail_installed(true);
+    ui.set_detail_open(true);
+    let asked = Rc::new(RefCell::new(String::new()));
+    ui.on_check_mod_update({
+        let asked = asked.clone();
+        move |id| *asked.borrow_mut() = id.to_string()
+    });
+    settle();
+    click(&by_label(&ui, "Check Alpha for updates"));
+    settle();
+    assert_eq!(*asked.borrow(), "alpha");
+    ui.set_detail_check("checking".into());
+    settle();
+    assert_eq!(by_label(&ui, "Checking…").accessible_enabled(), Some(false));
+    // A mod added from the PC has nothing to check.
+    ui.set_detail_check("local".into());
+    settle();
+    let checks = ElementQuery::from_root(&ui)
+        .match_accessible_label("Check Alpha for updates")
+        .find_all();
+    assert!(checks.is_empty());
+}

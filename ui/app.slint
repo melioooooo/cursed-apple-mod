@@ -506,6 +506,10 @@ export component AppWindow inherits Window {
     in-out property <bool> store-ended;
     in-out property <image> detail-big;
     in-out property <bool> detail-updatable;
+    // The installed mod's own update check: "", checking, current, error,
+    // local (added from the PC) or unknown (GameBanana files not known).
+    in-out property <string> detail-check;
+    callback check-mod-update(string);
     in-out property <bool> detail-audio;
     in-out property <bool> detail-playing;
     callback store-listen();
@@ -1055,6 +1059,7 @@ export component AppWindow inherits Window {
         files: root.detail-files;
         installed: root.detail-installed;
         updatable: root.detail-updatable;
+        check: root.detail-check;
         loading: root.detail-loading;
         offline: root.detail-offline;
         audio: root.detail-audio;
@@ -1078,6 +1083,7 @@ export component AppWindow inherits Window {
         trash => { root.remove(root.detail-mod); }
         set-kind(k) => { root.set-kind(root.detail-mod, k); }
         web => { root.store-web(); }
+        check-update => { root.check-mod-update(root.detail-mod); }
     }
 
     if root.downloads.length > 0: DownloadDock {

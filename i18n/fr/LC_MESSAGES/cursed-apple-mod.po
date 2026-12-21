@@ -1032,3 +1032,18 @@ msgstr "Impossible de vérifier certains mods. Es-tu en ligne ?"
 
 msgid "Your mods are up to date."
 msgstr "Tes mods sont à jour."
+
+msgid "Enlarge picture"
+msgstr "Agrandir l'image"
+
+msgid "Check {} for updates"
+msgstr "Vérifier les mises à jour de {}"
+
+msgid "Up to date."
+msgstr "À jour."
+
+msgid "Added from your PC: updates cannot be checked."
+msgstr "Ajouté depuis ton PC : pas de mise à jour à vérifier."
+
+msgid "Its GameBanana files are not known: updates cannot be checked."
+msgstr "Ses fichiers GameBanana sont inconnus : impossible de vérifier les mises à jour."

@@ -1,6 +1,7 @@
 import { Theme, Kinds } from "theme.slint";
 import { ActionButton, Chip, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, Scroller, Switch, Tilt, Trap } from "widgets.slint";
 import { FileRow } from "store.slint";
+import { PictureViewer } from "viewer.slint";
 
 component Checkbox inherits Rectangle {
     in property <bool> checked;
@@ -87,6 +88,8 @@ export component ModSheet inherits Rectangle {
     in property <[FileRow]> files;
     in property <bool> installed;
     in property <bool> updatable;
+    // The installed mod's own update check (see AppWindow.detail-check).
+    in property <string> check;
     in property <bool> loading;
     // GameBanana could not be reached: the page shows what the library knows.
     in property <bool> offline;
@@ -111,6 +114,7 @@ export component ModSheet inherits Rectangle {
     callback trash;
     callback set-kind(string);
     callback web;
+    callback check-update;
 
     property <int> current: 0;
     // Short window: one line for the name, and the stats wait in the scroll.
@@ -118,6 +122,8 @@ export component ModSheet inherits Rectangle {
     // A short sheet with files to choose: the type picker waits after the files, in the scroll, so the files show.
     property <bool> kinds-in-scroll: root.short && root.files.length > 1 && (!root.installed || root.updatable);
     property <bool> confirm: false;
+    // The picture is shown as big as the window allows.
+    property <bool> viewing: false;
     property <float> shown: 0;
     animate shown { duration: Theme.slow; easing: Theme.ease; }
     init => {
@@ -203,6 +209,25 @@ export component ModSheet inherits Rectangle {
                         height: parent.height;
                         source: root.big.width > 0 ? root.big : root.images[root.current];
                         image-fit: contain;
+                    }
+                    // The whole picture opens it big; 4 px in so the focus ring is not clipped.
+                    Rectangle {
+                        visible: root.images.length > 0;
+                        accessible-role: button;
+                        accessible-label: @tr("Enlarge picture");
+                        accessible-action-default => {
+                            enlarge.press();
+                        }
+                        x: 4px;
+                        y: 4px;
+                        width: parent.width - 8px;
+                        height: parent.height - 8px;
+                        enlarge := Hit {
+                            enabled: root.images.length > 0;
+                            activated => {
+                                root.viewing = true;
+                            }
+                        }
                     }
                     if root.current > 0: ActionButton {
                         x: 10px;
@@ -362,6 +387,40 @@ export component ModSheet inherits Rectangle {
                             }
                         }
 
+                        // The installed mod's update check, and where it stands. A short
+                        // sheet with new files to pick gives its room to the files.
+                        if root.mod-id != "" && !root.kinds-in-scroll: check-row := HorizontalLayout {
+                            spacing: Theme.space-m;
+                            property <bool> can-check: root.check != "local" && root.check != "unknown";
+                            // The scroll area clips at its edge: room for the button's focus ring.
+                            padding-left: check-row.can-check ? 4px : 0px;
+                            padding-right: 4px;
+                            if check-row.can-check: ActionButton {
+                                y: (parent.height - self.height) / 2;
+                                label: root.check == "checking" ? @tr("Checking…") : @tr("Check for updates");
+                                spoken: root.check == "checking" ? @tr("Checking…") : @tr("Check {} for updates", root.name);
+                                icon: @image-url("icons/refresh.svg");
+                                pose: 6;
+                                active: root.check != "checking";
+                                clicked => { root.check-update(); }
+                            }
+                            Text {
+                                accessible-live-region: polite;
+                                text: root.check == "checking" ? ""
+                                    : root.updatable ? @tr("A new version is on GameBanana.")
+                                    : root.check == "current" ? @tr("Up to date.")
+                                    : root.check == "error" ? @tr("GameBanana cannot be reached. Check your connection.")
+                                    : root.check == "local" ? @tr("Added from your PC: updates cannot be checked.")
+                                    : root.check == "unknown" ? @tr("Its GameBanana files are not known: updates cannot be checked.")
+                                    : "";
+                                color: root.updatable ? Theme.yellow : root.check == "error" ? Theme.ember : Theme.mute;
+                                font-size: Theme.text-body;
+                                font-family: Theme.font-family;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                        }
                         if root.files.length > 1 && (!root.installed || root.updatable): Text {
                             text: @tr("Files: pick one or more").to-uppercase();
                             color: Theme.mute;
@@ -499,6 +558,20 @@ export component ModSheet inherits Rectangle {
                     }
                 }
             }
+        }
+    }
+    if root.viewing && root.images.length > 0: PictureViewer {
+        width: parent.width;
+        height: parent.height;
+        source: root.big.width > 0 ? root.big : root.images[root.current];
+        full: root.big.width > 0;
+        current: root.current;
+        count: root.images.length;
+        go(i) => { root.go(i); }
+        close => {
+            // Back on the picture, before the viewer and its focus go.
+            enlarge.focus();
+            root.viewing = false;
         }
     }
     }

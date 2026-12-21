@@ -819,13 +819,35 @@ fn main() -> Result<(), slint::PlatformError> {
         // CURSED_OPEN=mod:<id> | trash | updates | whatsnew: a panel or sheet open.
         if let Ok(what) = std::env::var("CURSED_OPEN") {
             match what.split_once(':') {
-                Some((kind @ ("mod" | "files"), id)) => {
+                Some((kind @ ("mod" | "files" | "pics"), id)) => {
                     // After start-up, when nothing holds the app state. "files": an
-                    // installed mod with an update that offers 24 files.
+                    // installed mod with an update that offers 24 files. "pics": two
+                    // pictures and a check that found it up to date.
                     let (weak, id, files) = (ui.as_weak(), id.to_string(), kind == "files");
+                    let pics = kind == "pics";
                     slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
                         let Some(ui) = weak.upgrade() else { return };
                         ui.invoke_open_mod(id.as_str().into());
+                        if pics {
+                            let picture = |w: u32, h: u32| {
+                                let mut px =
+                                    slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
+                                for (i, p) in px.make_mut_slice().iter_mut().enumerate() {
+                                    let (x, y) = (i as u32 % w, i as u32 / w);
+                                    *p = slint::Rgba8Pixel::new(
+                                        (x * 255 / w) as u8,
+                                        (y * 255 / h) as u8,
+                                        140,
+                                        255,
+                                    );
+                                }
+                                Image::from_rgba8(px)
+                            };
+                            let images = vec![picture(1280, 720), picture(600, 900)];
+                            ui.set_detail_big(images[0].clone());
+                            ui.set_detail_images(ModelRc::new(VecModel::from(images)));
+                            ui.set_detail_check("current".into());
+                        }
                         if files {
                             let rows: Vec<FileRow> = (0..24)
                                 .map(|i| FileRow {
@@ -1875,6 +1897,16 @@ fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let Some(ui) = weak.upgrade() else { return };
             let mut app = state.borrow_mut();
             store::check_updates_now(&ui, &mut app);
+        }
+    });
+
+    ui.on_check_mod_update({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            store::check_one(&ui, &mut app, &id);
         }
     });
 
@@ -3580,6 +3612,18 @@ fn sheet_mod(ui: &AppWindow, app: &App, m: Option<&InstalledMod>) {
         .unwrap_or_default();
     let hidden_by: Vec<&str> = hidden_by.into_iter().collect();
     ui.set_detail_hidden_by(hidden_by.join(", ").into());
+    // What the sheet can say about updates; a check's answer stays while the
+    // sheet shows the same mod (every library refresh comes through here).
+    let id = m.map_or("", |m| m.id.as_str());
+    let check = match m.map(|m| &m.source) {
+        Some(library::Source::Local) => "local".into(),
+        Some(library::Source::GameBanana { file_ids, .. }) if file_ids.is_empty() => {
+            "unknown".into()
+        }
+        _ if ui.get_detail_mod().as_str() == id => ui.get_detail_check(),
+        _ => "".into(),
+    };
+    ui.set_detail_check(check);
     ui.set_detail_mod(m.map(|m| m.id.as_str()).unwrap_or_default().into());
     ui.set_detail_enabled(m.is_some_and(|m| m.enabled));
     ui.set_detail_kind(m.map_or("", |m| kind_id(m.kind)).into());
