@@ -38,6 +38,36 @@ component Stat inherits VerticalLayout {
     }
 }
 
+/// The seven types, to pick the one an installed mod belongs to.
+component KindPicker inherits VerticalLayout {
+    in property <string> kind;
+    callback set-kind(string);
+    // Its own height, whatever the scroll above needs.
+    alignment: start;
+    vertical-stretch: 0;
+    spacing: Theme.space-s;
+    Text {
+        text: @tr("Type of mod").to-uppercase();
+        color: Theme.mute;
+        font-size: Theme.text-label;
+        font-weight: 800;
+        letter-spacing: Theme.track-label;
+        font-family: Theme.font-family;
+    }
+    for line in [["skin", "audio", "ui", "qol"], ["model", "map", "other"]]: HorizontalLayout {
+        spacing: Theme.space-xs;
+        alignment: start;
+        for k[i] in line: Chip {
+            pose: i + (line[0] == "skin" ? 0 : 3);
+            label: Kinds.one(k);
+            icon: Kinds.icon(k);
+            tint: Kinds.color(k);
+            current: root.kind == k;
+            clicked => { root.set-kind(k); }
+        }
+    }
+}
+
 /// One mod, from Home, My mods or the store, over a blurred copy of the
 /// window. Click outside or press Escape to close.
 export component ModSheet inherits Rectangle {
@@ -83,6 +113,8 @@ export component ModSheet inherits Rectangle {
     property <int> current: 0;
     // Short window: one line for the name, and the stats wait in the scroll.
     property <bool> short: panel.height < 520px;
+    // A short sheet with files to choose: the type picker waits after the files, in the scroll, so the files show.
+    property <bool> kinds-in-scroll: root.short && root.files.length > 1 && (!root.installed || root.updatable);
     property <bool> confirm: false;
     property <float> shown: 0;
     animate shown { duration: Theme.slow; easing: Theme.ease; }
@@ -286,7 +318,7 @@ export component ModSheet inherits Rectangle {
                             font-family: Theme.font-family;
                             wrap: word-wrap;
                         }
-                        if root.downloads != "" || root.likes != "" || root.updated != "": HorizontalLayout {
+                        if !root.kinds-in-scroll && (root.downloads != "" || root.likes != "" || root.updated != ""): HorizontalLayout {
                             spacing: Theme.space-xl;
                             alignment: start;
                             if root.downloads != "": Stat {
@@ -347,34 +379,16 @@ export component ModSheet inherits Rectangle {
                                 }
                             }
                         }
+                        if root.mod-id != "" && root.kinds-in-scroll: KindPicker {
+                            kind: root.kind;
+                            set-kind(k) => { root.set-kind(k); }
+                        }
                     }
                 }
 
-                if root.mod-id != "": VerticalLayout {
-                    // Its own height, whatever the scroll above needs.
-                    alignment: start;
-                    vertical-stretch: 0;
-                    spacing: Theme.space-s;
-                    Text {
-                        text: @tr("Type of mod").to-uppercase();
-                        color: Theme.mute;
-                        font-size: Theme.text-label;
-                        font-weight: 800;
-                        letter-spacing: Theme.track-label;
-                        font-family: Theme.font-family;
-                    }
-                    for line in [["skin", "audio", "ui", "qol"], ["model", "map", "other"]]: HorizontalLayout {
-                        spacing: Theme.space-xs;
-                        alignment: start;
-                        for k[i] in line: Chip {
-                            pose: i + (line[0] == "skin" ? 0 : 3);
-                            label: Kinds.one(k);
-                            icon: Kinds.icon(k);
-                            tint: Kinds.color(k);
-                            current: root.kind == k;
-                            clicked => { root.set-kind(k); }
-                        }
-                    }
+                if root.mod-id != "" && !root.kinds-in-scroll: KindPicker {
+                    kind: root.kind;
+                    set-kind(k) => { root.set-kind(k); }
                 }
 
                 if root.hidden-by != "": Message {

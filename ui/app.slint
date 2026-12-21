@@ -1012,8 +1012,18 @@ export component AppWindow inherits Window {
             font-family: Theme.font-family;
         }
 
+        // Same width as the notes below, to size the panel to its text.
+        notes-ghost := Text {
+            visible: false;
+            width: 540px;
+            height: 0px;
+            text: root.whats-new;
+            font-size: Theme.text-body;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
         notes-view := ScrollView {
-            height: min(340px, max(120px, root.height - 280px));
+            height: min(min(340px, max(120px, root.height - 280px)), notes-ghost.preferred-height + Theme.space-m);
 
             VerticalLayout {
                 width: notes-view.visible-width;

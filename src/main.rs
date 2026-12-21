@@ -3266,12 +3266,12 @@ fn refresh_library(ui: &AppWindow, app: &App) {
     ui.set_lib_all_count(shown.len() as i32);
     ui.set_lib_misc_kinds(kinds(&misc));
 
-    // State counts follow the type filter.
+    // State counts follow the hero and the type filter.
     let counts: Vec<i32> = ["", "on", "off", "check"]
         .iter()
         .map(|status| {
             let by_state = LibView {
-                hero: String::new(),
+                hero: view.hero.clone(),
                 kind: view.kind.clone(),
                 status: status.to_string(),
                 query: view.query.clone(),

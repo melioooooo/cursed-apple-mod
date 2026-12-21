@@ -275,8 +275,9 @@ export component LibraryPage inherits Rectangle {
     property <bool> compact: root.list-room < 470px || root.short;
     property <bool> split-kinds: !root.compact && root.list-room < 900px;
     // Header: card and lettering shrink with the window.
-    property <length> header-h: root.picked-hero
-        ? (root.height < 600px ? 52px : root.height < 760px ? 150px : 220px)
+    // The card gives the header its height once it has loaded; until then, a plain title.
+    property <length> header-h: root.picked-hero && root.card.width > 0 && root.height >= 600px
+        ? (root.height < 760px ? 150px : 220px)
         : 64px;
     // Rows need more room than the chips: square picture, arrow-only button.
     // Rows are judged by their own column: two columns from 1100 px.
