@@ -1,6 +1,14 @@
 # Reprise du travail (état au 2026-12-21, branche `feat/mod-updates-and-tilt`)
 
-## Reprise immédiate — tâches 1 à 11 faites, reprendre à la tâche 12
+## Reprise immédiate — tâches 1 à 12 faites, reprendre à la tâche 13
+
+- 21/12, tâche 12 (clavier et lecteur d'écran) : `702fa86`, `1fad101`, `06ae799`. Tab, Entrée/Espace, flèches dans les listes, focus gardé dans les panneaux puis rendu, rôles et noms partout, « Réduire les animations » dans Réglages. La fonction `accessibility` de Slint n'était pas activée : aucun rôle n'arrivait à un lecteur d'écran avant. Binaire Linux : 19,9 → 20,9 Mo. Règles dans `docs/DESIGN.md`.
+- **Piège vu deux fois : un élément invisible posé par-dessus un panneau ou un texte défilant avale les clics**, et les tests au clavier ne le voient pas. `a_click_at_the_centre_of_every_control_presses_it_exactly_once` (`src/ui_tests.rs`) clique partout ; la suite de tests dure environ 40 s à cause de lui.
+- `fmt`, `clippy -D warnings`, tests : propres (287 passés, 14 ignorés). Relue deux fois par un sous-agent (jusqu'à `1fad101`) ; `06ae799` relu par l'orchestrateur seulement.
+- **Non vérifié pour la tâche 12** : rien vu à l'écran (contour bleu, panneaux, survol), vrai lecteur d'écran, vrai départ et retour de fenêtre au lancement du jeu, compilation Windows (la CI ne tourne que sur `master`, un tag ou une PR). Limites connues : la page derrière un panneau reste lisible par un lecteur d'écran ; au retour d'un panneau, une liste peut défiler un peu si le contrôle était à moitié visible.
+- **Site web** (une page, React, FR/EN) : branche `feat/site`, dossier `site/`, dans le worktree `../cursed-apple-mod-site`. Commité en local (`53a3679`), ni poussé ni en ligne. Les captures sont provisoires (faux jeu, mods inventés, français) : il faut de vraies captures FR et EN, une page Boutique sans images de mods non autorisées, et la vidéo des cinq étapes. Liste dans `site/src/shots.ts` et `site/README.md`.
+
+### Tâche 11
 
 - 21/12, tâche 11 (mise en page) : `3f061d4`, `2c7338f`, `0c33777`, `1edb239`, `e4392d1`. Relue par un sous-agent (jusqu'à `0c33777`), corrections vues sur captures. Mes mods : compteurs dans les filtres, noms de héros entiers sur deux lignes, deux colonnes dès 1100 px de liste. Accueil : annonces à côté du loadout dès 1500 px. Fiche : fichiers défilants, « Type de mod » épinglé (dans le défilement si la fenêtre est basse). `Tilt.max-drop` : la pente des boutons et puces est plafonnée à 22 % de leur hauteur.
 - **Captures : `tools/shots.sh <dossier>`** (options `--size --lang --side --mods --view --no-build`). Profils temporaires et faux jeu, mais de vraies fenêtres s'ouvrent : demander à l'utilisateur s'il joue. Tout capturer prend environ 2 h, donc filtrer. Le 2560×1400 passe par `SLINT_SCALE_FACTOR=0.75`.
