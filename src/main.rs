@@ -132,6 +132,15 @@ enum NoticeAction {
     OpenUpdatePage,
 }
 
+/// Last window geometry seen in window events, saved on quit.
+#[derive(Default)]
+struct WindowMemory {
+    width: Option<u32>,
+    height: Option<u32>,
+    x: Option<i32>,
+    y: Option<i32>,
+}
+
 /// A `.cursed` file already read and validated, shown before any download.
 struct SharePreview {
     file: share::ShareFile,
@@ -671,13 +680,32 @@ fn main() -> Result<(), slint::PlatformError> {
     label::attach(&ui);
     // Slint tells the focused control it is "out" when the window is not the
     // active one, but has no property for it: the focus check needs to know.
+    // The same events remember the window's size and place for next launch.
+    let window_memory = Rc::new(RefCell::new(WindowMemory::default()));
     {
         use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
         let weak = ui.as_weak();
-        ui.window().on_winit_window_event(move |_, event| {
-            if let (winit::event::WindowEvent::Focused(active), Some(ui)) = (event, weak.upgrade())
-            {
-                ui.global::<Focus>().set_active(*active);
+        let memory = window_memory.clone();
+        ui.window().on_winit_window_event(move |window, event| {
+            use winit::event::WindowEvent;
+            match event {
+                WindowEvent::Focused(active) => {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.global::<Focus>().set_active(*active);
+                    }
+                }
+                WindowEvent::Moved(pos) => {
+                    let mut m = memory.borrow_mut();
+                    m.x = Some(pos.x);
+                    m.y = Some(pos.y);
+                }
+                WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
+                    let scale = window.scale_factor();
+                    let mut m = memory.borrow_mut();
+                    m.width = Some((size.width as f32 / scale).round() as u32);
+                    m.height = Some((size.height as f32 / scale).round() as u32);
+                }
+                _ => {}
             }
             EventResult::Propagate
         });
@@ -707,12 +735,63 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_page(page);
     }
     // Dev aid: start at a given size, e.g. CURSED_SIZE=1920x1040.
-    if let Some((w, h)) = std::env::var("CURSED_SIZE")
+    let size_override = std::env::var("CURSED_SIZE")
         .ok()
         .and_then(|v| v.split_once('x').map(|(w, h)| (w.parse(), h.parse())))
-        && let (Ok(w), Ok(h)) = (w, h)
-    {
+        .and_then(|(w, h)| match (w, h) {
+            (Ok(w), Ok(h)) => Some((w, h)),
+            _ => None,
+        });
+    if let Some((w, h)) = size_override {
         ui.window().set_size(slint::LogicalSize::new(w, h));
+    }
+    // Put the window back where the player left it, then fit it to today's
+    // screens once the window exists (a display may have been unplugged).
+    if size_override.is_none()
+        && let Some(place) = app.settings.window
+    {
+        ui.window().set_size(slint::LogicalSize::new(
+            place.width as f32,
+            place.height as f32,
+        ));
+        if let (Some(x), Some(y)) = (place.x, place.y) {
+            ui.window().set_position(slint::PhysicalPosition::new(x, y));
+        }
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(50), move || {
+            use slint::winit_030::{WinitWindowAccessor, winit};
+            let Some(ui) = weak.upgrade() else { return };
+            let fitted = ui.window().with_winit_window(|w| {
+                let mut monitors = Vec::new();
+                let mut add = |m: winit::monitor::MonitorHandle| {
+                    let size = m.size();
+                    let at = m.position();
+                    let rect = config::ScreenRect {
+                        x: at.x,
+                        y: at.y,
+                        width: size.width,
+                        height: size.height,
+                    };
+                    if !monitors.contains(&rect) {
+                        monitors.push(rect);
+                    }
+                };
+                if let Some(primary) = w.primary_monitor() {
+                    add(primary);
+                }
+                for monitor in w.available_monitors() {
+                    add(monitor);
+                }
+                place.fit(w.scale_factor() as f32, &monitors)
+            });
+            if let Some(fitted) = fitted {
+                ui.window()
+                    .set_size(slint::PhysicalSize::new(fitted.width, fitted.height));
+                if let Some((x, y)) = fitted.position {
+                    ui.window().set_position(slint::PhysicalPosition::new(x, y));
+                }
+            }
+        });
     }
     refresh_all(&ui, &app);
 
@@ -926,6 +1005,22 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let result = ui.run();
     let mut app = state.borrow_mut();
+    // A dev size (screenshots) is not the player's choice: do not remember it.
+    if size_override.is_none() {
+        let memory = window_memory.borrow();
+        if let (Some(width), Some(height)) = (memory.width, memory.height) {
+            let old = app.settings.window;
+            app.settings.window = Some(config::WindowPlace {
+                width,
+                height,
+                x: memory.x.or(old.and_then(|p| p.x)),
+                y: memory.y.or(old.and_then(|p| p.y)),
+            });
+            if let Err(e) = app.settings.save(&app.data) {
+                log::line(&format!("window place not saved: {e}"));
+            }
+        }
+    }
     app.store.stop_audio();
     // Quit after "No mods": put the mods back if Deadlock is closed.
     put_mods_back(&mut app);
@@ -1577,75 +1672,16 @@ fn launch_game(ui: &AppWindow, app: &mut App) {
 }
 
 fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
-    ui.on_open_mod({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        // An installed mod's id, or a GameBanana mod number.
-        move |id| {
-            let Some(ui) = weak.upgrade() else { return };
-            let mut app = state.borrow_mut();
-            let installed = app.lib.mods.iter().find(|m| m.id == id.as_str()).cloned();
-            match installed {
-                Some(m) => match m.source {
-                    library::Source::GameBanana { mod_id, .. } => {
-                        store::open(&ui, &mut app, mod_id)
-                    }
-                    library::Source::Local => open_local(&ui, &app, &m),
-                },
-                None => {
-                    if let Ok(id) = id.parse() {
-                        store::open(&ui, &mut app, id);
-                    }
-                }
-            }
-        }
-    });
+    wire_home(ui, state);
+    wire_library(ui, state);
+    wire_cfg(ui, state);
+    wire_settings(ui, state);
+    wire_shell(ui, state);
+    wire_share(ui, state);
+    wire_onboarding(ui, state);
+}
 
-    ui.on_update_mod({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        move |id| {
-            let Some(ui) = weak.upgrade() else { return };
-            let mut app = state.borrow_mut();
-            // One file on the page: update right away. Several: open the mod
-            // page so the player picks which new file to take.
-            if let Some(library::Source::GameBanana { mod_id, .. }) = app
-                .lib
-                .mods
-                .iter()
-                .find(|m| m.id == id.as_str())
-                .map(|m| m.source.clone())
-            {
-                if matches!(
-                    app.store.updates.get(&mod_id),
-                    Some((_, store::UpdateNeed::Auto(_)))
-                ) {
-                    store::update_one(&ui, &mut app, mod_id);
-                } else {
-                    store::open(&ui, &mut app, mod_id);
-                }
-            }
-        }
-    });
-
-    ui.on_browse_file({
-        let weak = ui.as_weak();
-        move || {
-            let weak = weak.clone();
-            std::thread::spawn(move || {
-                let picked = local::pick_file();
-                on_ui(&weak, move |ui, app| match picked {
-                    Ok(Some(path)) => import_local(ui, app, path),
-                    Ok(None) => {}
-                    Err(local::NoDialog) => {
-                        app.say_error("no-dialog", "");
-                        show_notice(ui, app);
-                    }
-                });
-            });
-        }
-    });
-
+fn wire_home(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_home_refresh({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -1805,6 +1841,77 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             run_check(&ui, app, false);
         }
     });
+}
+
+fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_open_mod({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        // An installed mod's id, or a GameBanana mod number.
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            let installed = app.lib.mods.iter().find(|m| m.id == id.as_str()).cloned();
+            match installed {
+                Some(m) => match m.source {
+                    library::Source::GameBanana { mod_id, .. } => {
+                        store::open(&ui, &mut app, mod_id)
+                    }
+                    library::Source::Local => open_local(&ui, &app, &m),
+                },
+                None => {
+                    if let Ok(id) = id.parse() {
+                        store::open(&ui, &mut app, id);
+                    }
+                }
+            }
+        }
+    });
+
+    ui.on_update_mod({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            // One file on the page: update right away. Several: open the mod
+            // page so the player picks which new file to take.
+            if let Some(library::Source::GameBanana { mod_id, .. }) = app
+                .lib
+                .mods
+                .iter()
+                .find(|m| m.id == id.as_str())
+                .map(|m| m.source.clone())
+            {
+                if matches!(
+                    app.store.updates.get(&mod_id),
+                    Some((_, store::UpdateNeed::Auto(_)))
+                ) {
+                    store::update_one(&ui, &mut app, mod_id);
+                } else {
+                    store::open(&ui, &mut app, mod_id);
+                }
+            }
+        }
+    });
+
+    ui.on_browse_file({
+        let weak = ui.as_weak();
+        move || {
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let picked = local::pick_file();
+                on_ui(&weak, move |ui, app| match picked {
+                    Ok(Some(path)) => import_local(ui, app, path),
+                    Ok(None) => {}
+                    Err(local::NoDialog) => {
+                        app.say_error("no-dialog", "");
+                        show_notice(ui, app);
+                    }
+                });
+            });
+        }
+    });
 
     ui.on_toggle({
         let state = state.clone();
@@ -1912,31 +2019,6 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
-    ui.on_notice_act({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let mut app = state.borrow_mut();
-            match app.notice_action.take() {
-                Some(NoticeAction::Restore(id)) => restore_mod(&ui, &mut app, &id),
-                Some(NoticeAction::OpenUpdatePage) => {
-                    let url = app
-                        .update_offer
-                        .as_ref()
-                        .map(|offer| offer.page_url.clone())
-                        .unwrap_or_default();
-                    let opened = !url.is_empty() && open_url(&url).is_ok();
-                    if opened {
-                        app.clear_notice();
-                        show_notice(&ui, &app);
-                    }
-                }
-                None => {}
-            }
-        }
-    });
-
     ui.on_set_kind({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -1979,7 +2061,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             show_library(&weak, &app);
         }
     });
+}
 
+fn wire_cfg(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_cfg_select({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -2034,7 +2118,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             show_notice(&ui, &app);
         }
     });
+}
 
+fn wire_settings(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_apply_game_path({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -2128,6 +2214,56 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             save_settings(&mut app);
             if let Some(ui) = weak.upgrade() {
                 ui.global::<Motion>().set_reduce(on);
+            }
+        }
+    });
+
+    ui.on_set_language({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |lang| {
+            let mut app = state.borrow_mut();
+            app.clear_notice();
+            let lang = lang.to_string();
+            app.settings.language = if lang == "system" {
+                None
+            } else {
+                Some(lang.clone())
+            };
+            let selected = app
+                .settings
+                .language
+                .clone()
+                .unwrap_or_else(system_language);
+            let _ = slint::select_bundled_translation(&selected);
+            save_settings(&mut app);
+            show_settings(&weak, &app);
+        }
+    });
+}
+
+fn wire_shell(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_notice_act({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            match app.notice_action.take() {
+                Some(NoticeAction::Restore(id)) => restore_mod(&ui, &mut app, &id),
+                Some(NoticeAction::OpenUpdatePage) => {
+                    let url = app
+                        .update_offer
+                        .as_ref()
+                        .map(|offer| offer.page_url.clone())
+                        .unwrap_or_default();
+                    let opened = !url.is_empty() && open_url(&url).is_ok();
+                    if opened {
+                        app.clear_notice();
+                        show_notice(&ui, &app);
+                    }
+                }
+                None => {}
             }
         }
     });
@@ -2226,30 +2362,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             show_library(&weak, &app);
         }
     });
+}
 
-    ui.on_set_language({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        move |lang| {
-            let mut app = state.borrow_mut();
-            app.clear_notice();
-            let lang = lang.to_string();
-            app.settings.language = if lang == "system" {
-                None
-            } else {
-                Some(lang.clone())
-            };
-            let selected = app
-                .settings
-                .language
-                .clone()
-                .unwrap_or_else(system_language);
-            let _ = slint::select_bundled_translation(&selected);
-            save_settings(&mut app);
-            show_settings(&weak, &app);
-        }
-    });
-
+fn wire_share(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_share_export({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -2349,7 +2464,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             }
         }
     });
+}
 
+fn wire_onboarding(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_onboard_detect({
         let state = state.clone();
         let weak = ui.as_weak();

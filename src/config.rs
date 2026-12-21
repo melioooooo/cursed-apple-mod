@@ -37,6 +37,135 @@ pub struct Settings {
     /// "Reduce motion": no fades, slides, glides or hover movement.
     #[serde(default)]
     pub reduce_motion: bool,
+    /// Last window size and place, restored on the next launch.
+    #[serde(default)]
+    pub window: Option<WindowPlace>,
+}
+
+/// Window geometry remembered between launches: logical inner size and outer
+/// position in physical screen pixels (position is absent on Wayland, where
+/// the compositor places windows).
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WindowPlace {
+    pub width: u32,
+    pub height: u32,
+    #[serde(default)]
+    pub x: Option<i32>,
+    #[serde(default)]
+    pub y: Option<i32>,
+}
+
+/// A screen in physical pixels, as the windowing system reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScreenRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Window size and place after fitting the remembered one to today's screens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FittedWindow {
+    pub width: u32,
+    pub height: u32,
+    pub position: Option<(i32, i32)>,
+}
+
+/// Smallest logical window the layout supports (`ui/app.slint`).
+const MIN_WINDOW: (u32, u32) = (860, 480);
+
+impl WindowPlace {
+    /// Fit the remembered window onto the screens that exist now: keep it
+    /// unchanged when it is on a screen, shrink it to the screen when that
+    /// screen got smaller, and bring it back onto the nearest screen when its
+    /// display is gone. `scale` converts logical size to physical pixels.
+    pub fn fit(&self, scale: f32, monitors: &[ScreenRect]) -> FittedWindow {
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
+        let min_w = (MIN_WINDOW.0 as f32 * scale).round() as u32;
+        let min_h = (MIN_WINDOW.1 as f32 * scale).round() as u32;
+        let wanted_w = (self.width.max(MIN_WINDOW.0) as f32 * scale).round() as u32;
+        let wanted_h = (self.height.max(MIN_WINDOW.1) as f32 * scale).round() as u32;
+        let saved = self.x.zip(self.y);
+        if monitors.is_empty() {
+            return FittedWindow {
+                width: wanted_w,
+                height: wanted_h,
+                position: saved,
+            };
+        }
+        let (sx, sy) = saved.unwrap_or((monitors[0].x, monitors[0].y));
+        let monitor = monitors
+            .iter()
+            .enumerate()
+            .max_by_key(|(i, m)| {
+                (
+                    overlap(sx, sy, wanted_w, wanted_h, m),
+                    std::cmp::Reverse(*i),
+                )
+            })
+            .filter(|(_, m)| overlap(sx, sy, wanted_w, wanted_h, m) > 0)
+            .map(|(_, m)| m)
+            .or_else(|| {
+                saved.and_then(|_| {
+                    monitors
+                        .iter()
+                        .enumerate()
+                        .min_by_key(|(i, m)| (gap(sx, sy, wanted_w, wanted_h, m), *i))
+                        .map(|(_, m)| m)
+                })
+            })
+            .unwrap_or(&monitors[0]);
+        // Never larger than the screen, and never below the layout's minimum
+        // when the screen can hold it.
+        let width = wanted_w.min(monitor.width).max(min_w.min(monitor.width));
+        let height = wanted_h.min(monitor.height).max(min_h.min(monitor.height));
+        let position = saved.map(|(x, y)| {
+            let max_x = monitor.x + monitor.width.saturating_sub(width) as i32;
+            let max_y = monitor.y + monitor.height.saturating_sub(height) as i32;
+            (x.clamp(monitor.x, max_x), y.clamp(monitor.y, max_y))
+        });
+        FittedWindow {
+            width,
+            height,
+            position,
+        }
+    }
+}
+
+fn overlap(x: i32, y: i32, w: u32, h: u32, m: &ScreenRect) -> u64 {
+    let x0 = i64::from(x).max(i64::from(m.x));
+    let y0 = i64::from(y).max(i64::from(m.y));
+    let x1 = (i64::from(x) + i64::from(w)).min(i64::from(m.x) + i64::from(m.width));
+    let y1 = (i64::from(y) + i64::from(h)).min(i64::from(m.y) + i64::from(m.height));
+    if x1 <= x0 || y1 <= y0 {
+        0
+    } else {
+        (x1 - x0) as u64 * (y1 - y0) as u64
+    }
+}
+
+/// Squared distance between two screen rectangles (0 when they touch).
+fn gap(x: i32, y: i32, w: u32, h: u32, m: &ScreenRect) -> i64 {
+    let dx = if i64::from(x) + i64::from(w) <= i64::from(m.x) {
+        i64::from(m.x) - (i64::from(x) + i64::from(w))
+    } else if i64::from(m.x) + i64::from(m.width) <= i64::from(x) {
+        i64::from(x) - (i64::from(m.x) + i64::from(m.width))
+    } else {
+        0
+    };
+    let dy = if i64::from(y) + i64::from(h) <= i64::from(m.y) {
+        i64::from(m.y) - (i64::from(y) + i64::from(h))
+    } else if i64::from(m.y) + i64::from(m.height) <= i64::from(y) {
+        i64::from(y) - (i64::from(m.y) + i64::from(m.height))
+    } else {
+        0
+    };
+    dx * dx + dy * dy
 }
 
 /// Keep a copy of `target` next to it as `<name>.bak`, unless it is absent.
@@ -237,6 +366,12 @@ mod tests {
             tested_build: Some(27334807),
             warned_build: Some("27334808".into()),
             reduce_motion: true,
+            window: Some(WindowPlace {
+                width: 1280,
+                height: 760,
+                x: Some(-1200),
+                y: Some(40),
+            }),
         };
         settings.save(tmp.path()).unwrap();
         assert_eq!(Settings::load(tmp.path()).unwrap(), Some(settings));
@@ -260,6 +395,149 @@ mod tests {
         fs::write(tmp.path().join("settings.json"), r#"{"last_build": "1"}"#).unwrap();
         let s = Settings::load(tmp.path()).unwrap().unwrap();
         assert_eq!((s.tested_build, s.warned_build), (None, None));
+        assert_eq!(s.window, None);
+    }
+
+    #[test]
+    fn window_place_kept_when_it_fits_a_screen() {
+        let screen = ScreenRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let place = WindowPlace {
+            width: 1200,
+            height: 680,
+            x: Some(100),
+            y: Some(80),
+        };
+        let fit = place.fit(1.0, &[screen]);
+        assert_eq!((fit.width, fit.height), (1200, 680));
+        assert_eq!(fit.position, Some((100, 80)));
+        // A screen on the left keeps negative coordinates.
+        let left = ScreenRect {
+            x: -1920,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let place = WindowPlace {
+            width: 1200,
+            height: 680,
+            x: Some(-1500),
+            y: Some(100),
+        };
+        let fit = place.fit(1.0, &[screen, left]);
+        assert_eq!(fit.position, Some((-1500, 100)));
+    }
+
+    #[test]
+    fn window_comes_back_on_screen_when_its_display_is_gone() {
+        let screen = ScreenRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let place = WindowPlace {
+            width: 1200,
+            height: 680,
+            x: Some(3000),
+            y: Some(200),
+        };
+        let fit = place.fit(1.0, &[screen]);
+        assert_eq!((fit.width, fit.height), (1200, 680));
+        assert_eq!(fit.position, Some((720, 200)));
+        // Partly off the right edge: only shifted back enough to be whole.
+        let place = WindowPlace {
+            width: 1200,
+            height: 680,
+            x: Some(1800),
+            y: Some(-50),
+        };
+        let fit = place.fit(1.0, &[screen]);
+        assert_eq!(fit.position, Some((720, 0)));
+        // Two screens, the saved one is on the second.
+        let right = ScreenRect {
+            x: 1920,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let place = WindowPlace {
+            width: 1200,
+            height: 680,
+            x: Some(2200),
+            y: Some(100),
+        };
+        let fit = place.fit(1.0, &[screen, right]);
+        assert_eq!(fit.position, Some((2200, 100)));
+    }
+
+    #[test]
+    fn window_shrinks_to_a_smaller_screen_or_scale() {
+        let small = ScreenRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let place = WindowPlace {
+            width: 2560,
+            height: 1400,
+            x: Some(500),
+            y: Some(300),
+        };
+        let fit = place.fit(1.0, &[small]);
+        assert_eq!((fit.width, fit.height), (1920, 1080));
+        assert_eq!(fit.position, Some((0, 0)));
+        // Same logical size at 150 % takes more physical pixels.
+        let hidpi = ScreenRect {
+            x: 0,
+            y: 0,
+            width: 3840,
+            height: 2160,
+        };
+        let place = WindowPlace {
+            width: 1200,
+            height: 680,
+            x: Some(100),
+            y: Some(80),
+        };
+        let fit = place.fit(1.5, &[hidpi]);
+        assert_eq!((fit.width, fit.height), (1800, 1020));
+        assert_eq!(fit.position, Some((100, 80)));
+    }
+
+    #[test]
+    fn window_size_never_goes_below_the_layout_minimum() {
+        let screen = ScreenRect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height: 1080,
+        };
+        let place = WindowPlace {
+            width: 300,
+            height: 200,
+            x: None,
+            y: None,
+        };
+        let fit = place.fit(1.0, &[screen]);
+        assert_eq!((fit.width, fit.height), (860, 480));
+        // Wayland gives no position: leave the place to the compositor.
+        assert_eq!(fit.position, None);
+        // No monitor known yet: size is still clamped to the minimum.
+        let fit = place.fit(1.0, &[]);
+        assert_eq!((fit.width, fit.height), (860, 480));
+        let place = WindowPlace {
+            width: 1200,
+            height: 680,
+            x: None,
+            y: None,
+        };
+        assert_eq!(place.fit(1.0, &[]).position, None);
     }
 
     #[test]

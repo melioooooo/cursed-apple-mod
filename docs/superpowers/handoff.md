@@ -1,7 +1,11 @@
 # Reprise du travail (état au 2026-12-21, branche `feat/mod-updates-and-tilt`)
 
-## Reprise immédiate — tâches 1 à 12 faites, reprendre à la tâche 13
+## Reprise immédiate — les 13 tâches du plan sont faites
 
+- 21/12, tâche 13 (entretien, `chore: upkeep after the audit`) : fenêtre mémorisée (`Settings.window: Option<WindowPlace>`, `WindowPlace::fit` pure et testée dans `src/config.rs` ; capture `Moved`/`Resized` par `WindowMemory` dans `main.rs`, restauration avant `ui.run()` puis ajustement aux écrans 50 ms après ; `CURSED_SIZE` a priorité et n'est pas enregistré ; sous Wayland la position reste au compositeur). `wire()` découpé en `wire_home`, `wire_library`, `wire_cfg`, `wire_settings`, `wire_shell`, `wire_share`, `wire_onboarding` ; `store.rs` en `store/{page,sheet,downloads}.rs` avec les tests par module (code déplacé). Ajoutés : `SECURITY.md`, `rust-toolchain.toml` (1.100.1 + rustfmt/clippy), job CI `audit` (`cargo audit`, action épinglée par SHA), docs et checklist utilisateur (vrai Windows / vrai jeu) dans `docs/STATUS.md`. Point 8 de la tâche 6 : compaction des emplacements quand `put_first` dépasserait l'ancien maximum (test `put_first_keeps_slots_compact`) ; limite des orphelins sans `slot_meta` laissée (un fichier dont le mod a disparu n'est pas distinguable d'un fichier étranger), notée dans STATUS et dans `task-6-fix-1-report.md`.
+- **RAM release du 21/12, 1200×800, faux jeu + 3 mods, 3 lancements, X11** — Accueil 35,3–35,7 Mo (v0.3.2 : 35,8–36,0), Mes mods 33,9–34,2 (37,6–37,7), Boutique 39,5–39,7 (42,2–42,4). Détail dans `docs/STATUS.md`.
+- `fmt`, `clippy -D warnings`, tests : propres (**292 passés, 14 ignorés**) ; `cargo audit` : aucune vulnérabilité (8 avertissements transitifs). Binaire Linux release : 20,5 Mo.
+- **Non vérifié pour la tâche 13** : la fenêtre mémorisée à l'écran (seuls les tests de `fit` et la compilation couvrent), retour à l'écran après changement d'écran, Windows, vrai jeu, relecture finale de toute la branche. Rien n'est poussé, tagué ni publié ; la v0.3.3 reste sur `master` sans tag. Attendre l'accord de l'utilisateur avant toute publication.
 - 21/12, tâche 12 (clavier et lecteur d'écran) : `702fa86`, `1fad101`, `06ae799`. Tab, Entrée/Espace, flèches dans les listes, focus gardé dans les panneaux puis rendu, rôles et noms partout, « Réduire les animations » dans Réglages. La fonction `accessibility` de Slint n'était pas activée : aucun rôle n'arrivait à un lecteur d'écran avant. Binaire Linux : 19,9 → 20,9 Mo. Règles dans `docs/DESIGN.md`.
 - **Piège vu deux fois : un élément invisible posé par-dessus un panneau ou un texte défilant avale les clics**, et les tests au clavier ne le voient pas. `a_click_at_the_centre_of_every_control_presses_it_exactly_once` (`src/ui_tests.rs`) clique partout ; la suite de tests dure environ 40 s à cause de lui.
 - `fmt`, `clippy -D warnings`, tests : propres (287 passés, 14 ignorés). Relue deux fois par un sous-agent (jusqu'à `1fad101`) ; `06ae799` relu par l'orchestrateur seulement.
@@ -42,7 +46,7 @@
 - Méthode : un sous-agent Sonnet par tâche, puis une relecture par un autre, puis les corrections. Une seule tâche à la fois (mêmes fichiers, 7 Go de RAM).
 - Sur la machine de dev seulement, hors git : l'audit du 19/12 (`.superpowers/AUDIT-2026-12-19.md`), le journal des tâches et le texte complet du plan (`.superpowers/sdd/2026-12-19-mod-updates-and-tilt/` : `progress.md`, `plan-full.md`, rapports). À lire avant de reprendre. Ne pas publier l'audit avant les corrections.
 
-### Fait (tâches 1 à 5)
+### Fait (tâches 1 à 13)
 
 | # | Tâche | État |
 |---|---|---|
@@ -52,18 +56,18 @@
 | 4 | Titres de page : même bloc incliné immobile partout (`TitleTag`) | relu |
 | 5 | Accueil vivant : annonces Deadlock, nouveautés de l'appli, loadout, derniers mods (`src/news.rs`, `ui/news.slint`) | relu et corrigé |
 
-Dernier commit de code : `1e51a5e`. `cargo fmt`, `clippy -D warnings` et `cargo test` propres (185 passés, 14 ignorés). RAM sur l'Accueil, binaire release, 20 s après le lancement : 35 Mo avant, 44 Mo après la tâche 5 (cible : 50 Mo), non remesurée depuis. Essais sur un faux jeu et un profil temporaire, sous Linux seulement.
+Dernier commit de code de cette étape : `1e51a5e`. Les tâches 6 à 13 ont suivi du 20 au 21/12 (commits listés dans les sections par tâche et dans `progress.md` hors git). Dernier état vérifié : 292 tests passés, 14 ignorés, `fmt`/`clippy`/`cargo audit` propres. RAM release après la tâche 13 dans `docs/STATUS.md`.
 
-### À faire, dans l'ordre (tâches 6 à 13 du plan)
+### Fait ensuite (tâches 6 à 13)
 
-6. Placement des mods dans le jeu plus sûr, et seulement de ceux qui changent
-7. Ne jamais perdre un mod (corbeille, restauration, liste illisible)
-8. Montrer le contenu d'un fichier partagé ou d'un lien avant de l'appliquer
-9. Premier lancement, hors ligne, textes
-10. Un seul design system
-11. Responsive partout, de 860×480 à 2560×1400
-12. Clavier et lecteur d'écran
-13. Entretien, mémoire mesurée
+6. Placement des mods journalisé et réparé (fini les `pakNN` tronqués/orphelins) — `08fd3ee`, `fd1a49f`
+7. Mods jamais perdus : corbeille, restauration, `library.json` illisible — `64200f2`, `7110125`
+8. Contenu d'un fichier partagé ou d'un lien montré avant application — `dd663f3`, `2967342`
+9. Premier lancement, hors ligne, textes — `5e11610`, `cafcd44`
+10. Un seul design system — `014ac38`, `9f125e6`, `37c6a5d`
+11. Responsive partout, de 860×480 à 2560×1400 — `3f061d4`, `2c7338f`, `0c33777`, `1edb239`, `e4392d1`
+12. Clavier et lecteur d'écran — `702fa86`, `1fad101`, `06ae799`
+13. Entretien, fenêtre mémorisée, découpage, CI, RAM — `chore: upkeep after the audit`
 
 Déjà repéré pour la tâche 11 : sur grand écran l'annonce de l'Accueil reste à 400 px et la moitié droite est vide ; les deux alertes de mise à jour doivent tenir sur une ligne ; le panneau « Quoi de neuf » est trop grand quand il y a peu de texte ; `DeadlockNews` et `AppNotes` sont écrits deux fois dans `ui/home.slint`. Pour la tâche 12 : `Text` cachés (`ghost`, `play-ghost`) à exclure du lecteur d'écran, onglet survolé quand le jeu se ferme. Après la tâche 13 : relecture de toute la branche.
 
