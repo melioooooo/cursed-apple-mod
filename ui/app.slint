@@ -252,7 +252,6 @@ export component AppWindow inherits Window {
     in-out property <int> home-mod-count: 0;
     in-out property <string> home-fps-name;
     in-out property <[ProblemRow]> home-problems;
-    in-out property <bool> home-untested;
     in-out property <[PicTile]> home-loadout;
     in-out property <[PicTile]> home-fresh;
     in-out property <NewsItem> home-news-latest;
@@ -745,9 +744,6 @@ export component AppWindow inherits Window {
                 profile-name: root.profile >= 0 && root.profile < root.profile-names.length ? root.profile-names[root.profile] : "";
                 fps-name: root.home-fps-name;
                 problems: root.home-problems;
-                untested: root.home-untested;
-                updates-auto: root.updates-auto;
-                updates-choose: root.updates-choose;
                 loadout: root.home-loadout;
                 fresh: root.home-fresh;
                 news-latest: root.home-news-latest;
@@ -808,8 +804,6 @@ export component AppWindow inherits Window {
                 misc-kinds: root.lib-misc-kinds;
                 tags: root.lib-tags;
                 total: root.mod-total;
-                updates-auto: root.updates-auto;
-                updates-choose: root.updates-choose;
                 checking: root.updates-checking;
                 has-game: root.has-game;
                 trash: root.trash;

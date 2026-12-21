@@ -1032,3 +1032,19 @@ msgstr "Impossible de vérifier certains mods. Es-tu en ligne ?"
 
 msgid "Your mods are up to date."
 msgstr "Tes mods sont à jour."
+
+msgid "Everything checks out: nothing to fix."
+msgstr "Tout est en ordre : rien à régler."
+
+msgid "{n} thing to fix before playing"
+msgid_plural "{n} things to fix before playing"
+msgstr[0] "{n} chose à régler avant de jouer"
+msgstr[1] "{n} choses à régler avant de jouer"
+
+msgid "{n} thing worth a look"
+msgid_plural "{n} things worth a look"
+msgstr[0] "{n} point à vérifier"
+msgstr[1] "{n} points à vérifier"
+
+msgid "For your information"
+msgstr "Pour info"

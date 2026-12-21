@@ -241,7 +241,11 @@ export component CfgPage inherits Rectangle {
                 lit: root.picked == root.active;
 
                 panel := VerticalLayout {
-                    padding: Theme.space-l;
+                    // The panel's tilt eats ~10 px of the top and bottom edges on a wide window.
+                    padding-left: Theme.space-xl;
+                    padding-right: Theme.space-xl;
+                    padding-top: Theme.space-xxl;
+                    padding-bottom: Theme.space-xl;
                     spacing: Theme.space-s;
                     HorizontalLayout {
                         spacing: Theme.space-m;
@@ -255,6 +259,7 @@ export component CfgPage inherits Rectangle {
                                 font-size: Theme.text-section;
                                 font-weight: 700;
                                 font-family: Theme.font-family;
+                                wrap: word-wrap;
                             }
                             Text {
                                 text: root.stop-detail(root.picked);

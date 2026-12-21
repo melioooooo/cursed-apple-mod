@@ -9,6 +9,10 @@ export struct ProblemRow {
     // For "conflict", the mod that loses to `subject`.
     other: string,
     blocking: bool,
+    // 0 to fix before playing, 1 worth a look, 2 for information.
+    level: int,
+    // How many rows share this level.
+    count: int,
 }
 
 /// A mod's picture as a taped snapshot: shown whole, never cropped.
@@ -220,10 +224,7 @@ export component HomePage inherits Rectangle {
     in property <string> profile-name;
     // Name of the active FPS stop; empty when the game's own settings run.
     in property <string> fps-name;
-    in property <int> updates-auto;
-    in property <int> updates-choose;
     in property <[ProblemRow]> problems;
-    in property <bool> untested;
     in property <[PicTile]> loadout;
     in property <[PicTile]> fresh;
     in property <NewsItem> news-latest;
@@ -246,7 +247,27 @@ export component HomePage inherits Rectangle {
     property <bool> has-news: root.news-latest.title != "";
     property <bool> has-notes: root.notes-lines.length > 0;
 
+    // Nothing to fix or check: one calm line instead of the groups.
+    property <bool> all-good: root.state == 1 && !root.running && (root.problems.length == 0 || root.problems[0].level == 2);
+
+    pure function action-of(p: ProblemRow) -> string {
+        if (p.code == "conflict") { return @tr("Choose"); }
+        if (p.code == "updates-choose") { return @tr("See"); }
+        if (p.code == "updates-auto") { return @tr("Update all"); }
+        return "";
+    }
+
+    function act-on(p: ProblemRow) {
+        if (p.code == "updates-auto") {
+            root.update-all();
+        } else {
+            root.go(1);
+        }
+    }
+
     pure function describe(p: ProblemRow) -> string {
+        if (p.code == "updates-auto") { return @tr("{n} mod has an update." | "{n} mods have an update." % p.subject.to-float()); }
+        if (p.code == "updates-choose") { return @tr("{n} mod needs you to choose a new version." | "{n} mods need you to choose a new version." % p.subject.to-float()); }
         if (p.code == "damaged") { return @tr("The file of “{}” is damaged or missing. Repair switches the mod off.", p.subject); }
         if (p.code == "out-of-sync") { return @tr("The game's mods folder no longer matches your mods."); }
         if (p.code == "not-mounted") { return @tr("The game no longer loads mods, probably after an update."); }
@@ -326,35 +347,66 @@ export component HomePage inherits Rectangle {
                 }
             }
 
+            // The checks, by urgency: a heading in words names each group.
             VerticalLayout {
                 padding-top: Theme.space-xl;
-                spacing: Theme.space-s;
-                // Before everything else: it decides whether to play with mods.
-                if root.untested: Message {
-                    text: root.describe({ code: "game-untested", subject: "", other: "", blocking: false });
-                    tone: Theme.yellow;
-                    size: Theme.text-lede;
+                spacing: 0px;
+                if root.all-good: HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.space-m;
+                    Tilt {
+                        y: (parent.height - self.height) / 2;
+                        width: 10px;
+                        height: 18px;
+                        paint: Theme.cyan;
+                    }
+                    Text {
+                        text: @tr("Everything checks out: nothing to fix.");
+                        color: Theme.cream;
+                        font-size: Theme.text-body;
+                        font-family: Theme.font-family;
+                        vertical-alignment: center;
+                    }
                 }
-                if root.updates-auto > 0: Message {
-                    text: @tr("{n} mod has an update." | "{n} mods have an update." % root.updates-auto);
-                    tone: Theme.yellow;
-                    size: Theme.text-lede;
-                    action: @tr("Update all");
-                    act => { root.update-all(); }
-                }
-                if root.updates-choose > 0: Message {
-                    text: @tr("{n} mod needs you to choose a new version." | "{n} mods need you to choose a new version." % root.updates-choose);
-                    tone: Theme.yellow;
-                    size: Theme.text-lede;
-                    action: @tr("See");
-                    act => { root.go(1); }
-                }
-                for p in root.problems: Message {
-                    text: root.describe(p);
-                    tone: p.code == "conflict" || p.blocking ? Theme.ember : Theme.yellow;
-                    size: Theme.text-lede;
-                    action: p.code == "conflict" ? @tr("Choose") : "";
-                    act => { root.go(1); }
+                for p[i] in root.problems: VerticalLayout {
+                    property <bool> first: i == 0 || root.problems[i - 1].level != p.level;
+                    padding-top: i == 0 ? 0px : self.first ? Theme.space-xl : Theme.space-s;
+                    spacing: Theme.space-s;
+                    if self.first: Text {
+                        text: (p.level == 0 ? @tr("{n} thing to fix before playing" | "{n} things to fix before playing" % p.count)
+                            : p.level == 1 ? @tr("{n} thing worth a look" | "{n} things worth a look" % p.count)
+                            : @tr("For your information")).to-uppercase();
+                        color: p.level == 0 ? Theme.ember-ink : p.level == 1 ? Theme.yellow : Theme.mute;
+                        font-size: p.level == 2 ? Theme.text-label : Theme.text-body;
+                        font-weight: 800;
+                        letter-spacing: Theme.track-label;
+                        font-family: Theme.font-family;
+                    }
+                    if p.level < 2: Message {
+                        text: root.describe(p);
+                        tone: p.level == 0 ? Theme.ember : Theme.yellow;
+                        size: p.level == 0 ? Theme.text-lede : Theme.text-body;
+                        action: root.action-of(p);
+                        act => { root.act-on(p); }
+                    }
+                    if p.level == 2: HorizontalLayout {
+                        spacing: Theme.space-l;
+                        Text {
+                            text: root.describe(p);
+                            color: Theme.mute;
+                            font-size: Theme.text-body;
+                            font-family: Theme.font-family;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        if root.action-of(p) != "": ActionButton {
+                            y: (parent.height - self.height) / 2;
+                            label: root.action-of(p);
+                            pose: 4;
+                            clicked => { root.act-on(p); }
+                        }
+                    }
                 }
             }
 

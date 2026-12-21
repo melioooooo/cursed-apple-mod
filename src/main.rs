@@ -1577,7 +1577,6 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
                 });
             }
             let untested = untested_build(app).is_some();
-            ui.set_home_untested(untested);
             if untested {
                 found.push(health::Problem {
                     code: health::Code::GameUntested,
@@ -1586,20 +1585,10 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
                     id: String::new(),
                 });
             }
-            let rows: Vec<ProblemRow> = found
-                .iter()
-                .filter(|p| p.code != health::Code::GameUntested)
-                .map(|p| ProblemRow {
-                    code: p.code.id().into(),
-                    subject: p.subject.as_str().into(),
-                    other: p.other.as_str().into(),
-                    blocking: p.code.blocking(),
-                })
-                .collect();
             let blocked = found.iter().any(|p| p.code.blocking());
-            ui.set_home_problems(ModelRc::new(VecModel::from(rows)));
             ui.set_home_state(if blocked { 2 } else { 1 });
             app.problems = found;
+            show_home_problems(ui, app);
             if then_play && !blocked {
                 launch_game(ui, app);
             }
@@ -1609,6 +1598,44 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             }
         });
     });
+}
+
+/// The home page's checks, most urgent first: what Repair fixes, then what is
+/// worth a look, then what is only for information. Updates join them.
+fn show_home_problems(ui: &AppWindow, app: &App) {
+    let rows = home_rows(
+        &app.problems,
+        ui.get_updates_auto(),
+        ui.get_updates_choose(),
+    );
+    ui.set_home_problems(ModelRc::new(VecModel::from(rows)));
+}
+
+fn home_rows(problems: &[health::Problem], auto: i32, choose: i32) -> Vec<ProblemRow> {
+    let row = |code: &str, subject: String, other: &str, level: i32| ProblemRow {
+        code: code.into(),
+        subject: subject.into(),
+        other: other.into(),
+        blocking: level == 0,
+        level,
+        count: 0,
+    };
+    let mut rows: Vec<ProblemRow> = problems
+        .iter()
+        .map(|p| row(p.code.id(), p.subject.clone(), &p.other, p.code.level()))
+        .collect();
+    if choose > 0 {
+        rows.push(row("updates-choose", choose.to_string(), "", 1));
+    }
+    if auto > 0 {
+        rows.push(row("updates-auto", auto.to_string(), "", 2));
+    }
+    // Stable: the untested game leads its group, the rest keep the check's order.
+    rows.sort_by_key(|r| (r.level, r.code != "game-untested"));
+    for i in 0..rows.len() {
+        rows[i].count = rows.iter().filter(|r| r.level == rows[i].level).count() as i32;
+    }
+    rows
 }
 
 /// Open a link or a file with the system's default program.
@@ -3390,6 +3417,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
     ui.set_updates_auto(updates_auto);
     ui.set_updates_choose(updates_choose);
     ui.set_update_count(updates_auto + updates_choose);
+    show_home_problems(ui, app);
 
     let view = &app.lib_view;
     let kinds = |list: &[&InstalledMod]| -> ModelRc<slint::SharedString> {
@@ -4088,6 +4116,40 @@ fn hero_label(hero: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn home_rows_go_by_urgency_with_their_group_size() {
+        use super::health::{Code, Problem};
+        let p = |code| Problem {
+            code,
+            subject: String::new(),
+            other: String::new(),
+            id: String::new(),
+        };
+        let found = [
+            p(Code::Outdated),
+            p(Code::Conflict),
+            p(Code::GameUntested),
+            p(Code::Damaged),
+        ];
+        let rows = super::home_rows(&found, 2, 1);
+        let got: Vec<(&str, i32, i32)> = rows
+            .iter()
+            .map(|r| (r.code.as_str(), r.level, r.count))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("damaged", 0, 1),
+                ("game-untested", 1, 3),
+                ("conflict", 1, 3),
+                ("updates-choose", 1, 3),
+                ("outdated", 2, 2),
+                ("updates-auto", 2, 2),
+            ]
+        );
+        assert!(rows[0].blocking && !rows[1].blocking);
+    }
+
     #[test]
     fn open_url_only_takes_web_and_steam_links() {
         assert!(super::url_allowed("https://gamebanana.com/mods/1"));

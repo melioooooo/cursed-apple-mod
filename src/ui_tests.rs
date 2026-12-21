@@ -596,12 +596,24 @@ fn no_focus_ring_is_cut_by_a_clipping_parent() {
     // Home with a problem message and an update message (Message clips).
     ui.set_home_state(2);
     ui.set_updates_auto(1);
-    ui.set_home_problems(ModelRc::new(VecModel::from(vec![ProblemRow {
-        code: "conflict".into(),
-        subject: "A".into(),
-        other: "B".into(),
-        blocking: false,
-    }])));
+    ui.set_home_problems(ModelRc::new(VecModel::from(vec![
+        ProblemRow {
+            code: "conflict".into(),
+            subject: "A".into(),
+            other: "B".into(),
+            blocking: false,
+            level: 1,
+            count: 1,
+        },
+        ProblemRow {
+            code: "updates-auto".into(),
+            subject: "1".into(),
+            other: "".into(),
+            blocking: false,
+            level: 2,
+            count: 1,
+        },
+    ])));
     cut.extend(rings_of(&ui, "home"));
     ui.set_home_state(1);
 
@@ -1348,13 +1360,24 @@ fn home(ui: &AppWindow) {
     ui.set_home_state(2);
     ui.set_updates_auto(1);
     ui.set_updates_choose(1);
-    ui.set_home_untested(true);
-    ui.set_home_problems(ModelRc::new(VecModel::from(vec![ProblemRow {
-        code: "conflict".into(),
-        subject: "A".into(),
-        other: "B".into(),
-        blocking: false,
-    }])));
+    ui.set_home_problems(ModelRc::new(VecModel::from(vec![
+        ProblemRow {
+            code: "conflict".into(),
+            subject: "A".into(),
+            other: "B".into(),
+            blocking: false,
+            level: 1,
+            count: 1,
+        },
+        ProblemRow {
+            code: "updates-auto".into(),
+            subject: "1".into(),
+            other: "".into(),
+            blocking: false,
+            level: 2,
+            count: 1,
+        },
+    ])));
     ui.set_home_loadout(ModelRc::new(VecModel::from(vec![
         pic("a", "Alpha"),
         pic("b", "Beta"),
@@ -1597,9 +1620,10 @@ fn states() -> Vec<State> {
 }
 
 /// What a click at the centre must reach, and cannot: named, with why.
-const COVERED: [(&str, &str); 1] = [
+const COVERED: [(&str, &str); 2] = [
     // Below the fold of the Home page: its centre is outside the scroll area.
     ("home", "Older"),
+    ("home", "All my mods"),
 ];
 
 type Spot = (String, i32, i32);
