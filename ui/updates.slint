@@ -7,8 +7,8 @@ export struct UpdateRow {
     choose: bool,
 }
 
-/// Launch prompt: which mods have a new version. The veil swallows clicks so
-/// nothing closes it by accident.
+/// Launch prompt: which mods have a new version. The veil swallows clicks;
+/// Escape means Later.
 export component UpdatePrompt inherits Modal {
     in property <[UpdateRow]> rows;
     // The game is running: it holds the files, so updating waits.
@@ -41,7 +41,7 @@ export component UpdatePrompt inherits Modal {
         content-height: list.preferred-height;
         list := VerticalLayout {
             spacing: Theme.space-s;
-            for row in root.rows: Rectangle {
+            for row[i] in root.rows: Rectangle {
                 height: 46px;
                 background: Theme.ash;
                 HorizontalLayout {
@@ -61,6 +61,7 @@ export component UpdatePrompt inherits Modal {
                     if row.choose: ActionButton {
                         y: (parent.height - self.height) / 2;
                         label: @tr("Choose");
+                        pose: i;
                         clicked => { root.choose(row.id); }
                     }
                 }

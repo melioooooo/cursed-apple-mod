@@ -208,16 +208,19 @@ export component HomePage inherits Rectangle {
                         spacing: Theme.space-s;
                         if root.state == 3: ActionButton {
                             label: @tr("Open Settings");
+                            pose: 2;
                             primary: true;
                             clicked => { root.go(5); }
                         }
                         if root.blocked: ActionButton {
                             label: @tr("Repair");
+                            pose: 3;
                             primary: true;
                             clicked => { root.repair(); }
                         }
                         if root.blocked: ActionButton {
                             label: @tr("Play anyway");
+                            pose: 1;
                             clicked => { root.play(true); }
                         }
                     }

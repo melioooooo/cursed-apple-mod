@@ -200,6 +200,7 @@ export component OnboardingOverlay inherits Modal {
             for stop[i] in root.fps-stops: HorizontalLayout {
                 padding-right: stop.community ? 0 : 6px;
                 if !stop.community: Chip {
+                    pose: i;
                     label: StopName.of(stop.label);
                     current: root.fps-picked == stop.id;
                     clicked => {

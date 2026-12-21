@@ -433,8 +433,9 @@ export component StorePage inherits Rectangle {
                             }
                         }
                     }
-                    for c in root.categories: Chip {
+                    for c[i] in root.categories: Chip {
                         on-paper: true;
+                        pose: mod(i, 5);
                         y: (parent.height - self.height) / 2;
                         label: c.name;
                         current: root.category == c.id;
@@ -446,7 +447,7 @@ export component StorePage inherits Rectangle {
                         height: 30px;
                         Tilt {
                             y: hero-hit.down ? 1px : 0px;
-                            angle: Theme.pose(5);
+                            angle: hero-hit.hover ? 0 : Theme.pose(5);
                             paint: root.picker || root.hero > 0 ? Theme.char : hero-hit.hover ? Theme.paper-tile : Theme.cream;
                         }
                         hero-row := HorizontalLayout {
@@ -519,6 +520,7 @@ export component StorePage inherits Rectangle {
                     Rectangle { horizontal-stretch: 1; }
                     for label[i] in [@tr("Most downloaded"), @tr("Newest"), @tr("Updated")]: Chip {
                         on-paper: true;
+                        pose: i;
                         y: (parent.height - self.height) / 2;
                         label: label;
                         current: root.sort == i && root.query == "";

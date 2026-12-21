@@ -265,7 +265,6 @@ export component SmoothFlick inherits Flickable {
         y: -root.content-y + (root.height - root.thumb) * (-root.content-y) / root.overflow;
         width: 4px;
         height: root.thumb;
-        border-radius: 2px;
         background: Theme.mute;
         opacity: 0.45;
     }
@@ -505,16 +504,14 @@ export component ActionButton inherits Rectangle {
     in property <image> icon;
     // What a screen reader says; needed when the button is an icon only.
     in property <string> spoken: root.label;
-    // Its own lean (index into Theme.poses). By default from the label, so a
-    // button keeps its angle; set it when a neighbour got the same one.
-    in property <int> pose: -1;
+    // Its own lean (index into Theme.poses), never derived from the label
+    // (which can change): give each button of a row a different one.
+    in property <int> pose: 0;
     callback clicked;
 
     height: 36px;
     width: max(36px, row.preferred-width);
 
-    property <int> seed: root.pose >= 0 ? root.pose
-        : root.label.character-count + (root.primary ? 3 : 0) + (root.danger ? 5 : 0);
     // Pressed sits 1 px lower.
     property <length> dip: hit.down ? 1px : 0px;
 
@@ -522,7 +519,7 @@ export component ActionButton inherits Rectangle {
         y: root.dip;
         width: parent.width;
         height: parent.height;
-        angle: hit.hover ? 0 : Theme.pose(root.seed);
+        angle: hit.hover ? 0 : Theme.pose(root.pose);
         paint: !root.active ? Theme.ash
             : root.primary ? (hit.down ? Theme.blue.darker(0.1) : hit.hover ? Theme.blue.brighter(0.15) : Theme.blue)
             : (hit.down ? Theme.smoke.darker(0.1) : hit.hover ? Theme.smoke-lit : Theme.smoke);
@@ -576,7 +573,7 @@ export component Switch inherits Rectangle {
         y: hit.down ? 1px : 0px;
         width: parent.width;
         height: parent.height;
-        angle: Theme.pose(root.pose);
+        angle: hit.hover ? 0 : Theme.pose(root.pose);
         paint: root.checked ? (hit.hover ? Theme.blue.brighter(0.15) : Theme.blue) : (hit.hover ? Theme.smoke-lit : Theme.smoke);
         animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
@@ -611,14 +608,14 @@ export component Chip inherits Rectangle {
     in property <string> tip;
     in property <bool> on-paper: false;
     in property <bool> wide: false;
-    in property <int> pose: -1;
+    in property <int> pose: 0;
     callback clicked;
 
     property <bool> tinted: tint.alpha > 0;
-    property <int> seed: root.pose >= 0 ? root.pose : root.label.character-count + root.tip.character-count;
     height: root.wide ? 40px : 28px;
     preferred-width: row.preferred-width;
-    min-width: row.min-width;
+    // Full word, never elided: a chip only shrinks when it is `wide`.
+    min-width: root.wide ? row.min-width : row.preferred-width;
     max-width: root.wide ? 100000px : row.preferred-width;
     horizontal-stretch: root.wide ? 1 : 0;
     z: hit.hover ? 10 : 0;
@@ -637,7 +634,7 @@ export component Chip inherits Rectangle {
         y: hit.down ? 1px : 0px;
         width: parent.width;
         height: parent.height;
-        angle: Theme.pose(root.seed);
+        angle: hit.hover ? 0 : Theme.pose(root.pose);
         paint: hit.down ? root.fill.darker(0.1) : root.fill;
         animate paint { duration: Theme.fast; easing: Theme.ease; }
     }

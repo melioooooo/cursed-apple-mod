@@ -172,6 +172,7 @@ export component ModSheet inherits Rectangle {
                         x: parent.width - self.width - 10px;
                         y: (parent.height - self.height) / 2;
                         icon: @image-url("icons/chevron-r.svg");
+                        pose: 1;
                         clicked => { root.go(root.current + 1); }
                     }
                 }
@@ -354,7 +355,8 @@ export component ModSheet inherits Rectangle {
                             for line in [["skin", "audio", "ui", "qol"], ["model", "map", "other"]]: HorizontalLayout {
                                 spacing: Theme.space-xs;
                                 alignment: start;
-                                for k in line: Chip {
+                                for k[i] in line: Chip {
+                                    pose: i + (line[0] == "skin" ? 0 : 3);
                                     label: Kinds.one(k);
                                     icon: Kinds.icon(k);
                                     tint: Kinds.color(k);
@@ -374,6 +376,7 @@ export component ModSheet inherits Rectangle {
                 if root.mod-id != "": HorizontalLayout {
                     spacing: Theme.space-s;
                     Switch {
+                        pose: 5;
                         y: (parent.height - self.height) / 2;
                         checked: root.enabled;
                         toggled => { root.toggle(); }
@@ -392,6 +395,7 @@ export component ModSheet inherits Rectangle {
                         label: root.confirm ? @tr("Click again to delete") : "";
                         icon: @image-url("icons/trash.svg");
                         danger: true;
+                        pose: 3;
                         clicked => {
                             if (root.confirm) {
                                 root.trash();
@@ -409,17 +413,20 @@ export component ModSheet inherits Rectangle {
                             : root.updatable ? @tr("Update") : root.installed ? @tr("Installed") : @tr("Install");
                         icon: root.updatable ? @image-url("icons/refresh.svg") : @image-url("icons/dl.svg");
                         primary: root.progress < 0 && (root.updatable || !root.installed);
+                        pose: 1;
                         active: root.progress < 0 && (root.updatable || !root.installed) && !root.loading;
                         clicked => { root.install(); }
                     }
                     if root.audio: ActionButton {
                         label: root.playing ? @tr("Stop") : @tr("Listen");
                         icon: @image-url("icons/play.svg");
+                        pose: 2;
                         clicked => { root.listen(); }
                     }
                     if root.on-web: ActionButton {
                         label: "GameBanana";
                         icon: @image-url("icons/link.svg");
+                        pose: 4;
                         clicked => { root.web(); }
                     }
                 }

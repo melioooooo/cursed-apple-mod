@@ -87,6 +87,7 @@ component HeroPortrait inherits Rectangle {
 
 component ModLine inherits Rectangle {
     in property <ModRow> entry;
+    in property <int> index;
     in property <bool> show-hero;
     // Narrow window: square picture, no kind word (the pip says it).
     in property <bool> compact;
@@ -187,6 +188,7 @@ component ModLine inherits Rectangle {
             label: root.entry.choose ? @tr("Choose a new version") : @tr("Update");
             icon: @image-url("icons/refresh.svg");
             primary: true;
+            pose: root.index;
             clicked => {
                 root.update();
             }
@@ -196,6 +198,7 @@ component ModLine inherits Rectangle {
             // Narrow list: the arrow alone, so the name keeps its room.
             label: root.compact ? "" : @tr("Put first");
             spoken: @tr("Put first");
+            pose: root.index + 2;
             icon: root.compact ? @image-url("icons/first.svg") : @image-url("");
             clicked => {
                 root.put-first();
@@ -203,7 +206,7 @@ component ModLine inherits Rectangle {
         }
         Switch {
             y: (parent.height - self.height) / 2;
-            pose: root.entry.name.character-count;
+            pose: root.index + 4;
             checked: root.entry.enabled;
             toggled => {
                 root.toggle();
@@ -309,6 +312,7 @@ export component LibraryPage inherits Rectangle {
                     }
                     Chip {
                         wide: true;
+                        pose: 2;
                         tint: Theme.blue;
                         label: @tr("No hero");
                         current: root.hero == "misc";
@@ -508,6 +512,7 @@ export component LibraryPage inherits Rectangle {
                     spacing: Theme.space-xs;
                     alignment: start;
                     for k[i] in root.split-kinds ? Kinds.all-first : Kinds.all: Chip {
+                        pose: i;
                         label: root.compact ? "" : Kinds.name(k);
                         tip: Kinds.name(k);
                         icon: Kinds.icon(k);
@@ -523,7 +528,8 @@ export component LibraryPage inherits Rectangle {
                 if root.split-kinds: HorizontalLayout {
                     spacing: Theme.space-xs;
                     alignment: start;
-                    for k in Kinds.all-rest: Chip {
+                    for k[j] in Kinds.all-rest: Chip {
+                        pose: j + 3;
                         label: root.compact ? "" : Kinds.name(k);
                         tip: Kinds.name(k);
                         icon: Kinds.icon(k);
@@ -545,6 +551,7 @@ export component LibraryPage inherits Rectangle {
                         { id: "off", label: @tr("Switched off") },
                         { id: "check", label: @tr("To check") },
                     ]: Chip {
+                        pose: i + 1;
                         label: s.label;
                         count: root.counts[i];
                         current: root.status == s.id;
@@ -561,8 +568,9 @@ export component LibraryPage inherits Rectangle {
                 list := VerticalLayout {
                     alignment: start;
                     spacing: Theme.space-s;
-                    for row in root.rows: ModLine {
+                    for row[i] in root.rows: ModLine {
                         entry: row;
+                        index: i;
                         show-hero: !root.picked-hero;
                         compact: root.compact-rows;
                         toggle => { root.toggle(row.id); }

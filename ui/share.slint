@@ -144,6 +144,7 @@ export component SharePage inherits Rectangle {
                         spacing: Theme.space-s;
                         ActionButton {
                             label: root.busy ? @tr("Loading…") : @tr("Load a friend's setup");
+                            pose: 2;
                             primary: true;
                             active: !root.busy;
                             clicked => {
@@ -272,6 +273,7 @@ export component SharePreview inherits Modal {
             wrap: word-wrap;
         }
         Switch {
+            pose: 3;
             y: (parent.height - self.height) / 2;
             checked: root.fps-on;
             toggled => { root.fps-on = !root.fps-on; }

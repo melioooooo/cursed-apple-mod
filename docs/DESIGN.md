@@ -11,17 +11,16 @@ Rien ne bouge au repos (seuls Jouer et l'onglet de la barre latérale survolés 
 Sur la première capture, UTILISER, PARCOURIR…, DÉTECTER, CONFIGURER PLUS TARD et SUIVANT penchaient chacun un peu différemment, et c'est ce qui fait « organique ». Pourquoi : tous avaient `-2°`, mais `Tilt` calcule la chute du bord haut en pixels (`largeur × tan(angle)`, plafonnée à `hauteur / 3`) : un bouton large penche donc visiblement plus qu'un bouton étroit. Ce hasard devient la règle :
 
 - `Theme.poses` : 7 angles `-2, -1.4, -2.6, -1, -1.8, +1.2, -2.3` (le `+1.2` penche à l'inverse). L'angle 0 (`-2`) est celui d'avant.
-- `Theme.pose(seed)` donne l'angle d'un contrôle. Le `seed` est stable : par défaut le nombre de caractères du libellé (+3 si principal, +5 si danger) pour `ActionButton`, libellé + infobulle pour `Chip`, un `pose:` donné pour `Switch`. Le même bouton garde donc le même angle à chaque lancement, dans la même langue.
-- Deux voisins ne doivent pas avoir le même angle : si deux boutons d'une même rangée tombent sur le même cran, on donne `pose: n` (0 à 6) à l'un. C'est déjà fait pour l'accueil (premier lancement), les fenêtres, Réglages, FPS.
+- `Theme.pose(n)` donne l'angle d'un contrôle. Chaque `ActionButton`, `Chip` et `Switch` a un `pose:` explicite (0 par défaut, jamais déduit du libellé, qui peut changer ou se traduire). Dans une liste, on prend l'indice de la boucle (+ un décalage par rangée) ; dans une rangée, deux voisins n'ont jamais le même cran.
 - Les barres (`Message`, `Panel`) penchent à peine : `Theme.tilt-bar` (`-0.7`). Deux panneaux côte à côte penchent en sens contraire (Partage).
-- Au survol, un bouton se met à plat (angle 0) : c'est un changement d'état, pas un mouvement au repos.
+- Au survol, tout contrôle (bouton, pastille, interrupteur) se met à plat (angle 0) : c'est un changement d'état, pas un mouvement au repos.
 
 ## Jetons
 
 | Groupe | Valeurs |
 |---|---|
 | Palette | `coal #100e0e` (fond), `char` (panneaux), `ash`, `smoke`, `cream`, `mute` (texte discret), `black`, `blue` (action), `link`, `yellow`, `ember`, `cyan`, `paper`, `paper-tile`, `paper-rule` (Boutique) |
-| Ajouts | `ember-ink #ff9068` (texte danger sur `smoke`), `smoke-lit #46403a` (survol d'un bouton secondaire), `scrim #100e0ef0` (un seul voile derrière toute fenêtre), `paper-shadow/light/fold/fold-deep`, `tape` |
+| Ajouts | `ember-ink #ff9068` (texte danger sur `smoke`), `smoke-lit #46403a` (survol d'un bouton secondaire), `scrim #100e0efa` (un seul voile derrière toute fenêtre), `paper-shadow/light/fold/fold-deep`, `tape` |
 | Espacement | `space-xs 4`, `s 8`, `m 12`, `l 16`, `xl 24`, `xxl 32`, `xxxl 48` (un littéral se range sur le cran le plus proche, le plus petit en cas d'égalité) |
 | Texte | `text-label 11` (jamais moins), `text-body 13`, `text-lede 16`, `text-section 22`, `text-title 30` (titres de page, tâche 4), `text-hero 52` ; interlettrage `track-label 0.8`, `track-title 1` |
 | Mouvement | `fast 140 ms`, `base 220 ms`, `slow 320 ms`, une seule courbe `ease` (ease-out). Les barres de progression restent `linear`. |
@@ -38,7 +37,7 @@ Sur la première capture, UTILISER, PARCOURIR…, DÉTECTER, CONFIGURER PLUS TAR
 - Survol : on éclaircit (`blue` +15 %, `smoke` → `smoke-lit`), le bouton se met à plat.
 - Appuyé : on assombrit de 10 % et la forme descend de 1 px.
 - Désactivé : fond `ash`, texte `mute`, pas de curseur main.
-- Focus (clavier seulement, `FocusReason.tab-navigation`) : contour `blue` de 2 px à 2 px de la forme. Espace et Entrée activent.
+- Focus (clavier seulement, `FocusReason.tab-navigation`) : contour `blue` de 2 px à 4 px de la forme. Espace et Entrée activent.
 
 ## Contrastes (≥ 4,5:1)
 

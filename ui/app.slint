@@ -5,7 +5,7 @@ import { NewsItem } from "news.slint";
 import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
 export { Labels } from "widgets.slint";
-import { ActionButton, Diamond, DoubleRule, Hit, Message, Modal, Panel, Reveal, SmoothFlick, Tilt } from "widgets.slint";
+import { ActionButton, Hit, Message, Modal, Panel, Reveal, SmoothFlick, Tilt } from "widgets.slint";
 import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slint";
 import { StorePage, StoreCard, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
@@ -902,7 +902,7 @@ export component AppWindow inherits Window {
             content-height: trash-list.preferred-height;
             trash-list := VerticalLayout {
                 spacing: Theme.space-s;
-                for row in root.trash: Rectangle {
+                for row[i] in root.trash: Rectangle {
                     height: 46px;
                     background: Theme.ash;
                     HorizontalLayout {
@@ -922,6 +922,7 @@ export component AppWindow inherits Window {
                         ActionButton {
                             y: (parent.height - self.height) / 2;
                             label: @tr("Restore");
+                            pose: i;
                             clicked => {
                                 root.restore(row.id);
                             }

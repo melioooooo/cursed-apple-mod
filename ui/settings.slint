@@ -82,11 +82,12 @@ export component SettingsPage inherits Rectangle {
         HorizontalLayout {
             alignment: start;
             spacing: Theme.space-s;
-            for choice in [
+            for choice[i] in [
                 { id: "system", label: @tr("System") },
                 { id: "en", label: @tr("English") },
                 { id: "fr", label: @tr("Français") },
             ]: Chip {
+                pose: i;
                 label: choice.label;
                 current: root.language == choice.id;
                 clicked => {
