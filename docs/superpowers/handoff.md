@@ -1,6 +1,11 @@
-# Reprise du travail (état au 2026-12-20 soir, branche `feat/mod-updates-and-tilt`)
+# Reprise du travail (état au 2026-12-21, branche `feat/mod-updates-and-tilt`)
 
-## Reprise immédiate — tâches 1 à 9 faites, reprendre à la tâche 10
+## Reprise immédiate — tâches 1 à 10 faites, reprendre à la tâche 11
+
+- 21/12, tâche 10 (design system) : `014ac38` (`docs/DESIGN.md`), `9f125e6` (refactor de tout `ui/`), `37c6a5d` (corrections de relecture et des captures). Jetons uniques dans `Theme` (espacements, textes, 3 durées, `Theme.ease`, un voile `#100e0efa`), composants `Hit`/`Panel`/`Modal`/`Message`, `Chip` unique ; supprimés : `glass.slint`, `TileCard`, `PaperChip`, `GroupButton`, `LanguageOption`, `Alert`, `NoticeBar`, les 10 alias.
+- **Inclinaison voulue par l'utilisateur** : avant, tous les boutons avaient -2° et la pente variait seulement avec la largeur (`Tilt` dessine `largeur × tan(angle)` plafonné). Maintenant `Theme.poses` (7 angles) et `Theme.pose(n)` ; chaque contrôle d'une rangée reçoit une `pose` explicite (index du repeater + décalage), jamais déduite du texte ; le contrôle survolé se met à plat. Règle dans `docs/DESIGN.md`.
+- Captures avant/après vues (recette `shots10/recipe.sh` dans le scratchpad de la session, non gardée) : niveaux FPS entiers, voile opaque, voisins différents. Reste pour la tâche 11 : « Plus fluide » déborde un peu à droite du panneau de l'étape 2 ; noms de héros qui se chevauchent dans Mes mods ; décalage du dock de téléchargements fixe (`bars * 54px`, app.slint ~988) alors qu'un `Message` sur deux lignes est plus haut. Non vu : le survol, 860×480, l'anglais.
+
 
 **Rien n'est publié depuis la v0.3.2.** La v0.3.3 est sur `master` (`b9901d4`) sans tag ni release. La branche `feat/mod-updates-and-tilt` est poussée, sans PR ni fusion.
 
