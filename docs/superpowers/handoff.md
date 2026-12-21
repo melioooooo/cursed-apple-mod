@@ -1,6 +1,10 @@
 # Reprise du travail (état au 2026-12-21, branche `feat/mod-updates-and-tilt`)
 
-## Reprise immédiate — tâches 1 à 10 faites, reprendre à la tâche 11
+## Reprise immédiate — tâches 1 à 11 faites, reprendre à la tâche 12
+
+- 21/12, tâche 11 (mise en page) : `3f061d4`, `2c7338f`, `0c33777`, `1edb239`, `e4392d1`. Relue par un sous-agent (jusqu'à `0c33777`), corrections vues sur captures. Mes mods : compteurs dans les filtres, noms de héros entiers sur deux lignes, deux colonnes dès 1100 px de liste. Accueil : annonces à côté du loadout dès 1500 px. Fiche : fichiers défilants, « Type de mod » épinglé (dans le défilement si la fenêtre est basse). `Tilt.max-drop` : la pente des boutons et puces est plafonnée à 22 % de leur hauteur.
+- **Captures : `tools/shots.sh <dossier>`** (options `--size --lang --side --mods --view --no-build`). Profils temporaires et faux jeu, mais de vraies fenêtres s'ouvrent : demander à l'utilisateur s'il joue. Tout capturer prend environ 2 h, donc filtrer. Le 2560×1400 passe par `SLINT_SCALE_FACTOR=0.75`.
+- Non vérifié pour la tâche 11 : l'anglais hors 860×480 et 1200×680 (et pas depuis les dernières corrections), un héros avec sa vraie carte et sa vraie police, une mise à l'échelle Windows à 150 %. Pas fait : images plus grandes sur grand écran (tailles préparées côté Rust).
 
 - 21/12, tâche 10 (design system) : `014ac38` (`docs/DESIGN.md`), `9f125e6` (refactor de tout `ui/`), `37c6a5d` (corrections de relecture et des captures). Jetons uniques dans `Theme` (espacements, textes, 3 durées, `Theme.ease`, un voile `#100e0efa`), composants `Hit`/`Panel`/`Modal`/`Message`, `Chip` unique ; supprimés : `glass.slint`, `TileCard`, `PaperChip`, `GroupButton`, `LanguageOption`, `Alert`, `NoticeBar`, les 10 alias.
 - **Inclinaison voulue par l'utilisateur** : avant, tous les boutons avaient -2° et la pente variait seulement avec la largeur (`Tilt` dessine `largeur × tan(angle)` plafonné). Maintenant `Theme.poses` (7 angles) et `Theme.pose(n)` ; chaque contrôle d'une rangée reçoit une `pose` explicite (index du repeater + décalage), jamais déduite du texte ; le contrôle survolé se met à plat. Règle dans `docs/DESIGN.md`.
