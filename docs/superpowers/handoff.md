@@ -1,6 +1,13 @@
-# Reprise du travail (état au 2026-12-21, branche `feat/mod-updates-and-tilt`)
+# Reprise du travail (état au 2026-12-21, `master`)
 
-## Reprise immédiate — les 13 tâches du plan sont faites
+## Reprise immédiate — v0.3.4 publiée
+
+- 21/12 : `e7f9699` ajoute sur Mes mods un bouton « Vérifier les mises à jour » (relance le contrôle GameBanana des mods installés sans rien télécharger ; « Vérification… » pendant la recherche ; panneau des mises à jour s'il y en a ; notice à jour / vérification partielle / rien à vérifier ; une page illisible garde la mise à jour déjà connue ; icône seule sur fenêtre étroite). `c1672a1 chore: v0.3.4` monte la version et ajoute `docs/releases/v0.3.4.md`. CI master `50821274131` verte (Linux, Windows, audit), tag `v0.3.4` sur `c1672a1`, CI de release `50822754561` verte (4 fichiers + `SHA256SUMS` + notes), release publiée : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.4. Tests : **294 passés, 14 ignorés**. Toujours pas essayé à la main sous Windows ni dans le vrai jeu.
+- **Reprise suivante** : branche `master`, rien en cours, pas de branche de travail à fusionner.
+
+---
+
+## Reprise précédente — les 13 tâches du plan sont faites
 
 - 21/12, tâche 13 (entretien, `chore: upkeep after the audit`) : fenêtre mémorisée (`Settings.window: Option<WindowPlace>`, `WindowPlace::fit` pure et testée dans `src/config.rs` ; capture `Moved`/`Resized` par `WindowMemory` dans `main.rs`, restauration avant `ui.run()` puis ajustement aux écrans 50 ms après ; `CURSED_SIZE` a priorité et n'est pas enregistré ; sous Wayland la position reste au compositeur). `wire()` découpé en `wire_home`, `wire_library`, `wire_cfg`, `wire_settings`, `wire_shell`, `wire_share`, `wire_onboarding` ; `store.rs` en `store/{page,sheet,downloads}.rs` avec les tests par module (code déplacé). Ajoutés : `SECURITY.md`, `rust-toolchain.toml` (1.100.1 + rustfmt/clippy), job CI `audit` (`cargo audit`, action épinglée par SHA), docs et checklist utilisateur (vrai Windows / vrai jeu) dans `docs/STATUS.md`. Point 8 de la tâche 6 : compaction des emplacements quand `put_first` dépasserait l'ancien maximum (test `put_first_keeps_slots_compact`) ; limite des orphelins sans `slot_meta` laissée (un fichier dont le mod a disparu n'est pas distinguable d'un fichier étranger), notée dans STATUS et dans `task-6-fix-1-report.md`.
 - **RAM release du 21/12, 1200×800, faux jeu + 3 mods, 3 lancements, X11** — Accueil 35,3–35,7 Mo (v0.3.2 : 35,8–36,0), Mes mods 33,9–34,2 (37,6–37,7), Boutique 39,5–39,7 (42,2–42,4). Détail dans `docs/STATUS.md`.
