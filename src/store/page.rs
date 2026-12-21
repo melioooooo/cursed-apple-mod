@@ -11,7 +11,7 @@ use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use crate::classify;
 use crate::gamebanana::{self, ModSummary, Sort};
 use crate::library::Source;
-use crate::{App, AppWindow, Category, StoreCard, images, on_ui};
+use crate::{App, AppWindow, Category, StoreCard, StoreSection, images, on_ui};
 
 use super::StoreState;
 use super::downloads::{check_updates, show_downloads, update_all};
@@ -125,16 +125,22 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     });
     ui.on_store_view({
         let (state, weak) = (state.clone(), ui.as_weak());
-        move |from, to| {
+        move |from, to, cols| {
             let mut app = state.borrow_mut();
             let view = (from.max(0) as usize, to.max(0) as usize);
+            let cols = cols.max(1) as usize;
             // Both ends often move at once and report the same view twice:
             // loading it again would fetch the same thumbnails twice.
-            if view == app.store.view {
+            if view == app.store.view && cols == app.store.cols {
                 return;
             }
             app.store.view = view;
-            show_thumbs(&weak.unwrap(), &app);
+            let ui = weak.unwrap();
+            if cols != app.store.cols {
+                app.store.cols = cols;
+                show_cards(&ui, &app);
+            }
+            show_thumbs(&ui, &app);
         }
     });
     ui.on_store_zoom({
@@ -351,6 +357,7 @@ fn reload(ui: &AppWindow, app: &mut App) {
     app.store.summaries.clear();
     show_filters(ui, app);
     ui.set_store_cards(ModelRc::default());
+    ui.set_store_sections(ModelRc::default());
     ui.set_store_total(0);
     ui.set_store_progress("…".into());
     ui.set_store_ended(false);
@@ -419,27 +426,24 @@ fn fetch(ui: &AppWindow, app: &mut App) {
     });
 }
 
-/// Which cards keep a decoded thumbnail: the grid's view, within the list.
-fn thumb_range((from, to): (usize, usize), len: usize) -> std::ops::Range<usize> {
-    from.min(len)..to.min(len)
-}
-
 /// Drop thumbnails far from the screen and load the missing nearby ones, so
 /// scrolling a long list does not grow memory.
 fn show_thumbs(ui: &AppWindow, app: &App) {
     let cards = ui.get_store_cards();
-    let keep = thumb_range(app.store.view, cards.row_count());
+    // The view counts grid places (`slot`), not cards.
+    let keep = app.store.view.0..app.store.view.1;
     let mut missing = Vec::new();
     for index in 0..cards.row_count() {
         let Some(mut card) = cards.row_data(index) else {
             continue;
         };
         let loaded = card.thumb.size().width > 0;
-        if loaded && !keep.contains(&index) {
+        let near = keep.contains(&(card.slot.max(0) as usize));
+        if loaded && !near {
             card.thumb = Default::default();
             cards.set_row_data(index, card);
         } else if !loaded
-            && keep.contains(&index)
+            && near
             && let Some(url) = app.store.summaries.get(index).and_then(|s| s.thumb.clone())
         {
             missing.push((index, card.id, card.veiled, url));
@@ -466,8 +470,9 @@ fn show_thumbs(ui: &AppWindow, app: &App) {
                 }
                 on_ui(&weak, move |ui, app| {
                     let cards = ui.get_store_cards();
-                    if thumb_range(app.store.view, cards.row_count()).contains(&index)
-                        && let Some(mut card) = cards.row_data(index)
+                    if let Some(mut card) = cards.row_data(index)
+                        && (app.store.view.0..app.store.view.1)
+                            .contains(&(card.slot.max(0) as usize))
                         && card.id == id
                         && card.veiled == veiled
                     {
@@ -495,12 +500,24 @@ pub(super) fn installed_ids(app: &App) -> HashSet<u64> {
 pub(super) fn show_cards(ui: &AppWindow, app: &App) {
     let installed = installed_ids(app);
     let old = ui.get_store_cards();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let tiers: Vec<u8> = app
+        .store
+        .summaries
+        .iter()
+        .map(|s| tier(app.store.sort, s, now))
+        .collect();
+    let (places, sections) = place(&tiers, app.store.cols.max(1));
     let cards: Vec<StoreCard> = app
         .store
         .summaries
         .iter()
         .enumerate()
         .map(|(i, s)| StoreCard {
+            slot: places[i].0 as i32,
+            sec: places[i].1 as i32,
             id: s.id as i32,
             name: s.name.as_str().into(),
             veiled: veiled(app, s),
@@ -547,6 +564,20 @@ pub(super) fn show_cards(ui: &AppWindow, app: &App) {
         }
         _ => ui.set_store_cards(ModelRc::new(VecModel::from(cards))),
     }
+    let last = places.last().map_or(0, |p| p.0 + 1);
+    let sections: Vec<StoreSection> = sections
+        .iter()
+        .enumerate()
+        .map(|(i, &(tier, slot))| StoreSection {
+            sort: app.store.sort,
+            tier: i32::from(tier),
+            slot: slot as i32,
+            end: sections.get(i + 1).map_or(last, |next| next.1) as i32,
+        })
+        .collect();
+    if ui.get_store_sections().iter().ne(sections.iter().cloned()) {
+        ui.set_store_sections(ModelRc::new(VecModel::from(sections)));
+    }
     let total = ui.get_store_total().max(0) as usize;
     let listed = app.store.summaries.len();
     ui.set_store_progress(if total > 0 {
@@ -554,6 +585,52 @@ pub(super) fn show_cards(ui: &AppWindow, app: &App) {
     } else {
         Default::default()
     });
+}
+
+/// Which band of the counter a mod sits in, by the sort the list follows:
+/// downloads (1M+, 100k+, 10k+, 1k+, fewer) or age (week, month, year, older).
+fn tier(sort: i32, s: &ModSummary, now: i64) -> u8 {
+    if sort == 0 {
+        return match s.downloads {
+            1_000_000.. => 0,
+            100_000.. => 1,
+            10_000.. => 2,
+            1_000.. => 3,
+            _ => 4,
+        };
+    }
+    let when = if sort == 1 && s.added > 0 {
+        s.added
+    } else {
+        s.updated
+    };
+    match (now - when) / 86_400 {
+        ..7 => 0,
+        7..31 => 1,
+        31..365 => 2,
+        _ => 3,
+    }
+}
+
+/// Grid places for cards in list order: a new tier starts a new section on
+/// a fresh row. Gives each card's `(slot, section)` and each section's
+/// `(tier, first slot)`; slot = row * cols + column.
+/// Each card's `(slot, section)` and each section's `(tier, first slot)`.
+type Placed = (Vec<(usize, usize)>, Vec<(u8, usize)>);
+
+fn place(tiers: &[u8], cols: usize) -> Placed {
+    let mut places = Vec::with_capacity(tiers.len());
+    let mut sections: Vec<(u8, usize)> = Vec::new();
+    let mut slot = 0usize;
+    for &t in tiers {
+        if sections.last().is_none_or(|&(last, _)| last != t) {
+            slot = slot.div_ceil(cols) * cols;
+            sections.push((t, slot));
+        }
+        places.push((slot, sections.len() - 1));
+        slot += 1;
+    }
+    (places, sections)
 }
 
 /// After the veil setting changes or a mod is revealed: tiles whose veil
@@ -630,11 +707,42 @@ mod tests {
     }
 
     #[test]
-    fn thumbnails_kept_near_the_screen_only() {
-        assert_eq!(thumb_range((0, 70), 500), 0..70);
-        assert_eq!(thumb_range((80, 160), 500), 80..160);
-        assert_eq!(thumb_range((60, 120), 40), 40..40);
-        assert_eq!(thumb_range((20, 120), 50), 20..50);
+    fn each_tier_starts_its_own_row() {
+        let (places, sections) = place(&[0, 0, 0, 0, 0, 1, 1, 3], 4);
+        let slots: Vec<usize> = places.iter().map(|p| p.0).collect();
+        assert_eq!(slots, [0, 1, 2, 3, 4, 8, 9, 12]);
+        assert_eq!(places[7].1, 2);
+        assert_eq!(sections, [(0, 0), (1, 8), (3, 12)]);
+        // A full row needs no padding.
+        assert_eq!(place(&[0, 0, 1], 2).1, [(0, 0), (1, 2)]);
+        assert_eq!(place(&[], 3), (vec![], vec![]));
+    }
+
+    #[test]
+    fn tiers_follow_the_sort() {
+        let now = 400 * 86_400;
+        let m = |downloads, added, updated| ModSummary {
+            id: 1,
+            name: String::new(),
+            thumb: None,
+            category: String::new(),
+            subcategory: String::new(),
+            downloads,
+            likes: 0,
+            updated,
+            added,
+            author: String::new(),
+            sensitive: false,
+        };
+        assert_eq!(tier(0, &m(1_200_000, 0, 0), now), 0);
+        assert_eq!(tier(0, &m(12_000, 0, 0), now), 2);
+        assert_eq!(tier(0, &m(999, 0, 0), now), 4);
+        // Newest goes by the day it was posted, Updated by its last update.
+        let old_but_fresh = m(0, now - 100 * 86_400, now - 86_400);
+        assert_eq!(tier(1, &old_but_fresh, now), 2);
+        assert_eq!(tier(2, &old_but_fresh, now), 0);
+        assert_eq!(tier(2, &m(0, 0, now - 20 * 86_400), now), 1);
+        assert_eq!(tier(2, &m(0, 0, 0), now), 3);
     }
 
     #[test]

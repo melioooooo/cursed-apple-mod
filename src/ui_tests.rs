@@ -648,6 +648,7 @@ fn no_focus_ring_is_cut_by_a_clipping_parent() {
             .map(|i| StoreCard {
                 id: i,
                 name: format!("Mod {i}").into(),
+                slot: i,
                 ..Default::default()
             })
             .collect::<Vec<_>>(),
@@ -1239,25 +1240,34 @@ fn what_scrolls_in_the_sheet_still_answers_the_mouse() {
 fn a_click_does_not_move_the_focus_or_the_list() {
     // A partly visible Store card: the grid stays where it is.
     let ui = window();
-    ui.window().set_size(slint::LogicalSize::new(1200.0, 600.0));
+    ui.window().set_size(slint::LogicalSize::new(1200.0, 700.0));
     ui.set_page(2);
     ui.set_store_cards(ModelRc::new(VecModel::from(
-        (0..12)
+        (0..24)
             .map(|i| StoreCard {
                 id: i,
                 name: format!("Mod {i}").into(),
+                slot: i,
                 ..Default::default()
             })
             .collect::<Vec<_>>(),
     )));
     settle();
     mock_elapsed_time(1000);
-    let card = by_label(&ui, "Mod 3");
-    let (before_y, h) = (card.absolute_position().y, card.size().height);
-    assert!(
-        before_y + h > 580.0 && before_y < 560.0,
-        "the card is partly visible: {before_y}"
-    );
+    // Whichever card the bottom edge cuts.
+    let card = (0..24)
+        .filter_map(|i| {
+            ElementQuery::from_root(&ui)
+                .match_accessible_label(format!("Mod {i}"))
+                .find_first()
+        })
+        .find(|c| {
+            let (y, h) = (c.absolute_position().y, c.size().height);
+            y + h > 680.0 && y < 660.0
+        })
+        .expect("a card is partly visible");
+    let label = card.accessible_label().unwrap_or_default();
+    let before_y = card.absolute_position().y;
     let x = card.absolute_position().x + 20.0;
     let at = slint::LogicalPosition::new(x, before_y + 12.0);
     ui.window()
@@ -1274,7 +1284,7 @@ fn a_click_does_not_move_the_focus_or_the_list() {
     settle();
     mock_elapsed_time(1000);
     assert_eq!(
-        by_label(&ui, "Mod 3").absolute_position().y,
+        by_label(&ui, &label).absolute_position().y,
         before_y,
         "the grid did not scroll"
     );
@@ -1446,6 +1456,7 @@ fn store(ui: &AppWindow) {
             .map(|i| StoreCard {
                 id: i,
                 name: format!("Mod {i}").into(),
+                slot: i,
                 ..Default::default()
             })
             .collect::<Vec<_>>(),

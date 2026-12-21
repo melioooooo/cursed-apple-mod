@@ -39,6 +39,8 @@ pub struct StoreState {
     /// Cards that keep a thumbnail: those on screen plus one row above and
     /// below, as the grid reports them (`from..to`, card indices).
     view: (usize, usize),
+    /// Tiles to a row, as the grid reports it: sections start on a new row.
+    cols: usize,
     /// Bumped when the list restarts, so late results are dropped.
     generation: u64,
     /// Same for the mod page being read.

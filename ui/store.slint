@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, SmoothFlick, TextField, Tilt, TitleTag, Trap } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, SmoothFlick, TextField, Tilt, Trap } from "widgets.slint";
 import { HeroTile } from "library.slint";
 
 export struct StoreCard {
@@ -17,6 +17,20 @@ export struct StoreCard {
     kind: string,
     // GameBanana marks it adult or suggestive: its picture comes veiled.
     veiled: bool,
+    // Place on the grid (row * columns + column; a section starts a row)
+    // and the section it opens or belongs to, both set by Rust.
+    slot: int,
+    sec: int,
+}
+
+/// A run of the list in one band: where it starts on the grid (`slot`)
+/// and which band, by the sort (`sort` as the sort chips count).
+export struct StoreSection {
+    sort: int,
+    tier: int,
+    slot: int,
+    // First grid place after it (padding of its last row included or not).
+    end: int,
 }
 
 export struct Category {
@@ -38,7 +52,9 @@ export struct DownloadRow {
     error: string,
 }
 
-/// A mod on the counter: picture, type pip, downloads, "Installed".
+/// A mod on the counter: a small cream card with rounded corners, a square
+/// picture on top and the name in bold under it; type pip, downloads,
+/// "Installed".
 component Tile inherits Rectangle {
     in property <StoreCard> card;
     // Rank in its page: tiles arrive one after another.
@@ -47,6 +63,9 @@ component Tile inherits Rectangle {
     in property <int> index: 0;
     in property <int> count: 0;
     in property <int> cols: 1;
+    // Another tile is pointed at or focused: this one steps back.
+    in property <bool> dim: false;
+    out property <bool> hot: hit.hover || (hit.focused && Focus.by-key);
     callback clicked;
 
     accessible-role: button;
@@ -58,30 +77,37 @@ component Tile inherits Rectangle {
     property <float> enter: 0;
     animate enter { duration: Theme.slow; delay: Theme.stagger(root.order); easing: Theme.ease; }
     init => { self.enter = 1; }
+    property <float> fade: root.dim ? 0.6 : 1;
+    animate fade { duration: Theme.fast; easing: Theme.ease; }
 
-    // Hover lights the paper and outlines it, as the chips on it: nothing
-    // moves and no shadow is drawn, so a full grid stays cheap to repaint.
+    // Hover lights the card and grows it a hair (not with "Reduce motion");
+    // no shadow, so a full grid stays cheap to repaint.
     surface := Rectangle {
-        y: (1 - root.enter) * 16px;
-        opacity: root.enter;
+        y: (1 - root.enter) * 12px;
+        opacity: root.enter * root.fade;
         width: parent.width;
         height: parent.height;
-        background: hit.hover ? Theme.cream : Theme.paper-tile;
-        border-width: 1px;
-        border-color: hit.hover ? Theme.black : Theme.paper-rule;
-        animate background, border-color { duration: Theme.fast; easing: Theme.ease; }
+        transform-origin: { x: self.width / 2, y: self.height / 2 };
+        transform-scale: root.hot && !Theme.reduce-motion ? 1.06 : 1;
+        animate transform-scale { duration: Theme.fast; easing: Theme.ease; }
+        border-radius: 4px;
+        background: root.hot ? Theme.cream : Theme.paper-tile;
+        animate background { duration: Theme.fast; easing: Theme.ease; }
 
-        VerticalLayout {
-            padding: Theme.space-xs;
-            spacing: Theme.space-xs;
-        Rectangle {
-            height: (root.width - 12px) * 9 / 16;
-            background: Kinds.color(root.card.kind).darker(0.4);
+        // Square picture, on a slightly darker backing.
+        pic := Rectangle {
+            x: 3px;
+            y: 3px;
+            width: parent.width - 6px;
+            height: self.width;
+            border-radius: 3px;
             clip: true;
-            // The pip waits under the picture, which fades in over it.
-            Pip {
-                kind: root.card.kind;
-                size: 32px;
+            background: Theme.paper.darker(0.05);
+            // No picture (yet, or ever for sounds): the type's icon, calm.
+            Icon {
+                source: Kinds.icon(root.card.kind);
+                size: parent.width * 0.36;
+                color: Kinds.color(root.card.kind).darker(0.15);
             }
             FadeImage {
                 width: parent.width;
@@ -90,21 +116,18 @@ component Tile inherits Rectangle {
                 image-fit: cover;
             }
             Pip {
-                x: parent.width - self.width - 4px;
-                y: 4px;
+                x: parent.width - self.width - 3px;
+                y: 3px;
                 kind: root.card.kind;
-                size: 20px;
+                size: 16px;
             }
             if root.card.veiled: Rectangle {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
-                width: veil-text.preferred-width + 2 * Theme.space-m;
-                height: 24px;
-                Tilt {
-                    max-drop: self.height * 0.22;
-                    angle: Theme.pose(root.index);
-                    paint: Theme.black;
-                }
+                width: veil-text.preferred-width + 2 * Theme.space-s;
+                height: 20px;
+                border-radius: 3px;
+                background: Theme.black;
                 veil-text := Text {
                     accessible-role: none;
                     text: @tr("Sensitive").to-uppercase();
@@ -118,8 +141,8 @@ component Tile inherits Rectangle {
             if root.card.installed: Rectangle {
                 x: 0;
                 y: 0;
-                width: done.preferred-width + 14px;
-                height: 20px;
+                width: done.preferred-width + 10px;
+                height: 16px;
                 background: Theme.blue;
                 done := Text {
                     accessible-role: none;
@@ -127,26 +150,24 @@ component Tile inherits Rectangle {
                     color: Theme.black;
                     font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: Theme.track-label;
                     font-family: Theme.font-family;
                 }
             }
             if root.card.stat != "0": Rectangle {
-                x: parent.width - self.width - 4px;
-                y: parent.height - self.height - 4px;
-                width: stat.preferred-width + 20px;
-                height: 20px;
-                Tilt {
-                    paint: Theme.black;
-                }
+                x: parent.width - self.width - 3px;
+                y: parent.height - self.height - 3px;
+                width: stat.preferred-width;
+                height: 16px;
+                border-radius: 3px;
+                background: Theme.black.with-alpha(0.8);
                 stat := HorizontalLayout {
-                    padding-left: Theme.space-s;
-                    padding-right: Theme.space-s;
-                    spacing: Theme.space-xs;
+                    padding-left: Theme.space-xs;
+                    padding-right: Theme.space-xs;
+                    spacing: 2px;
                     Icon {
                         y: (parent.height - self.height) / 2;
                         source: root.card.stat-downloads ? @image-url("icons/dl.svg") : @image-url("icons/qol.svg");
-                        size: 11px;
+                        size: 9px;
                         color: Theme.cyan;
                     }
                     Text {
@@ -161,23 +182,22 @@ component Tile inherits Rectangle {
                 }
             }
         }
+        // Two lines at most, centred under the picture.
         Text {
             accessible-role: none;
-            text: root.card.name.to-uppercase();
-            color: Theme.black;
-            font-size: Theme.text-body;
+            x: 3px;
+            y: pic.y + pic.height + 2px;
+            width: parent.width - 6px;
+            height: parent.height - self.y - 2px;
+            text: root.card.name;
+            color: Theme.paper-ink;
+            font-size: Theme.text-label;
             font-weight: 800;
             font-family: Theme.font-family;
+            wrap: word-wrap;
             overflow: elide;
-        }
-        Text {
-            accessible-role: none;
-            text: root.card.author != "" ? @tr("by {}", root.card.author) : root.card.category;
-            color: Theme.smoke;
-            font-size: Theme.text-label;
-            font-family: Theme.font-family;
-            overflow: elide;
-        }
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 
@@ -188,6 +208,140 @@ component Tile inherits Rectangle {
         cols: root.cols;
         activated => {
             root.clicked();
+        }
+    }
+}
+
+/// The counter's sign: a dark banner with notched ends and a thin inner
+/// line, the store's name in big light capitals, a spaced line under it.
+component Plaque inherits Rectangle {
+    in property <string> title;
+    in property <string> line;
+    in property <length> font-size: Theme.text-title;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title;
+    // Depth of the notch at each end.
+    property <length> notch: root.font-size * 0.7;
+    title-text := Text {
+        accessible-role: none;
+        visible: false;
+        text: root.title.to-uppercase();
+        font-size: root.font-size * 1.3;
+        font-weight: 900;
+        font-family: Theme.font-family;
+        letter-spacing: 3px;
+    }
+    line-text := Text {
+        accessible-role: none;
+        visible: false;
+        text: root.line.to-uppercase();
+        font-size: Theme.text-label;
+        font-weight: 800;
+        letter-spacing: 3px;
+        font-family: Theme.font-family;
+    }
+    preferred-width: max(title-text.preferred-width, line-text.preferred-width) + 2 * root.notch + 2 * Theme.space-xl;
+    preferred-height: title-text.preferred-height + (root.line != "" ? line-text.preferred-height : 0px) + 2 * Theme.space-m;
+    min-height: self.preferred-height;
+    min-width: 60px;
+    horizontal-stretch: 0;
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        fill: Theme.paper-frame;
+        stroke-width: 0;
+        MoveTo { x: 0; y: 0; }
+        LineTo { x: root.width / 1px; y: 0; }
+        LineTo { x: (root.width - root.notch) / 1px; y: root.height / 2px; }
+        LineTo { x: root.width / 1px; y: root.height / 1px; }
+        LineTo { x: 0; y: root.height / 1px; }
+        LineTo { x: root.notch / 1px; y: root.height / 2px; }
+        Close { }
+    }
+    // The inner line, 5 px in.
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        stroke: Theme.mute.with-alpha(0.55);
+        stroke-width: 1px;
+        MoveTo { x: 5; y: 5; }
+        LineTo { x: (root.width - 5px) / 1px; y: 5; }
+        LineTo { x: (root.width - root.notch - 4px) / 1px; y: root.height / 2px; }
+        LineTo { x: (root.width - 5px) / 1px; y: (root.height - 5px) / 1px; }
+        LineTo { x: 5; y: (root.height - 5px) / 1px; }
+        LineTo { x: (root.notch + 4px) / 1px; y: root.height / 2px; }
+        Close { }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 0px;
+        Text {
+            accessible-role: none;
+            text: root.title.to-uppercase();
+            color: Theme.paper;
+            font-size: root.font-size * 1.3;
+            font-weight: 900;
+            font-family: Theme.font-family;
+            letter-spacing: 3px;
+            horizontal-alignment: center;
+        }
+        if root.line != "": Text {
+            accessible-role: none;
+            text: root.line.to-uppercase();
+            color: Theme.paper-rule;
+            font-size: Theme.text-label;
+            font-weight: 800;
+            letter-spacing: 3px;
+            font-family: Theme.font-family;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+/// Opens a band of the counter: a dark tag with the band in big mint
+/// figures ("100K+", "THIS WEEK"), and what it counts beside it in capitals.
+component SectionTag inherits Rectangle {
+    in property <string> head;
+    in property <string> sub;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.head + ", " + root.sub;
+    height: 28px;
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        alignment: start;
+        Rectangle {
+            width: head-text.preferred-width + 2 * Theme.space-m;
+            border-radius: 4px;
+            background: Theme.paper-frame;
+            border-width: 1px;
+            border-color: Theme.black;
+            head-text := Text {
+                accessible-role: none;
+                text: root.head.to-uppercase();
+                color: Theme.mint;
+                font-size: Theme.text-lede;
+                font-weight: 900;
+                letter-spacing: Theme.track-label;
+                font-family: Theme.font-family;
+            }
+        }
+        // On a scrap of paper, so the box's edge stops at the words.
+        Rectangle {
+            width: sub-text.preferred-width + 2 * Theme.space-s;
+            background: Theme.paper;
+            sub-text := Text {
+                accessible-role: none;
+                text: root.sub.to-uppercase();
+                color: Theme.paper-ink;
+                font-size: Theme.text-body;
+                font-weight: 900;
+                letter-spacing: Theme.track-label;
+                font-family: Theme.font-family;
+            }
         }
     }
 }
@@ -287,6 +441,8 @@ export component DownloadDock inherits Rectangle {
 
 export component StorePage inherits Rectangle {
     in property <[StoreCard]> cards;
+    // Where the list changes band (downloads or age, by the sort).
+    in property <[StoreSection]> sections;
     // Sub-categories of the open type, when it spans several.
     in property <[Category]> categories;
     in property <[HeroTile]> heroes;
@@ -320,18 +476,31 @@ export component StorePage inherits Rectangle {
     callback clear-filters;
     callback load-more();
     // Cards to keep a thumbnail for: from..to, card indices.
-    callback view(int, int);
+    // Grid places to keep a thumbnail for (from..to), and tiles to a row.
+    callback view(int, int, int);
     callback open(int);
     callback cancel(string);
 
+    // The tile pointed at or focused (its card index); -1: none.
+    property <int> hot: -1;
+    changed cards => { self.hot = -1; }
+    pure function tag-head(t: StoreSection) -> string {
+        if (t.sort == 0) {
+            return t.tier == 0 ? "1M+" : t.tier == 1 ? "100k+" : t.tier == 2 ? "10k+" : t.tier == 3 ? "1k+" : "< 1k";
+        }
+        return t.tier == 0 ? @tr("This week") : t.tier == 1 ? @tr("This month") : t.tier == 2 ? @tr("This year") : @tr("Earlier");
+    }
+    pure function tag-sub(t: StoreSection) -> string {
+        return t.sort == 0 ? @tr("downloads") : t.sort == 1 ? @tr("New") : @tr("Updated");
+    }
     property <bool> picker: false;
     changed picker => { Focus.picker = root.picker; }
     // Short window: a tighter heading, so cards get the height.
     property <bool> short: root.height < 600px;
     property <bool> filtered: root.query != "" || root.hero > 0 || root.hide-installed;
-    // Rail scraps shrink with a short window (8 scraps, the open one 2.33x
-    // as tall) so the rail never sets the window's minimum height.
-    property <length> scrap: clamp((root.height - 44px - 35px) / 9.33, 36px, 48px);
+    // Seven short tabs and the open one (2.2 times as tall) fit the page's
+    // height, so the tabs never set the window's minimum height.
+    property <length> tab-s: clamp((root.height - Theme.space-xl - Theme.space-l - 7 * 6px) / 9.2, 34px, 58px);
 
     HorizontalLayout {
         padding-top: Theme.space-xl;
@@ -339,12 +508,13 @@ export component StorePage inherits Rectangle {
         padding-right: Theme.space-xl;
         spacing: 0px;
 
-        // Type rails: tilted tabs like the sidebar's; the open one is taller
-        // and wears its type's colour. Hover lights and flattens a tab, a
-        // press sets it 1 px lower: nothing else moves.
+        // Type tabs, stuck to the panel's left edge: one per type in its
+        // own colour, its icon in black, rounded on the outer side only.
+        // The open one is taller and its colour runs down the panel's edge
+        // (the strip next to them), so tab and panel read as one piece.
         VerticalLayout {
-            width: 70px;
-            spacing: Theme.space-xs;
+            width: 54px;
+            spacing: 6px;
             alignment: start;
             for k[idx] in ["", "skin", "audio", "ui", "qol", "model", "map", "other"]: Rectangle {
                 accessible-role: button;
@@ -356,26 +526,34 @@ export component StorePage inherits Rectangle {
                 }
                 property <bool> on: root.kind == k;
                 property <color> full: k == "" ? Theme.cream : Kinds.color(k);
-                property <length> dip: rail.down ? 1px : 0px;
-                height: self.on ? root.scrap * 2.33 : root.scrap;
+                height: self.on ? root.tab-s * 2.2 : root.tab-s;
                 animate height { duration: Theme.base; easing: Theme.ease; }
-
-                Tilt {
-                    x: Theme.space-xs;
-                    y: parent.dip;
-                    width: parent.width - 2 * Theme.space-xs;
-                    height: parent.height - 3px;
-                    angle: rail.lifted ? 0 : Theme.pose(idx);
-                    paint: parent.on ? (rail.down ? parent.full.darker(0.1) : parent.full)
-                        : rail.down ? Theme.smoke.darker(0.1) : rail.hover ? Theme.smoke-lit : Theme.ash;
-                    animate paint { duration: Theme.fast; easing: Theme.ease; }
-                }
-                Icon {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - 3px - self.height) / 2 + parent.dip;
-                    source: k == "" ? @image-url("icons/store.svg") : Kinds.icon(k);
-                    size: parent.on ? 24px : 20px;
-                    color: parent.on ? Theme.black : parent.full;
+                Rectangle {
+                    x: parent.on ? 0px : 6px;
+                    y: rail.down ? 1px : 0px;
+                    width: parent.width - self.x;
+                    height: parent.height;
+                    border-top-left-radius: 10px;
+                    border-bottom-left-radius: 10px;
+                    clip: true;
+                    background: rail.down ? parent.full.darker(0.12)
+                        : parent.on ? parent.full
+                        : rail.hover ? parent.full.darker(0.05) : parent.full.darker(0.28);
+                    animate background { duration: Theme.fast; easing: Theme.ease; }
+                    Image {
+                        accessible-role: none;
+                        width: parent.width;
+                        height: parent.height;
+                        source: @image-url("icons/mottle.png");
+                        image-fit: fill;
+                        colorize: Theme.cream;
+                        opacity: 0.22;
+                    }
+                    Icon {
+                        source: k == "" ? @image-url("icons/store.svg") : Kinds.icon(k);
+                        size: root.kind == k ? 26px : 22px;
+                        color: Theme.paper-ink;
+                    }
                 }
                 rail := Hit {
                     group: 9;
@@ -388,11 +566,39 @@ export component StorePage inherits Rectangle {
                 }
             }
         }
+        // The open tab's colour, down the panel's whole edge.
+        Rectangle {
+            width: 14px;
+            background: root.kind == "" ? Theme.cream : Kinds.color(root.kind);
+            Image {
+                accessible-role: none;
+                width: parent.width;
+                height: parent.height;
+                source: @image-url("icons/mottle.png");
+                image-fit: fill;
+                colorize: Theme.cream;
+                opacity: 0.22;
+            }
+        }
 
-        // The paper.
+        // The paper: parchment with a fine hatch, in a dark frame.
         Rectangle {
             horizontal-stretch: 1;
             background: Theme.paper;
+            border-width: 3px;
+            border-color: Theme.paper-frame;
+            Image {
+                accessible-role: none;
+                x: 3px;
+                y: 3px;
+                width: parent.width - 6px;
+                height: parent.height - 6px;
+                source: @image-url("icons/hatch.png");
+                horizontal-tiling: repeat;
+                vertical-tiling: repeat;
+                colorize: Theme.paper-frame;
+                opacity: 0.07;
+            }
             VerticalLayout {
                 padding-left: Theme.space-xl;
                 padding-right: Theme.space-xl;
@@ -402,25 +608,10 @@ export component StorePage inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: Theme.space-l;
-                    VerticalLayout {
-                        spacing: Theme.space-xs;
-                        HorizontalLayout {
-                            alignment: start;
-                            TitleTag {
-                                font-size: root.short ? Theme.text-section : Theme.text-title;
-                                text: @tr("The counter");
-                                paint: Theme.char;
-                                ink: Theme.cream;
-                            }
-                        }
-                        if !root.short: Text {
-                            text: @tr("Mods from GameBanana").to-uppercase();
-                            color: Theme.smoke;
-                            font-size: Theme.text-label;
-                            font-weight: 800;
-                            letter-spacing: Theme.track-title;
-                            font-family: Theme.font-family;
-                        }
+                    Plaque {
+                        font-size: root.short ? Theme.text-section : Theme.text-title;
+                        title: @tr("The counter");
+                        line: root.short ? "" : @tr("Mods from GameBanana");
                     }
                     Rectangle { horizontal-stretch: 1; }
                     TextField {
@@ -615,12 +806,21 @@ export component StorePage inherits Rectangle {
                     width: parent.width + 8px;
                     height: parent.height + 8px;
                     bleed: 4px;
-                    property <int> cols: max(1, floor((self.inner-width + 14px) / 204px));
-                    property <length> gap: 14px;
-                    property <length> card-w: (self.inner-width - (cols - 1) * gap) / cols;
-                    property <length> card-h: (card-w - 12px) * 9 / 16 + 58px;
+                    property <length> gap: 8px;
+                    // Tiles sit in a box per band, this far from its edge.
+                    property <length> pad: root.sections.length > 0 ? 16px : 0px;
+                    property <int> cols: max(1, floor((self.inner-width - 2 * pad + gap) / (112px + gap)));
+                    property <length> card-w: (self.inner-width - 2 * pad - (cols - 1) * gap) / cols;
+                    // Square picture, two lines of name.
+                    property <length> card-h: card-w + 34px;
+                    // A band's tag sits on its box's top edge; the tiles start
+                    // `head` under the band's top, the next band `tag-h` later.
+                    property <length> head: 44px;
+                    property <length> tag-h: head + pad + 18px - gap;
+                    property <int> slots: root.cards.length == 0 ? 0 : root.cards[root.cards.length - 1].slot + 1;
                     // Two rows of ghost tiles while the first page loads.
-                    content-height: max(ceil(root.cards.length / cols), root.cards.length == 0 && root.loading ? 2 : 0) * (card-h + gap) + 28px + 8px;
+                    content-height: max(ceil(self.slots / cols), root.cards.length == 0 && root.loading ? 2 : 0) * (card-h + gap)
+                        + root.sections.length * tag-h + 28px + 8px;
                     // Ask for the next batch three rows before the end shows.
                     property <bool> near-end: self.height - self.content-y >= self.content-height - 3 * (card-h + gap);
                     // A timer, not `changed`: on a big window the list can already be
@@ -635,24 +835,64 @@ export component StorePage inherits Rectangle {
                     // Rows on screen plus one above and one below keep their
                     // thumbnails, whatever the screen size; the rest are dropped.
                     property <length> row-h: max(1px, card-h + gap);
-                    property <int> first-row: max(0, floor(-self.content-y / self.row-h));
+                    // Tags push rows down: counting them all keeps the first row safe.
+                    property <int> first-row: max(0, floor((-self.content-y - root.sections.length * self.tag-h) / self.row-h));
                     property <int> last-row: floor((-self.content-y + self.height) / self.row-h);
                     property <int> keep-from: max(0, self.first-row - 1) * cols;
                     property <int> keep-to: (self.last-row + 2) * cols;
-                    init => { root.view(self.keep-from, self.keep-to); }
-                    changed keep-from => { root.view(self.keep-from, self.keep-to); }
-                    changed keep-to => { root.view(self.keep-from, self.keep-to); }
+                    init => { root.view(self.keep-from, self.keep-to, self.cols); }
+                    changed keep-from => { root.view(self.keep-from, self.keep-to, self.cols); }
+                    changed keep-to => { root.view(self.keep-from, self.keep-to, self.cols); }
+                    changed cols => { root.view(self.keep-from, self.keep-to, self.cols); }
 
+                    // Each band: an inset box with a darker edge and a thin
+                    // rule, its tag over the top-left corner.
+                    for t[k] in root.sections: Rectangle {
+                        x: 0;
+                        y: floor(t.slot / grid.cols) * (grid.card-h + grid.gap) + k * grid.tag-h;
+                        width: grid.inner-width;
+                        height: ceil((t.end - t.slot) / grid.cols) * (grid.card-h + grid.gap) - grid.gap + grid.head + grid.pad;
+                        Rectangle {
+                            y: 14px;
+                            height: parent.height - 14px;
+                            border-radius: 3px;
+                            border-width: 6px;
+                            border-color: Theme.paper-frame.with-alpha(0.12);
+                            Rectangle {
+                                x: 6px;
+                                y: 6px;
+                                width: parent.width - 12px;
+                                height: parent.height - 12px;
+                                border-width: 1px;
+                                border-color: Theme.paper-frame.with-alpha(0.5);
+                            }
+                        }
+                        SectionTag {
+                            x: Theme.space-s;
+                            y: 0;
+                            head: root.tag-head(t);
+                            sub: root.tag-sub(t);
+                        }
+                    }
                     for c[i] in root.cards: Tile {
-                        x: mod(i, grid.cols) * (grid.card-w + grid.gap);
-                        y: floor(i / grid.cols) * (grid.card-h + grid.gap);
+                        x: grid.pad + mod(c.slot, grid.cols) * (grid.card-w + grid.gap);
+                        y: floor(c.slot / grid.cols) * (grid.card-h + grid.gap) + (root.sections.length > 0 ? c.sec * grid.tag-h + grid.head : 0px);
                         width: grid.card-w;
                         height: grid.card-h;
                         card: c;
-                        index: i;
-                        count: root.cards.length;
+                        // Arrow keys walk grid places; Down onto the gap after a short row does nothing.
+                        index: c.slot;
+                        count: grid.slots;
                         cols: grid.cols;
                         order: min(mod(i, 50), 16);
+                        dim: root.hot >= 0 && root.hot != i;
+                        changed hot => {
+                            if (self.hot) {
+                                root.hot = i;
+                            } else if (root.hot == i) {
+                                root.hot = -1;
+                            }
+                        }
                         clicked => {
                             root.open(c.id);
                         }
@@ -674,15 +914,15 @@ export component StorePage inherits Rectangle {
                             width: grid.card-w;
                             height: grid.card-h;
                             background: Theme.paper-tile;
-                            border-width: 1px;
-                            border-color: Theme.paper-rule;
+                            border-radius: 4px;
                             opacity: grid.pulse && !Theme.reduce-motion ? 0.45 : 0.9;
                             animate opacity { duration: Theme.slow; easing: Theme.ease; }
                             Rectangle {
-                                x: 6px;
-                                y: 6px;
-                                width: parent.width - 12px;
-                                height: (parent.width - 12px) * 9 / 16;
+                                x: 3px;
+                                y: 3px;
+                                width: parent.width - 6px;
+                                height: self.width;
+                                border-radius: 3px;
                                 background: Theme.paper-rule;
                             }
                         }

@@ -9,7 +9,7 @@ export { Motion } from "theme.slint";
 export { Focus } from "widgets.slint";
 import { ActionButton, Focus, Hit, Message, Modal, Panel, Reveal, Scroller, SmoothFlick, Tilt, Trap } from "widgets.slint";
 import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slint";
-import { StorePage, StoreCard, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
+import { StorePage, StoreCard, StoreSection, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
 import { SharePage, SharePreview } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
@@ -495,6 +495,7 @@ export component AppWindow inherits Window {
     in-out property <bool> share-preview-fps: false;
 
     in-out property <[StoreCard]> store-cards;
+    in-out property <[StoreSection]> store-sections;
     in-out property <[Category]> store-categories;
     in-out property <[HeroTile]> store-heroes;
     in-out property <string> store-kind;
@@ -571,7 +572,7 @@ export component AppWindow inherits Window {
     callback store-set-hide(bool);
     callback store-clear-filters();
     callback store-load-more();
-    callback store-view(int, int);
+    callback store-view(int, int, int);
     callback store-zoom(int);
     callback store-open(int);
     callback store-close-detail();
@@ -771,6 +772,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
             if root.page == 2: Reveal { StorePage {
                 cards: root.store-cards;
+                sections: root.store-sections;
                 categories: root.store-categories;
                 heroes: root.store-heroes;
                 category: root.store-category;
@@ -794,7 +796,7 @@ export component AppWindow inherits Window {
                 set-category(i) => { root.store-set-category(i); }
                 set-hero(i) => { root.store-set-hero(i); }
                 load-more => { root.store-load-more(); }
-                view(from, to) => { root.store-view(from, to); }
+                view(from, to, cols) => { root.store-view(from, to, cols); }
                 open(id) => { root.store-open(id); }
                 cancel(name) => { root.store-cancel(name); }
             } }

@@ -402,6 +402,8 @@ export component Hit inherits Rectangle {
     out property <bool> down: touch.pressed && root.enabled;
     // Hovered, and motion allowed: the shape flattens or lifts.
     out property <bool> lifted: root.hover && !Theme.reduce-motion;
+    // Has the keyboard focus (whatever moved it there).
+    out property <bool> focused: scope.has-focus;
     callback activated;
     // The pointer moved over it.
     callback moved;

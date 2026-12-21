@@ -16,6 +16,10 @@ Sur la première capture, UTILISER, PARCOURIR…, DÉTECTER, CONFIGURER PLUS TAR
 - Sur un bouton ou une pastille, la chute du bord haut est plafonnée à 22 % de la hauteur (`Tilt.max-drop`) : un bouton très large garde son texte dans la forme. Les titres, panneaux, Jouer et onglets ne sont pas plafonnés.
 - Au survol, tout contrôle (bouton, pastille, interrupteur) se met à plat (angle 0) : c'est un changement d'état, pas un mouvement au repos.
 
+## Exception : le panneau de la Boutique
+
+Le comptoir suit la structure d'un panneau de boutique de jeu (demande du joueur) : onglets de type collés au bord gauche, arrondis côté extérieur, l'onglet ouvert plus haut et sa couleur qui descend tout le bord du panneau ; papier hachuré dans un cadre sombre ; plaque à bouts entaillés ; une boîte par bande (téléchargements 1M+/100k+/10k+/1k+/moins, ou âge : semaine, mois, année, avant, selon le tri) avec son étiquette ; petites cartes crème à coins de 4 px. Ici seulement, coins arrondis permis et ni onglets ni cartes ne penchent. Survol d'une carte : elle grandit un peu (pas avec « Réduire les animations ») et les autres pâlissent. Textures faites par nous, aucune image du jeu.
+
 ## Jetons
 
 | Groupe | Valeurs |
@@ -26,6 +30,7 @@ Sur la première capture, UTILISER, PARCOURIR…, DÉTECTER, CONFIGURER PLUS TAR
 | Texte | `text-label 11` (jamais moins), `text-body 13`, `text-lede 16`, `text-section 22`, `text-title 30` (titres de page, tâche 4), `text-hero 52` ; interlettrage `track-label 0.8`, `track-title 1` |
 | Mouvement | `fast 140 ms`, `base 220 ms`, `slow 320 ms`, une seule courbe `ease` (ease-out). Les barres de progression restent `linear`. |
 | Inclinaison | `tilt-bar -0.7`, `poses`, `pose(seed)` |
+| Boutique | `paper-frame` (cadre, plaque, étiquettes), `paper-ink` (texte sur papier), `mint` (chiffre d'une bande) ; textures maison `icons/hatch.png` (hachures), `icons/mottle.png` (peinture des onglets) |
 
 Écart assumé : l'audit proposait 26 px pour les titres de page ; la tâche 4 les a posés à 30, donc `text-title` vaut 30. Le texte courant de 12 px passe à 11 ou 13 selon le cran le plus proche (12 → 11).
 

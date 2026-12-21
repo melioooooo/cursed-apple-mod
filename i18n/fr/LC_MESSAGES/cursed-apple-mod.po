@@ -1084,3 +1084,21 @@ msgstr "Ajouté depuis ton PC : pas de mise à jour à vérifier."
 
 msgid "Its GameBanana files are not known: updates cannot be checked."
 msgstr "Ses fichiers GameBanana sont inconnus : impossible de vérifier les mises à jour."
+
+msgid "This week"
+msgstr "Cette semaine"
+
+msgid "This month"
+msgstr "Ce mois-ci"
+
+msgid "This year"
+msgstr "Cette année"
+
+msgid "Earlier"
+msgstr "Avant"
+
+msgid "downloads"
+msgstr "téléchargements"
+
+msgid "New"
+msgstr "Nouveau"

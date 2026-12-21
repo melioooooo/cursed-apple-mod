@@ -38,6 +38,8 @@ pub struct ModSummary {
     /// Shown when the download count could not be fetched.
     pub likes: u64,
     pub updated: i64,
+    /// When it was first posted; 0 when unknown.
+    pub added: i64,
     /// Submitter's name; empty when unknown.
     pub author: String,
     /// GameBanana hides or warns before showing it (adult or suggestive
@@ -382,6 +384,10 @@ fn summary_from(record: &Value) -> Option<ModSummary> {
         .iter()
         .find_map(|key| record.get(*key)?.as_i64())
         .unwrap_or(0);
+    let added = record
+        .get("_tsDateAdded")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let author = record
         .get("_aSubmitter")
         .and_then(|s| s.get("_sName"))
@@ -399,6 +405,7 @@ fn summary_from(record: &Value) -> Option<ModSummary> {
         downloads,
         likes,
         updated,
+        added,
     })
 }
 
