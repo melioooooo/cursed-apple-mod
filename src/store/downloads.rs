@@ -529,6 +529,63 @@ fn run_check_updates(ui: &AppWindow, app: &mut App, manual: bool) {
     });
 }
 
+/// The player asked on a mod's sheet: check that one installed mod (its
+/// library id). The sheet shows "checking", then "current", "error" or, when
+/// an update was found, "" with the Update button.
+pub fn check_one(ui: &AppWindow, app: &mut App, id: &str) {
+    let Some(Source::GameBanana {
+        mod_id, file_ids, ..
+    }) = app
+        .lib
+        .mods
+        .iter()
+        .find(|m| m.id == id)
+        .map(|m| m.source.clone())
+    else {
+        return;
+    };
+    if file_ids.is_empty() || ui.get_detail_check() == "checking" {
+        return;
+    }
+    ui.set_detail_check("checking".into());
+    let shown = id.to_string();
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let (fresh, failed) = check_mods(&[(mod_id, file_ids)], |id| gamebanana::profile(id).ok());
+        on_ui(&weak, move |ui, app| {
+            let state = apply_one(&mut app.store.updates, mod_id, fresh, &failed);
+            crate::refresh_library(ui, app);
+            if ui.get_detail_mod() == shown.as_str() {
+                ui.set_detail_check(state.into());
+                ui.set_detail_updatable(app.store.updates.contains_key(&mod_id));
+            }
+        });
+    });
+}
+
+/// One mod's check into the known updates. A page that could not be read
+/// keeps what was known ("error"); "" means an update was found.
+fn apply_one(
+    updates: &mut HashMap<u64, (ModProfile, UpdateNeed)>,
+    id: u64,
+    mut fresh: HashMap<u64, (ModProfile, UpdateNeed)>,
+    failed: &HashSet<u64>,
+) -> &'static str {
+    if failed.contains(&id) {
+        return "error";
+    }
+    match fresh.remove(&id) {
+        Some(hit) => {
+            updates.insert(id, hit);
+            ""
+        }
+        None => {
+            updates.remove(&id);
+            "current"
+        }
+    }
+}
+
 /// What updating a mod takes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum UpdateNeed {
@@ -630,6 +687,45 @@ mod tests {
         let (found, failed) = check_mods(&[], |_| None);
         assert!(found.is_empty());
         assert!(failed.is_empty());
+    }
+
+    #[test]
+    fn one_mod_check_says_where_it_stands() {
+        use super::{UpdateNeed, apply_one};
+        use crate::gamebanana::{ModProfile, ModSummary};
+        let profile = || ModProfile {
+            summary: ModSummary {
+                id: 1,
+                name: String::new(),
+                thumb: None,
+                category: String::new(),
+                subcategory: String::new(),
+                downloads: 0,
+                likes: 0,
+                updated: 0,
+                author: String::new(),
+            },
+            text: String::new(),
+            images: Vec::new(),
+            files: Vec::new(),
+            audio: None,
+        };
+        let mut known = HashMap::from([(1, (profile(), UpdateNeed::Choose))]);
+        // Unreadable page: the known update stays.
+        let state = apply_one(&mut known, 1, HashMap::new(), &HashSet::from([1]));
+        assert_eq!(state, "error");
+        assert!(known.contains_key(&1));
+        // Read, nothing new: up to date, the old entry goes.
+        assert_eq!(
+            apply_one(&mut known, 1, HashMap::new(), &HashSet::new()),
+            "current"
+        );
+        assert!(known.is_empty());
+        // Read, an update: kept, and other mods are not touched.
+        known.insert(2, (profile(), UpdateNeed::Choose));
+        let fresh = HashMap::from([(1, (profile(), UpdateNeed::Choose))]);
+        assert_eq!(apply_one(&mut known, 1, fresh, &HashSet::new()), "");
+        assert!(known.contains_key(&1) && known.contains_key(&2));
     }
 
     #[test]

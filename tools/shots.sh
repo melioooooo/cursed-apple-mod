@@ -6,7 +6,7 @@
 #                  [--side open,folded] [--mods 0,3,60] [--view mymods,store,...]
 #                  [--no-build]
 #
-# Views: home mymods store fps share settings  sheet sheet-many trash updates
+# Views: home mymods store fps share settings  sheet sheet-many sheet-pics viewer trash updates
 #        whatsnew share-import  onboard0 onboard1 onboard2
 #        resize-<page> (starts at 1920x1040, shrinks to the size asked)
 #        hero (a hero tile clicked)  store-sheet-<GameBanana id>
@@ -148,6 +148,11 @@ capture() {
     # A GameBanana mod's store sheet, by its id (network).
     store-sheet-*) page=2; wait=12; extra=(CURSED_OPEN=store:${view#store-sheet-}) ;;
     sheet-many) page=1; extra=(CURSED_OPEN=files:m002) ;;
+    sheet-pics) page=1; extra=(CURSED_OPEN=pics:m001) ;;
+    # The sheet's picture clicked: its centre, from the sheet's own layout.
+    viewer) page=1; extra=(CURSED_OPEN=pics:m001 CURSED_INPUT="2:c:$(python3 -I -c 'import sys
+w,h=map(int,sys.argv[1].split("x"));pw=min(w-64,980);ph=min(h-56,620);gw=min(pw*0.48,520)
+print("%d,%d"%((w-pw)/2+24+gw/2,(h-ph)/2+24+gw*9/32))' "$size")") ;;
     trash) page=1; extra=(CURSED_OPEN=trash) ;;
     updates) extra=(CURSED_OPEN=updates) ;;
     whatsnew) extra=(CURSED_OPEN=whatsnew) ;;
@@ -199,7 +204,7 @@ for count in "${A_MODS[@]}"; do
      # Pages without mods content are only useful once per profile size.
      case $view in onboard*) src=$fresh ;; *) src=$tpl ;; esac
      if [ "${view#onboard}" != "$view" ] && { [ "$count" != 0 ] || { [ "$side" = open ] && [ "$w" -lt 1000 ]; } || { [ "$side" = folded ] && [ "$w" -ge 1000 ]; }; }; then continue; fi
-     if [ "$view" = sheet ] || [ "$view" = sheet-many ]; then
+     if [ "$view" = sheet ] || [ "$view" = sheet-many ] || [ "$view" = sheet-pics ] || [ "$view" = viewer ]; then
        [ "$count" != 0 ] || continue
        [ "$view" = sheet ] || [ "$count" -ge 2 ] || continue
      fi

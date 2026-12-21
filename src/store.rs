@@ -15,7 +15,7 @@ use crate::DownloadRow;
 use crate::gamebanana::{GbFile, ModProfile};
 
 pub(crate) use downloads::{Prepared, fetch_and_extract};
-pub use downloads::{UpdateNeed, check_updates_now, update_one};
+pub use downloads::{UpdateNeed, check_one, check_updates_now, update_one};
 pub(crate) use page::{category_kind, day, refresh_veils};
 pub use page::{start, wire};
 pub(crate) use sheet::veiled;
