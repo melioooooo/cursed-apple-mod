@@ -321,8 +321,9 @@ export component AppWindow inherits Window {
     }
     changed open-count => {
         if (root.open-count > 0 && root.seen-open == 0) {
-            // The first panel: remember where the player was.
-            Focus.base = Focus.current;
+            // The first panel: remember where the player was, or the control
+            // that was pressed to open it (a click does not move the focus).
+            Focus.base = Focus.armed ? Focus.pressed : Focus.current;
         } else if (root.open-count == 0 && root.seen-open > 0) {
             // The last one, however many closed together: back to that place.
             Focus.back-to = Focus.base;
@@ -605,6 +606,7 @@ export component AppWindow inherits Window {
                     // The focus item is "out" while the window is not the active
                     // one: nothing can be told. Wait for the window to come back.
                     Focus.settling = 0;
+                    Focus.armed = false;
                     Focus.deferred = true;
                 } else if (Focus.settling == 2) {
                     Focus.holder = -2;

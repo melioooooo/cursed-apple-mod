@@ -346,14 +346,8 @@ export component Scroller inherits Rectangle {
             accept
         }
     }
-    view := ScrollView {
-        width: parent.width;
-        height: parent.height;
-        @children
-    }
-    // A press on the text puts the ring away. It covers the text and not the
-    // scroll bar; the wheel passes through it, and the view does not pan by
-    // dragging the text.
+    // A press on the text puts the ring away. Under the view, so what is in
+    // the view (file rows, chips) keeps its clicks and its hover.
     TouchArea {
         width: parent.width - 16px;
         height: parent.height;
@@ -362,6 +356,11 @@ export component Scroller inherits Rectangle {
                 Focus.by-key = false;
             }
         }
+    }
+    view := ScrollView {
+        width: parent.width;
+        height: parent.height;
+        @children
     }
     if keys.has-focus && Focus.by-key: Rectangle {
         x: -4px;
@@ -496,6 +495,9 @@ export global Focus {
     in-out property <int> back-token: 0;
     // A press happened a moment ago: a panel that appears now was opened by it.
     in-out property <bool> armed: false;
+    // The control pressed last (a click does not move the focus), and how many presses there were.
+    in-out property <int> pressed: -1;
+    in-out property <int> presses: 0;
 
     // After anything that can remove the focused control (a press, a page
     // change, a closed panel), AppWindow checks that a control still has
@@ -538,6 +540,8 @@ export component Hit inherits Rectangle {
     public function press() {
         if (root.enabled) {
             Focus.armed = true;
+            Focus.pressed = root.id;
+            Focus.presses += 1;
             Focus.settle();
             root.activated();
         }
@@ -633,10 +637,6 @@ export component Hit inherits Rectangle {
             }
         }
         clicked => {
-            // A click focuses the control, as a keyboard press would have.
-            if (root.enabled) {
-                scope.focus();
-            }
             root.press();
         }
     }

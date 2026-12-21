@@ -1146,3 +1146,535 @@ fn the_mouse_reaches_the_buttons_of_a_panel() {
         "the end sentinel of the focus trap must let clicks through"
     );
 }
+
+fn click(e: &i_slint_backend_testing::ElementHandle) {
+    e.mock_single_click(i_slint_core::items::PointerEventButton::Left);
+}
+
+fn by_label(ui: &AppWindow, label: &str) -> i_slint_backend_testing::ElementHandle {
+    ElementQuery::from_root(ui)
+        .match_accessible_label(label)
+        .find_first()
+        .unwrap_or_else(|| panic!("no control named {label:?}"))
+}
+
+fn sheet_with_files(ui: &AppWindow) {
+    ui.set_detail_name("Alpha".into());
+    ui.set_detail_updatable(true);
+    ui.set_detail_mod("a".into());
+    ui.set_detail_kind("skin".into());
+    ui.set_detail_files(ModelRc::new(VecModel::from(vec![
+        FileRow {
+            id: 1,
+            name: "a.vpk".into(),
+            size_kb: 10.0,
+            checked: true,
+        },
+        FileRow {
+            id: 2,
+            name: "b.vpk".into(),
+            size_kb: 2000.0,
+            checked: false,
+        },
+    ])));
+    ui.set_detail_open(true);
+    settle();
+}
+
+#[test]
+fn what_scrolls_in_the_sheet_still_answers_the_mouse() {
+    // File rows.
+    let ui = window();
+    let toggled = std::rc::Rc::new(std::cell::Cell::new(-1));
+    ui.on_store_toggle_file({
+        let toggled = toggled.clone();
+        move |i| toggled.set(i)
+    });
+    sheet_with_files(&ui);
+    click(&by_label(&ui, "b.vpk"));
+    assert_eq!(toggled.get(), 1, "a click on a file row");
+    // Type chips that wait in the scroll when the window is short.
+    let ui = window();
+    ui.window().set_size(slint::LogicalSize::new(1200.0, 500.0));
+    let kind = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
+    ui.on_set_kind({
+        let kind = kind.clone();
+        move |_, k| *kind.borrow_mut() = k.to_string()
+    });
+    sheet_with_files(&ui);
+    click(&by_label(&ui, "Audio"));
+    assert_eq!(
+        *kind.borrow(),
+        "audio",
+        "a click on a type chip in the scroll"
+    );
+}
+
+#[test]
+fn a_click_does_not_move_the_focus_or_the_list() {
+    // A partly visible Store card: the grid stays where it is.
+    let ui = window();
+    ui.window().set_size(slint::LogicalSize::new(1200.0, 600.0));
+    ui.set_page(2);
+    ui.set_store_cards(ModelRc::new(VecModel::from(
+        (0..12)
+            .map(|i| StoreCard {
+                id: i,
+                name: format!("Mod {i}").into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    settle();
+    mock_elapsed_time(1000);
+    let card = by_label(&ui, "Mod 3");
+    let (before_y, h) = (card.absolute_position().y, card.size().height);
+    assert!(
+        before_y + h > 580.0 && before_y < 560.0,
+        "the card is partly visible: {before_y}"
+    );
+    let x = card.absolute_position().x + 20.0;
+    let at = slint::LogicalPosition::new(x, before_y + 12.0);
+    ui.window()
+        .dispatch_event(WindowEvent::PointerMoved { position: at });
+    ui.window().dispatch_event(WindowEvent::PointerPressed {
+        position: at,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    mock_elapsed_time(50);
+    ui.window().dispatch_event(WindowEvent::PointerReleased {
+        position: at,
+        button: slint::platform::PointerEventButton::Left,
+    });
+    settle();
+    mock_elapsed_time(1000);
+    assert_eq!(
+        by_label(&ui, "Mod 3").absolute_position().y,
+        before_y,
+        "the grid did not scroll"
+    );
+
+    // A chip clicked while typing in the search field: the field keeps the focus.
+    let ui = window();
+    ui.set_page(1);
+    settle();
+    tab_to(&ui, "Search my mods");
+    press(&ui, "a");
+    click(&by_label(&ui, "Skins"));
+    settle();
+    assert_eq!(focused(&ui).as_deref(), Some("Search my mods"));
+    press(&ui, "b");
+    assert_eq!(ui.get_library_query(), "ab");
+}
+
+#[test]
+fn a_panel_opened_with_the_mouse_gives_the_focus_back_to_what_opened_it() {
+    let ui = window();
+    ui.set_page(1);
+    ui.set_lib_rows(mods(&["Alpha", "Beta"]));
+    ui.on_open_mod({
+        let weak = ui.as_weak();
+        move |_| weak.unwrap().set_detail_open(true)
+    });
+    ui.on_store_close_detail({
+        let weak = ui.as_weak();
+        move || weak.unwrap().set_detail_open(false)
+    });
+    settle();
+    // The focus is in the search field; the player clicks a row.
+    tab_to(&ui, "Search my mods");
+    click(&by_label(&ui, "Beta, On"));
+    settle();
+    assert!(ui.get_detail_open());
+    press(&ui, Key::Escape);
+    assert_eq!(focused(&ui).as_deref(), Some("Beta, On"));
+
+    // The app opens a panel while the player types, after a chip was clicked.
+    tab_to(&ui, "Search my mods");
+    press(&ui, "a");
+    click(&by_label(&ui, "Skins"));
+    mock_elapsed_time(1000);
+    ui.set_whats_new("Notes".into());
+    settle();
+    ui.set_whats_new("".into());
+    settle();
+    assert_eq!(focused(&ui).as_deref(), Some("Search my mods"));
+}
+
+#[test]
+fn a_deferred_check_forgets_the_press() {
+    let ui = window();
+    tab_to(&ui, "Collapse");
+    press_and_leave(&ui, Key::Return);
+    assert!(!ui.global::<Focus>().get_armed());
+    // A panel the app opens meanwhile takes the focus itself.
+    ui.set_whats_new("Notes".into());
+    settle();
+    activate(&ui, true);
+    settle();
+    assert_eq!(focused(&ui).as_deref(), Some("(window)"));
+}
+
+/// One state of the window: the page, then maybe a panel over it.
+struct State {
+    name: &'static str,
+    page: fn(&AppWindow),
+    panel: Option<fn(&AppWindow)>,
+}
+
+fn pic(id: &str, name: &str) -> PicTile {
+    PicTile {
+        id: id.into(),
+        name: name.into(),
+        subtitle: "sub".into(),
+        ..Default::default()
+    }
+}
+
+fn home(ui: &AppWindow) {
+    ui.set_home_state(2);
+    ui.set_updates_auto(1);
+    ui.set_updates_choose(1);
+    ui.set_home_untested(true);
+    ui.set_home_problems(ModelRc::new(VecModel::from(vec![ProblemRow {
+        code: "conflict".into(),
+        subject: "A".into(),
+        other: "B".into(),
+        blocking: false,
+    }])));
+    ui.set_home_loadout(ModelRc::new(VecModel::from(vec![
+        pic("a", "Alpha"),
+        pic("b", "Beta"),
+    ])));
+    ui.set_home_fresh(ModelRc::new(VecModel::from(vec![pic("c", "Gamma")])));
+    ui.set_home_mod_count(9);
+    ui.set_home_news_latest(NewsItem {
+        title: "Patch".into(),
+        url: "https://x".into(),
+        excerpt: "Words".into(),
+        ..Default::default()
+    });
+    ui.set_home_news_rest(ModelRc::new(VecModel::from(vec![NewsItem {
+        title: "Older".into(),
+        url: "https://y".into(),
+        day: "1".into(),
+        month: "2".into(),
+        ..Default::default()
+    }])));
+    ui.set_home_notes_lines(ModelRc::new(VecModel::from(vec!["One".into()])));
+}
+
+fn my_mods(ui: &AppWindow) {
+    ui.set_page(1);
+    ui.set_updates_auto(1);
+    ui.set_updates_choose(1);
+    ui.set_lib_heroes(ModelRc::new(VecModel::from(vec![HeroTile {
+        key: "a".into(),
+        name: "Abrams".into(),
+        ..Default::default()
+    }])));
+    ui.set_lib_rows(ModelRc::new(VecModel::from(vec![
+        ModRow {
+            id: "a".into(),
+            name: "Alpha".into(),
+            kind: "skin".into(),
+            enabled: true,
+            update: true,
+            beaten_by: "Beta".into(),
+            ..Default::default()
+        },
+        ModRow {
+            id: "b".into(),
+            name: "Beta".into(),
+            kind: "ui".into(),
+            ..Default::default()
+        },
+    ])));
+    ui.set_trash(trash_rows());
+}
+
+fn store(ui: &AppWindow) {
+    ui.set_page(2);
+    ui.set_store_error("offline".into());
+    ui.set_store_categories(ModelRc::new(VecModel::from(vec![Category {
+        id: 1,
+        name: "Cat".into(),
+    }])));
+    ui.set_store_heroes(ModelRc::new(VecModel::from(vec![HeroTile {
+        key: "a".into(),
+        name: "Abrams".into(),
+        ..Default::default()
+    }])));
+    ui.set_store_cards(ModelRc::new(VecModel::from(
+        (0..4)
+            .map(|i| StoreCard {
+                id: i,
+                name: format!("Mod {i}").into(),
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    ui.set_downloads(ModelRc::new(VecModel::from(vec![
+        DownloadRow {
+            name: "Mod 1".into(),
+            done: 0.4,
+            error: "".into(),
+        },
+        DownloadRow {
+            name: "Mod 2".into(),
+            done: 0.0,
+            error: "failed".into(),
+        },
+    ])));
+}
+
+fn store_empty(ui: &AppWindow) {
+    ui.set_page(2);
+    ui.set_store_ended(true);
+    ui.set_store_hide_installed(true);
+}
+
+fn fps(ui: &AppWindow) {
+    ui.set_page(3);
+    ui.set_cfg_listing("a 1".into());
+    ui.set_cfg_stops(ModelRc::new(VecModel::from(vec![
+        CfgStop {
+            id: "".into(),
+            label: "Off".into(),
+            position: 0.0,
+            ..Default::default()
+        },
+        CfgStop {
+            id: "lean".into(),
+            label: "Lean".into(),
+            position: 0.5,
+            ..Default::default()
+        },
+        CfgStop {
+            id: "c:piggy".into(),
+            label: "Piggy".into(),
+            community: true,
+            position: 0.7,
+            ..Default::default()
+        },
+    ])));
+    ui.set_cfg_focus("lean".into());
+}
+
+fn share(ui: &AppWindow) {
+    ui.set_page(4);
+    ui.set_share_busy(true);
+}
+
+fn settings(ui: &AppWindow) {
+    ui.set_page(5);
+}
+
+fn sheet(ui: &AppWindow) {
+    ui.set_detail_name("Alpha".into());
+    ui.set_detail_audio(true);
+    ui.set_detail_web(true);
+    ui.set_detail_images(ModelRc::new(VecModel::from(vec![
+        slint::Image::default(),
+        slint::Image::default(),
+    ])));
+    ui.set_detail_files(ModelRc::new(VecModel::from(vec![
+        FileRow {
+            id: 1,
+            name: "a.vpk".into(),
+            size_kb: 10.0,
+            checked: true,
+        },
+        FileRow {
+            id: 2,
+            name: "b.vpk".into(),
+            size_kb: 2000.0,
+            checked: false,
+        },
+    ])));
+    ui.set_detail_open(true);
+}
+
+fn sheet_installed(ui: &AppWindow) {
+    ui.set_detail_mod("a".into());
+    ui.set_detail_kind("skin".into());
+    ui.set_detail_installed(true);
+    ui.set_detail_updatable(true);
+    sheet(ui);
+}
+
+fn my_mods_short(ui: &AppWindow) {
+    ui.window().set_size(slint::LogicalSize::new(1200.0, 500.0));
+    my_mods(ui);
+}
+
+fn click_label(ui: &AppWindow, label: &str) {
+    click(&by_label(ui, label));
+    settle();
+}
+
+fn states() -> Vec<State> {
+    fn s(name: &'static str, page: fn(&AppWindow), panel: Option<fn(&AppWindow)>) -> State {
+        State { name, page, panel }
+    }
+    vec![
+        s("home", home, None),
+        s("my mods", my_mods, None),
+        s("store", store, None),
+        s("store, nothing found", store_empty, None),
+        s("fps", fps, None),
+        s("share", share, None),
+        s("settings", settings, None),
+        s(
+            "whats new",
+            home,
+            Some(|ui| ui.set_whats_new("Notes".into())),
+        ),
+        s("trash", my_mods, Some(|ui| ui.set_trash_open(true))),
+        s(
+            "updates",
+            my_mods,
+            Some(|ui| {
+                ui.set_update_rows(ModelRc::new(VecModel::from(vec![UpdateRow {
+                    id: "a".into(),
+                    name: "Alpha".into(),
+                    choose: true,
+                }])));
+                ui.set_updates_open(true)
+            }),
+        ),
+        s("untested", home, Some(|ui| ui.set_untested_open(true))),
+        s(
+            "share preview",
+            share,
+            Some(|ui| {
+                ui.set_share_preview_names(ModelRc::new(VecModel::from(vec!["Alpha".into()])));
+                ui.set_share_preview_has_fps(true);
+                ui.set_share_preview_open(true)
+            }),
+        ),
+        s("first launch", home, Some(|ui| ui.set_first_run(true))),
+        s(
+            "first launch, folder",
+            home,
+            Some(|ui| {
+                ui.set_onboarding_has_game(false);
+                ui.set_first_run(true)
+            }),
+        ),
+        s(
+            "unreadable library",
+            home,
+            Some(|ui| ui.set_library_broken(true)),
+        ),
+        s("sheet", store, Some(sheet)),
+        s("sheet, installed", my_mods, Some(sheet_installed)),
+        s("sheet, short window", my_mods_short, Some(sheet_installed)),
+        s(
+            "profile menu",
+            home,
+            Some(|ui| click_label(ui, "Profile: Principal")),
+        ),
+        s(
+            "hero picker",
+            store,
+            Some(|ui| click_label(ui, "Hero: All heroes")),
+        ),
+    ]
+}
+
+/// What a click at the centre must reach, and cannot: named, with why.
+const COVERED: [(&str, &str); 1] = [
+    // Below the fold of the Home page: its centre is outside the scroll area.
+    ("home", "Older"),
+];
+
+type Spot = (String, i32, i32);
+
+/// The controls of the window that a click could press: name, role, centre.
+fn controls(ui: &AppWindow) -> Vec<(Spot, i_slint_backend_testing::ElementHandle)> {
+    use AccessibleRole as R;
+    let mut out = vec![];
+    for role in [R::Button, R::Switch, R::Tab, R::ListItem, R::Checkbox] {
+        for e in ElementQuery::from_root(ui)
+            .match_accessible_role(role)
+            .find_all()
+        {
+            let (size, p) = (e.size(), e.absolute_position());
+            if e.accessible_enabled() == Some(false) || size.width < 1.0 || size.height < 1.0 {
+                continue;
+            }
+            let spot = (
+                e.accessible_label().unwrap_or_default().to_string(),
+                (p.x + size.width / 2.0).round() as i32,
+                (p.y + size.height / 2.0).round() as i32,
+            );
+            out.push((spot, e));
+        }
+    }
+    out
+}
+
+fn prepared(state: &State) -> (AppWindow, Vec<Spot>) {
+    let ui = window();
+    (state.page)(&ui);
+    settle();
+    mock_elapsed_time(1000);
+    let behind: Vec<Spot> = controls(&ui).into_iter().map(|(spot, _)| spot).collect();
+    if let Some(panel) = state.panel {
+        panel(&ui);
+        settle();
+        mock_elapsed_time(1000);
+    }
+    (ui, behind)
+}
+
+#[test]
+fn a_click_at_the_centre_of_every_control_presses_it_exactly_once() {
+    let mut failures = vec![];
+    let mut tried = 0;
+    for state in states() {
+        let (ui, behind) = prepared(&state);
+        let wanted: Vec<Spot> = controls(&ui)
+            .into_iter()
+            .map(|(spot, _)| spot)
+            .filter(|spot| state.panel.is_none() || !behind.contains(spot))
+            .collect();
+        drop(ui);
+        for (label, x, y) in wanted {
+            if COVERED.contains(&(state.name, label.as_str())) {
+                continue;
+            }
+            // A new window for each click: a press may close or change the panel.
+            let (ui, _) = prepared(&state);
+            let focus = ui.global::<Focus>();
+            let before = focus.get_presses();
+            let at = slint::LogicalPosition::new(x as f32, y as f32);
+            ui.window()
+                .dispatch_event(WindowEvent::PointerMoved { position: at });
+            ui.window().dispatch_event(WindowEvent::PointerPressed {
+                position: at,
+                button: slint::platform::PointerEventButton::Left,
+            });
+            mock_elapsed_time(50);
+            ui.window().dispatch_event(WindowEvent::PointerReleased {
+                position: at,
+                button: slint::platform::PointerEventButton::Left,
+            });
+            tried += 1;
+            let n = focus.get_presses() - before;
+            if n != 1 {
+                failures.push(format!(
+                    "{}: {label:?} at ({x},{y}) pressed {n} times",
+                    state.name
+                ));
+            }
+        }
+    }
+    assert!(tried > 150, "the sweep tried {tried} controls");
+    assert!(
+        failures.is_empty(),
+        "{tried} tried\n{}",
+        failures.join("\n")
+    );
+}
