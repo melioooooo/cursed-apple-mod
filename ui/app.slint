@@ -535,6 +535,11 @@ export component AppWindow inherits Window {
     in-out property <string> detail-likes;
     in-out property <string> detail-updated;
     in-out property <bool> detail-web;
+    in-out property <bool> detail-veiled;
+    callback store-reveal();
+    // Settings: sensitive mods shown without their veil.
+    in-out property <bool> show-sensitive;
+    callback set-show-sensitive(bool);
     // The installed mod the sheet shows, if any.
     in-out property <string> detail-mod;
     in-out property <bool> detail-enabled;
@@ -887,6 +892,10 @@ export component AppWindow inherits Window {
                 set-reduce-motion(on) => {
                     root.set-reduce-motion(on);
                 }
+                show-sensitive: root.show-sensitive;
+                set-show-sensitive(on) => {
+                    root.set-show-sensitive(on);
+                }
             } }
 
                 }
@@ -1061,6 +1070,8 @@ export component AppWindow inherits Window {
         mod-id: root.detail-mod;
         enabled: root.detail-enabled;
         kind: root.detail-kind;
+        veiled: root.detail-veiled;
+        reveal => { root.store-reveal(); }
         close => {
             root.store-close-detail();
         }

@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, CrumpledPaper, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, SmoothFlick, TextField, Tilt, TitleTag, Trap } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, SmoothFlick, TextField, Tilt, TitleTag, Trap } from "widgets.slint";
 import { HeroTile } from "library.slint";
 
 export struct StoreCard {
@@ -15,6 +15,8 @@ export struct StoreCard {
     installed: bool,
     audio: bool,
     kind: string,
+    // GameBanana marks it adult or suggestive: its picture comes veiled.
+    veiled: bool,
 }
 
 export struct Category {
@@ -48,7 +50,7 @@ component Tile inherits Rectangle {
     callback clicked;
 
     accessible-role: button;
-    accessible-label: root.card.name + (root.card.installed ? ", " + @tr("Installed") : "");
+    accessible-label: root.card.name + (root.card.installed ? ", " + @tr("Installed") : "") + (root.card.veiled ? ", " + @tr("Sensitive content") : "");
     accessible-description: root.card.author != "" ? @tr("by {}", root.card.author) : root.card.category;
     accessible-action-default => {
         hit.press();
@@ -57,25 +59,17 @@ component Tile inherits Rectangle {
     animate enter { duration: Theme.slow; delay: Theme.stagger(root.order); easing: Theme.ease; }
     init => { self.enter = 1; }
 
-    // Hover lifts the paper off a hard black shadow, as the app's titles.
-    Rectangle {
-        y: (1 - root.enter) * 16px;
-        width: parent.width;
-        height: parent.height;
-        background: Theme.black;
-        opacity: root.enter;
-    }
+    // Hover lights the paper and outlines it, as the chips on it: nothing
+    // moves and no shadow is drawn, so a full grid stays cheap to repaint.
     surface := Rectangle {
-        x: hit.lifted ? -4px : 0px;
-        y: (hit.lifted ? -5px : 0px) + (1 - root.enter) * 16px;
+        y: (1 - root.enter) * 16px;
         opacity: root.enter;
         width: parent.width;
         height: parent.height;
-        background: Theme.paper-tile;
+        background: hit.hover ? Theme.cream : Theme.paper-tile;
         border-width: 1px;
         border-color: hit.hover ? Theme.black : Theme.paper-rule;
-        animate x, y { duration: Theme.fast; easing: Theme.ease; }
-        animate border-color { duration: Theme.fast; easing: Theme.ease; }
+        animate background, border-color { duration: Theme.fast; easing: Theme.ease; }
 
         VerticalLayout {
             padding: Theme.space-xs;
@@ -100,6 +94,26 @@ component Tile inherits Rectangle {
                 y: 4px;
                 kind: root.card.kind;
                 size: 20px;
+            }
+            if root.card.veiled: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: veil-text.preferred-width + 2 * Theme.space-m;
+                height: 24px;
+                Tilt {
+                    max-drop: self.height * 0.22;
+                    angle: Theme.pose(root.index);
+                    paint: Theme.black;
+                }
+                veil-text := Text {
+                    accessible-role: none;
+                    text: @tr("Sensitive").to-uppercase();
+                    color: Theme.cream;
+                    font-size: Theme.text-label;
+                    font-weight: 800;
+                    letter-spacing: Theme.track-label;
+                    font-family: Theme.font-family;
+                }
             }
             if root.card.installed: Rectangle {
                 x: 0;
@@ -325,7 +339,9 @@ export component StorePage inherits Rectangle {
         padding-right: Theme.space-xl;
         spacing: 0px;
 
-        // Type rails: scraps of crumpled paper; the open one is taller.
+        // Type rails: tilted tabs like the sidebar's; the open one is taller
+        // and wears its type's colour. Hover lights and flattens a tab, a
+        // press sets it 1 px lower: nothing else moves.
         VerticalLayout {
             width: 70px;
             spacing: Theme.space-xs;
@@ -339,34 +355,27 @@ export component StorePage inherits Rectangle {
                     rail.press();
                 }
                 property <bool> on: root.kind == k;
+                property <color> full: k == "" ? Theme.cream : Kinds.color(k);
+                property <length> dip: rail.down ? 1px : 0px;
                 height: self.on ? root.scrap * 2.33 : root.scrap;
                 animate height { duration: Theme.base; easing: Theme.ease; }
 
-                // Hover pulls the paper out of the rail and lifts the icon,
-                // a press squashes it, a pick pops it with an overshoot.
-                CrumpledPaper {
-                    x: parent.on ? 4px : rail.lifted ? 6px : 10px;
-                    y: parent.on || rail.lifted ? 0px : 1px;
-                    width: parent.on ? parent.width - 8px : parent.width - 20px;
+                Tilt {
+                    x: Theme.space-xs;
+                    y: parent.dip;
+                    width: parent.width - 2 * Theme.space-xs;
                     height: parent.height - 3px;
-                    // Dimmed by color, never by opacity: a see-through paper
-                    // shows its own shadow and facets, which flicker as it fades.
-                    property <color> full: k == "" ? Theme.cream : Kinds.color(k);
-                    paint: parent.on || rail.hover ? self.full : self.full.mix(Theme.coal, 0.84);
-                    flip: mod(idx, 2) == 1;
-                    animate x { duration: Theme.base; easing: Theme.ease; }
-                    animate y { duration: Theme.fast; easing: Theme.ease; }
-                    animate width { duration: Theme.base; easing: Theme.ease; }
+                    angle: rail.lifted ? 0 : Theme.pose(idx);
+                    paint: parent.on ? (rail.down ? parent.full.darker(0.1) : parent.full)
+                        : rail.down ? Theme.smoke.darker(0.1) : rail.hover ? Theme.smoke-lit : Theme.ash;
                     animate paint { duration: Theme.fast; easing: Theme.ease; }
                 }
                 Icon {
                     x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2 - (rail.lifted && !rail.down ? 3px : 0px);
+                    y: (parent.height - 3px - self.height) / 2 + parent.dip;
                     source: k == "" ? @image-url("icons/store.svg") : Kinds.icon(k);
-                    size: rail.down ? 18px : parent.on ? 26px : rail.lifted ? 23px : 20px;
-                    color: Theme.black;
-                    animate y { duration: Theme.base; easing: Theme.ease; }
-                    animate size { duration: Theme.slow; easing: Theme.ease; }
+                    size: parent.on ? 24px : 20px;
+                    color: parent.on ? Theme.black : parent.full;
                 }
                 rail := Hit {
                     group: 9;

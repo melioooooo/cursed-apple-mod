@@ -98,6 +98,8 @@ export component ModSheet inherits Rectangle {
     in property <string> likes;
     in property <string> updated;
     in property <bool> on-web;
+    // GameBanana marks it adult or suggestive: the pictures come veiled.
+    in property <bool> veiled;
     // Installed mods only.
     in property <string> mod-id;
     in property <bool> enabled;
@@ -111,6 +113,7 @@ export component ModSheet inherits Rectangle {
     callback trash;
     callback set-kind(string);
     callback web;
+    callback reveal;
 
     property <int> current: 0;
     // Short window: one line for the name, and the stats wait in the scroll.
@@ -187,11 +190,14 @@ export component ModSheet inherits Rectangle {
             spacing: Theme.space-xl;
 
             // Gallery.
-            VerticalLayout {
+            gallery := VerticalLayout {
                 width: min(panel.width * 0.48, 520px);
                 spacing: Theme.space-s;
+                // Every preview fits the row, however many there are.
+                property <length> thumb-w: min(64px, (self.width - (root.images.length - 1) * Theme.space-xs) / max(1, root.images.length));
                 Rectangle {
-                    height: self.width * 9 / 16;
+                    // At most half the column: the description below keeps room to read.
+                    height: min(self.width * 9 / 16, (panel.height - 2 * Theme.space-xl) / 2);
                     background: Theme.black;
                     clip: true;
                     if root.images.length == 0: Pip {
@@ -219,6 +225,42 @@ export component ModSheet inherits Rectangle {
                         pose: 1;
                         clicked => { root.go(root.current + 1); }
                     }
+                    // Over the veiled picture: what it is, and the choice to see it.
+                    if root.veiled: VerticalLayout {
+                        x: 56px;
+                        width: parent.width - 112px;
+                        alignment: center;
+                        spacing: Theme.space-s;
+                        Text {
+                            text: @tr("Sensitive content").to-uppercase();
+                            color: Theme.cream;
+                            font-size: Theme.text-lede;
+                            font-weight: 900;
+                            letter-spacing: Theme.track-label;
+                            font-family: Theme.font-family;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("GameBanana marks this mod as adult or suggestive.");
+                            color: Theme.cream;
+                            font-size: Theme.text-body;
+                            font-family: Theme.font-family;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            ActionButton {
+                                label: @tr("Show anyway");
+                                pose: 2;
+                                clicked => {
+                                    root.current = 0;
+                                    root.reveal();
+                                }
+                            }
+                        }
+                    }
                 }
                 HorizontalLayout {
                     spacing: Theme.space-xs;
@@ -231,8 +273,8 @@ export component ModSheet inherits Rectangle {
                         accessible-action-default => {
                             thumb.press();
                         }
-                        width: 64px;
-                        height: 36px;
+                        width: gallery.thumb-w;
+                        height: gallery.thumb-w * 9 / 16;
                         // The picture clips; the focus ring (outside it) must not.
                         Rectangle {
                             clip: true;

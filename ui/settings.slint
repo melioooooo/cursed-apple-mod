@@ -17,6 +17,8 @@ export component SettingsPage inherits Rectangle {
     callback set-language(string);
     // The player's choice; Rust saves it and sets Theme.reduce-motion.
     callback set-reduce-motion(bool);
+    in property <bool> show-sensitive: false;
+    callback set-show-sensitive(bool);
 
     background: transparent;
 
@@ -130,6 +132,43 @@ export component SettingsPage inherits Rectangle {
                 }
                 Text {
                     text: @tr("Fades and slides become instant, the mouse wheel stops gliding (scrolling still works), and nothing moves when the pointer passes over it.");
+                    color: Theme.mute;
+                    font-size: Theme.text-label;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
+                }
+            }
+        }
+
+        SectionLabel {
+            text: @tr("STORE");
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-m;
+            Switch {
+                y: (parent.height - self.height) / 2;
+                pose: 1;
+                spoken: @tr("Blur sensitive mods");
+                checked: !root.show-sensitive;
+                toggled => {
+                    root.set-show-sensitive(!root.show-sensitive);
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-xs;
+                Text {
+                    accessible-role: none;
+                    text: @tr("Blur sensitive mods");
+                    color: Theme.cream;
+                    font-size: Theme.text-body;
+                    font-weight: 700;
+                    font-family: Theme.font-family;
+                }
+                Text {
+                    text: @tr("Pictures of mods that GameBanana marks as adult or suggestive stay blurred until you choose to see them.");
                     color: Theme.mute;
                     font-size: Theme.text-label;
                     font-family: Theme.font-family;

@@ -22,17 +22,60 @@ pub(super) fn zoom(ui: &AppWindow, app: &App, index: usize) {
     else {
         return;
     };
-    let detail = app.store.detail;
+    let (detail, veiled) = (app.store.detail, ui.get_detail_veiled());
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let Ok(pixels) = images::full(&url) else {
+        let Ok(mut pixels) = images::full(&url) else {
             return;
         };
+        if veiled {
+            pixels = images::veil(&pixels);
+        }
         on_ui(&weak, move |ui, app| {
-            if app.store.detail == detail {
+            if app.store.detail == detail && ui.get_detail_veiled() == veiled {
                 ui.set_detail_big(slint::Image::from_rgba8(pixels));
             }
         });
+    });
+}
+
+/// Whether a mod's pictures are veiled: GameBanana marks it adult or
+/// suggestive, the player keeps the veil on, and did not lift it for this mod.
+pub(crate) fn veiled(app: &App, summary: &ModSummary) -> bool {
+    summary.sensitive && !app.settings.show_sensitive && !app.store.revealed.contains(&summary.id)
+}
+
+/// The previews of the mod on the sheet, veiled or not, the first one big.
+pub(super) fn show_images(ui: &AppWindow, app: &App) {
+    let Some(profile) = &app.store.profile else {
+        return;
+    };
+    let veiled = veiled(app, &profile.summary);
+    ui.set_detail_veiled(veiled);
+    ui.set_detail_images(ModelRc::new(VecModel::<slint::Image>::default()));
+    zoom(ui, app, 0);
+    let urls: Vec<String> = profile.images.iter().take(DETAIL_IMAGES).cloned().collect();
+    let detail = app.store.detail;
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        for url in urls {
+            let Ok(mut pixels) = images::thumb(&url) else {
+                continue;
+            };
+            if veiled {
+                pixels = images::veil(&pixels);
+            }
+            on_ui(&weak, move |ui, app| {
+                // A newer mod, or the veil lifted meanwhile: that load owns the list.
+                if app.store.detail != detail || ui.get_detail_veiled() != veiled {
+                    return;
+                }
+                let model = ui.get_detail_images();
+                if let Some(vec) = model.as_any().downcast_ref::<VecModel<slint::Image>>() {
+                    vec.push(slint::Image::from_rgba8(pixels));
+                }
+            });
+        }
     });
 }
 
@@ -142,6 +185,7 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     ui.set_detail_text("".into());
     ui.set_detail_images(ModelRc::default());
     ui.set_detail_big(Default::default());
+    ui.set_detail_veiled(false);
     ui.set_detail_files(ModelRc::default());
     app.store.stop_audio();
     ui.set_detail_playing(false);
@@ -183,7 +227,6 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
                 });
             }
         };
-        let urls: Vec<String> = profile.images.iter().take(DETAIL_IMAGES).cloned().collect();
         on_ui(&weak, move |ui, app| {
             if app.store.detail != detail {
                 return;
@@ -231,23 +274,8 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
             app.store.profile = Some(profile);
             show_files(ui, app);
             show_downloads(ui, app);
-            ui.set_detail_images(ModelRc::new(VecModel::<slint::Image>::default()));
-            zoom(ui, app, 0);
+            show_images(ui, app);
         });
-        for url in urls {
-            let Ok(pixels) = images::thumb(&url) else {
-                continue;
-            };
-            on_ui(&weak, move |ui, app| {
-                if app.store.detail != detail {
-                    return;
-                }
-                let model = ui.get_detail_images();
-                if let Some(vec) = model.as_any().downcast_ref::<VecModel<slint::Image>>() {
-                    vec.push(slint::Image::from_rgba8(pixels));
-                }
-            });
-        }
     });
 }
 

@@ -15,7 +15,7 @@ use crate::{App, AppWindow, Category, StoreCard, images, on_ui};
 
 use super::StoreState;
 use super::downloads::{check_updates, show_downloads, update_all};
-use super::sheet::{install, listen, open, show_files, zoom};
+use super::sheet::{install, listen, open, show_files, show_images, veiled, zoom};
 use super::{SKINS, THUMB_WORKERS};
 
 pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
@@ -158,8 +158,23 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             // Free the decoded preview images and the backdrop.
             ui.set_detail_images(ModelRc::default());
             ui.set_detail_big(Default::default());
+            ui.set_detail_veiled(false);
             ui.set_sheet_backdrop(Default::default());
             crate::sheet_mod(&ui, &app, None);
+        }
+    });
+    ui.on_store_reveal({
+        let (state, weak) = (state.clone(), ui.as_weak());
+        move || {
+            let ui = weak.unwrap();
+            let mut app = state.borrow_mut();
+            let Some(id) = app.store.profile.as_ref().map(|p| p.summary.id) else {
+                return;
+            };
+            app.store.revealed.insert(id);
+            show_images(&ui, &app);
+            // Its tile on the counter shows the real picture too.
+            refresh_veils(&ui, &app);
         }
     });
     ui.on_store_web({
@@ -427,7 +442,7 @@ fn show_thumbs(ui: &AppWindow, app: &App) {
             && keep.contains(&index)
             && let Some(url) = app.store.summaries.get(index).and_then(|s| s.thumb.clone())
         {
-            missing.push((index, card.id, url));
+            missing.push((index, card.id, card.veiled, url));
         }
     }
     if missing.is_empty() {
@@ -440,15 +455,21 @@ fn show_thumbs(ui: &AppWindow, app: &App) {
         std::thread::spawn(move || {
             loop {
                 let next = queue.lock().ok().and_then(|mut q| q.next());
-                let Some((index, id, url)) = next else { break };
-                let Ok(pixels) = images::thumb(&url) else {
+                let Some((index, id, veiled, url)) = next else {
+                    break;
+                };
+                let Ok(mut pixels) = images::thumb(&url) else {
                     continue;
                 };
+                if veiled {
+                    pixels = images::veil(&pixels);
+                }
                 on_ui(&weak, move |ui, app| {
                     let cards = ui.get_store_cards();
                     if thumb_range(app.store.view, cards.row_count()).contains(&index)
                         && let Some(mut card) = cards.row_data(index)
                         && card.id == id
+                        && card.veiled == veiled
                     {
                         card.thumb = slint::Image::from_rgba8(pixels);
                         cards.set_row_data(index, card);
@@ -482,9 +503,11 @@ pub(super) fn show_cards(ui: &AppWindow, app: &App) {
         .map(|(i, s)| StoreCard {
             id: s.id as i32,
             name: s.name.as_str().into(),
+            veiled: veiled(app, s),
+            // A picture loaded veiled is not kept once the veil is lifted, nor the reverse.
             thumb: old
                 .row_data(i)
-                .filter(|c| c.id == s.id as i32)
+                .filter(|c| c.id == s.id as i32 && c.veiled == veiled(app, s))
                 .map(|c| c.thumb)
                 .unwrap_or_default(),
             category: s.category.as_str().into(),
@@ -531,6 +554,13 @@ pub(super) fn show_cards(ui: &AppWindow, app: &App) {
     } else {
         Default::default()
     });
+}
+
+/// After the veil setting changes or a mod is revealed: tiles whose veil
+/// changed drop their picture and load it again the right way.
+pub(crate) fn refresh_veils(ui: &AppWindow, app: &App) {
+    show_cards(ui, app);
+    show_thumbs(ui, app);
 }
 
 /// `7831` → `7 831` (thin space), readable in both languages.

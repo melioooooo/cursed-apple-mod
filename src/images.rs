@@ -170,6 +170,26 @@ pub fn blur(shot: &image::RgbaImage) -> image::RgbaImage {
     out
 }
 
+/// A sensitive picture made unreadable: shrunk to a few pixels (only its
+/// colours survive), smoothly scaled back to its size and darkened, so the
+/// label on top reads. The real pixels never reach the screen.
+pub fn veil(pixels: &SharedPixelBuffer<Rgba8Pixel>) -> SharedPixelBuffer<Rgba8Pixel> {
+    let (width, height) = (pixels.width().max(1), pixels.height().max(1));
+    let Some(shot) = image::RgbaImage::from_raw(width, height, pixels.as_bytes().to_vec()) else {
+        return SharedPixelBuffer::new(width, height);
+    };
+    let tiny = image::imageops::thumbnail(&shot, 6, (6 * height / width).clamp(1, 6));
+    let mut out =
+        image::imageops::resize(&tiny, width, height, image::imageops::FilterType::Triangle);
+    for pixel in out.pixels_mut() {
+        for channel in &mut pixel.0[..3] {
+            *channel = (*channel as u16 * 2 / 5) as u8;
+        }
+        pixel.0[3] = 255;
+    }
+    SharedPixelBuffer::clone_from_slice(out.as_raw(), width, height)
+}
+
 /// The window as it looks now, blurred to sit behind the mod sheet. Scaled
 /// back up smoothly here: the software renderer would show the pixels.
 pub fn blurred_snapshot(window: &slint::Window) -> Option<slint::Image> {
@@ -229,6 +249,22 @@ mod tests {
         assert!(!tmp.path().join(cache_name("https://a/1.jpg")).exists());
         assert!(tmp.path().join(cache_name("https://a/2.jpg")).exists());
         prune(&tmp.path().join("missing"), &[]);
+    }
+
+    #[test]
+    fn veil_keeps_the_size_and_wipes_the_detail() {
+        // A sharp checkerboard: after the veil, no two neighbours differ much.
+        let (w, h) = (64u32, 36u32);
+        let mut buffer = SharedPixelBuffer::<Rgba8Pixel>::new(w, h);
+        for (i, p) in buffer.make_mut_slice().iter_mut().enumerate() {
+            let on = (i as u32 % w + i as u32 / w).is_multiple_of(2);
+            *p = Rgba8Pixel::new(if on { 255 } else { 0 }, 0, 0, 255);
+        }
+        let veiled = veil(&buffer);
+        assert_eq!((veiled.width(), veiled.height()), (w, h));
+        let reds: Vec<u8> = veiled.as_slice().iter().map(|p| p.r).collect();
+        assert!(reds.windows(2).all(|p| p[0].abs_diff(p[1]) < 8));
+        assert!(reds.iter().all(|&r| r <= 102));
     }
 
     #[test]

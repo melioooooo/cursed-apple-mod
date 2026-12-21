@@ -21,7 +21,7 @@ Sur la première capture, UTILISER, PARCOURIR…, DÉTECTER, CONFIGURER PLUS TAR
 | Groupe | Valeurs |
 |---|---|
 | Palette | `coal #100e0e` (fond), `char` (panneaux), `ash`, `smoke`, `cream`, `mute` (texte discret), `black`, `blue` (action), `link`, `yellow`, `ember`, `cyan`, `paper`, `paper-tile`, `paper-rule` (Boutique) |
-| Ajouts | `ember-ink #ff9068` (texte danger sur `smoke`), `smoke-lit #46403a` (survol d'un bouton secondaire), `scrim #100e0efa` (un seul voile derrière toute fenêtre), `paper-shadow/light/fold/fold-deep`, `tape` |
+| Ajouts | `ember-ink #ff9068` (texte danger sur `smoke`), `smoke-lit #46403a` (survol d'un bouton secondaire), `scrim #100e0efa` (un seul voile derrière toute fenêtre), `tape` |
 | Espacement | `space-xs 4`, `s 8`, `m 12`, `l 16`, `xl 24`, `xxl 32`, `xxxl 48` (un littéral se range sur le cran le plus proche, le plus petit en cas d'égalité) |
 | Texte | `text-label 11` (jamais moins), `text-body 13`, `text-lede 16`, `text-section 22`, `text-title 30` (titres de page, tâche 4), `text-hero 52` ; interlettrage `track-label 0.8`, `track-title 1` |
 | Mouvement | `fast 140 ms`, `base 220 ms`, `slow 320 ms`, une seule courbe `ease` (ease-out). Les barres de progression restent `linear`. |
