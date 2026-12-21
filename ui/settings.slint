@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Chip, PageTitle, SectionLabel, SmoothFlick, TextField } from "widgets.slint";
+import { ActionButton, Chip, PageTitle, SectionLabel, SmoothFlick, Switch, TextField } from "widgets.slint";
 
 export component SettingsPage inherits Rectangle {
     in-out property <string> game-path: "";
@@ -15,6 +15,8 @@ export component SettingsPage inherits Rectangle {
     callback browse-game;
     callback detect-game;
     callback set-language(string);
+    // The player's choice; Rust saves it and sets Theme.reduce-motion.
+    callback set-reduce-motion(bool);
 
     background: transparent;
 
@@ -88,10 +90,50 @@ export component SettingsPage inherits Rectangle {
                 { id: "fr", label: @tr("Français") },
             ]: Chip {
                 pose: i;
+                group: 21;
+                index: i;
+                total: 3;
                 label: choice.label;
                 current: root.language == choice.id;
                 clicked => {
                     root.set-language(choice.id);
+                }
+            }
+        }
+
+        SectionLabel {
+            text: @tr("MOTION");
+        }
+
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-m;
+            Switch {
+                y: (parent.height - self.height) / 2;
+                pose: 4;
+                spoken: @tr("Reduce motion");
+                checked: Theme.reduce-motion;
+                toggled => {
+                    root.set-reduce-motion(!Theme.reduce-motion);
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                spacing: Theme.space-xs;
+                Text {
+                    accessible-role: none;
+                    text: @tr("Reduce motion");
+                    color: Theme.cream;
+                    font-size: Theme.text-body;
+                    font-weight: 700;
+                    font-family: Theme.font-family;
+                }
+                Text {
+                    text: @tr("Fades, slides and scrolling stop, and nothing moves when the pointer passes over it.");
+                    color: Theme.mute;
+                    font-size: Theme.text-label;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
                 }
             }
         }

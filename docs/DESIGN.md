@@ -38,8 +38,29 @@ Sur la première capture, UTILISER, PARCOURIR…, DÉTECTER, CONFIGURER PLUS TAR
 - Survol : on éclaircit (`blue` +15 %, `smoke` → `smoke-lit`), le bouton se met à plat.
 - Appuyé : on assombrit de 10 % et la forme descend de 1 px.
 - Désactivé : fond `ash`, texte `mute`, pas de curseur main.
-- Focus (clavier seulement, `FocusReason.tab-navigation`) : contour `blue` de 2 px à 4 px de la forme. Espace et Entrée activent.
+- Focus (clavier seulement) : contour `blue` de 2 px à 4 px de la forme. Espace et Entrée (pavé numérique compris) activent. Détails plus bas.
 
 ## Contrastes (≥ 4,5:1)
 
 Danger sur `smoke` : `ember` 4,0 → `ember-ink` 5,2 ; sur `smoke-lit` 4,6. Texte des pastilles de type (`ui` violet) : 2,7 → ≥ 4,7 (`tint` mélangé de 45 % de `cream`). Survol secondaire : `smoke.brighter(0.2)` (mute 4,1) → `smoke-lit`. « Description d'origine » de la fiche : `smoke` sur `char` 1,5 → `mute` 7,5. Lien de la barre latérale sur survol : ≥ 4,5.
+
+## Clavier et focus
+
+Tout ce que la souris fait, le clavier le fait. Une seule règle d'écriture : un contrôle cliquable est un `Hit` (jamais un `TouchArea` nu), et son composant porte le rôle et le nom.
+
+- **Tab / Maj+Tab** suivent l'ordre de lecture (l'ordre de l'arbre : barre latérale, puis la page). Un contrôle désactivé (`active: false`) n'est pas un arrêt. `keys` (le `FocusScope` de la fenêtre) n'est pas un arrêt non plus : il garde le focus quand rien d'autre ne l'a et porte les raccourcis.
+- **Flèches** dans une liste ou une grille : les contrôles d'une même liste ont le même `group` (un numéro que personne d'autre n'utilise, voir les numéros déjà pris dans `ui/*.slint`), un `index`, un `count` et `cols` par rangée (une rangée de pastilles : `cols` = `count` ; une colonne : 1). Haut/Bas bougent d'une rangée, Gauche/Droite d'un cran, sans repli aux bords. Ajouter une liste, c'est donner ces quatre valeurs et un nouveau `group`.
+- **Anneau de focus** : il se montre quand la dernière entrée vient du clavier (`Focus.by-key` : Tab, ou une touche sur un contrôle), jamais après un clic. Le `FocusScope` d'un `Hit` fait la taille de l'anneau : une liste qui défile jusqu'au contrôle montre donc aussi l'anneau. Un parent qui coupe (`clip: true`, `Flickable`) doit laisser 4 px autour de ce qu'il contient : `SmoothFlick.bleed`, les pastilles de filtre de Mes mods, les miniatures de la fiche. Un test (`no_focus_ring_is_cut_by_a_clipping_parent`) refait le tour de chaque page.
+- **Panneaux** (`Modal`, fiche, menu profil, choix du héros de la Boutique) : le composant `Trap` garde Tab dedans (un marqueur désactivé au début, une sentinelle à la fin ; Maj+Tab sur le premier contrôle y reste), met le focus sur le premier contrôle à l'ouverture et sort sur Échap. Chaque panneau a un rang (`layer`, du plus bas au plus haut : menu ou choix du héros 1, corbeille 2, fiche 3, Nouveautés 4, mises à jour 5, build non testé 6, aperçu de partage 7, premier lancement 8, liste illisible 9) ; `AppWindow` calcule le plus haut ouvert (`Focus.layer`) et empile le dernier contrôle utilisé (`Focus.push`/`pop`) : à la fermeture, le focus retourne à ce contrôle, ou, s'il n'existe plus, au premier contrôle du panneau d'en dessous, ou à `keys`. Deux panneaux ouverts ensemble se piègent chacun leur tour.
+- **Jamais de focus sur rien** : Slint ne rend pas le focus quand le contrôle qui l'a disparaît (autre liste, autre page). Après un appui, un changement de page ou une fermeture, `Focus.settle()` demande aux contrôles qui l'a, puis rend le focus au panneau du dessus ou à `keys`. Les listes que le code Rust remplit sont modifiées en place (`fill`, jamais un nouveau modèle), pour que le focus reste sur la ligne.
+- Les raccourcis (Ctrl+1 à 6, Ctrl+F, Échap) marchent où que soit le focus : un contrôle ne prend pas les touches qu'il n'utilise pas.
+
+## Lecteur d'écran
+
+Rôle, nom et état sont sur le composant, pas sur le `Hit` : `ActionButton` bouton, `Switch` interrupteur (coché), `Chip` bouton à bascule (coché = courant), onglets de la barre latérale `tab` dans une `tab-list` (sélectionné), lignes de mods `list-item` (« Nom, On » + la ligne d'état en description) dans une `list`, tuiles de la Boutique et portraits bouton (nom, installé), fichiers de la fiche case à cocher, champs `text-input` (le texte d'invite sert de nom). Un bouton qui n'est qu'une icône reçoit `spoken:` (traduit). Les textes qui répètent le nom d'un contrôle ou qui ne servent qu'à mesurer (`ghost`, `play-ghost`, `notes-ghost`) ont `accessible-role: none`. Les `Message` sont lus à leur apparition (`accessible-live-region`). Zones qui défilent : `Scroller` (flèches, Page, Début, Fin au clavier).
+
+Limites de Slint 1.19 : pas de rôle « dialogue » ni de « modal » pour les lecteurs, donc la page derrière un panneau reste lisible en navigation virtuelle (seul le focus clavier est piégé) ; l'animation de défilement vers le contrôle focalisé suit la préférence du système, pas notre réglage.
+
+## Réduire les animations
+
+Réglages, « Réduire les animations » (`settings.json`, `reduce_motion`, faux par défaut ; un ancien fichier se charge). Pas de détection du système. `Motion.reduce` (Rust l'écrit au démarrage et au changement) met `Theme.fast/base/slow` à 0 : tous les fondus, glissements et la hauteur des messages deviennent instantanés ; `Theme.stagger(n)` (décalage des tuiles) vaut 0. Rien de plus à écrire pour une nouvelle animation si elle prend ses durées dans `Theme`. Le mouvement au survol (aplatir une inclinaison, soulever une carte, faire défiler les poses de Jouer et des onglets, agrandir une icône) s'écrit avec `hit.lifted` ou `!Theme.reduce-motion`, jamais avec `hit.hover` seul : l'inclinaison propre à chaque contrôle reste, immobile. La molette de `SmoothFlick` défile d'un coup, sans glissade, et les cartes fantômes de la Boutique ne pulsent plus.

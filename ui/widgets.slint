@@ -1,4 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
+import { ScrollView } from "std-widgets.slint";
 
 /// A rectangle turned by `angle` degrees, drawn inside its box. The software
 /// renderer cannot rotate elements, so the shape is a path and whatever sits
@@ -212,6 +213,7 @@ export component TitleTag inherits Rectangle {
     horizontal-stretch: 0;
     // Measures the title; never shown. Same lettering as the image.
     ghost := Text {
+        accessible-role: none;
         visible: false;
         min-width: 0px;
         text: root.text.to-uppercase();
@@ -237,10 +239,14 @@ export component TitleTag inherits Rectangle {
     }
 }
 
-/// A game icon tinted to `color`.
 /// A Flickable whose wheel steps glide: the wheel sets a target and a timer
 /// eases the content there, running only while it moves.
 export component SmoothFlick inherits Flickable {
+    // The scroll area reaches this far past the content on every side, so a
+    // focus ring on the content's edge is not cut by the clip (the caller
+    // grows the Flickable by 2 * bleed and the content height by the same).
+    in property <length> bleed: 0px;
+    out property <length> inner-width: root.width - 2 * root.bleed;
     property <length> target;
     property <bool> gliding: false;
     TouchArea {
@@ -253,17 +259,27 @@ export component SmoothFlick inherits Flickable {
             }
             root.target = clamp((root.gliding ? root.target : root.content-y) + e.delta-y,
                 min(0px, root.height - root.content-height), 0px);
-            root.gliding = true;
+            if (Theme.reduce-motion) {
+                root.content-y = root.target;
+            } else {
+                root.gliding = true;
+            }
             accept
         }
-        @children
+        Rectangle {
+            x: root.bleed;
+            y: root.bleed;
+            width: parent.width - 2 * root.bleed;
+            height: parent.height - 2 * root.bleed;
+            @children
+        }
     }
     // Scroll bar, so a page that goes on below the window says so. It lives
     // in the content, hence the -content-y to keep it on screen.
     property <length> overflow: root.content-height - root.height;
     property <length> thumb: max(28px, root.height * root.height / max(1px, root.content-height));
     if root.overflow > 1px: Rectangle {
-        x: root.width - 6px;
+        x: root.width - 6px - root.bleed;
         y: -root.content-y + (root.height - root.thumb) * (-root.content-y) / root.overflow;
         width: 4px;
         height: root.thumb;
@@ -284,6 +300,64 @@ export component SmoothFlick inherits Flickable {
     }
 }
 
+/// Text that scrolls (a mod's description, the release notes): the wheel as
+/// ever, and when it has the focus the arrow, Page and Home/End keys scroll
+/// it, so a keyboard can read all of it. Put the content inside.
+export component Scroller inherits Rectangle {
+    // What a screen reader calls it.
+    in property <string> spoken;
+    out property <length> visible-width: view.visible-width;
+    accessible-role: groupbox;
+    accessible-label: root.spoken;
+    forward-focus: keys;
+    // content-y is 0 at the top and goes negative down to this.
+    property <length> room: min(0px, view.visible-height - view.content-height);
+
+    view := ScrollView {
+        width: parent.width;
+        height: parent.height;
+        @children
+    }
+    property <int> probe: Focus.probe;
+    changed probe => {
+        if (keys.has-focus) {
+            Focus.holder = 0;
+        }
+    }
+    keys := FocusScope {
+        key-pressed(event) => {
+            Focus.by-key = true;
+            if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                return reject;
+            }
+            if (event.text == Key.DownArrow) {
+                view.content-y = max(root.room, view.content-y - 40px);
+            } else if (event.text == Key.UpArrow) {
+                view.content-y = min(0px, view.content-y + 40px);
+            } else if (event.text == Key.PageDown) {
+                view.content-y = max(root.room, view.content-y - view.visible-height * 0.9);
+            } else if (event.text == Key.PageUp) {
+                view.content-y = min(0px, view.content-y + view.visible-height * 0.9);
+            } else if (event.text == Key.Home) {
+                view.content-y = 0px;
+            } else if (event.text == Key.End) {
+                view.content-y = root.room;
+            } else {
+                return reject;
+            }
+            accept
+        }
+    }
+    if keys.has-focus && Focus.by-key: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-width: 2px;
+        border-color: Theme.blue;
+    }
+}
+
 /// A picture that fades in once its pixels are there (thumbnails and covers
 /// arrive from the network after the page shows).
 export component FadeImage inherits Image {
@@ -293,6 +367,7 @@ export component FadeImage inherits Image {
     animate opacity { duration: Theme.base; easing: Theme.ease; }
 }
 
+/// A game icon tinted to `color`.
 export component Icon inherits Image {
     in property <color> color: Theme.cream;
     in property <length> size: 16px;
@@ -370,29 +445,168 @@ export component SectionLabel inherits HorizontalLayout {
     }
 }
 
+/// Keyboard state shared by every control. Slint has no focus trap and no
+/// way to move focus by index, so what is needed lives here once.
+export global Focus {
+    // The last input was the keyboard: a focus ring shows where focus lands.
+    in-out property <bool> by-key: false;
+    in-out property <bool> kept: false;
+    in-out property <int> next-id: 0;
+    // The control used last: the panel it opens gives focus back to it.
+    in-out property <int> opener: -1;
+    // Rank of the highest open panel (0 = the page); set by AppWindow.
+    in-out property <int> layer: 0;
+    // The Store's hero picker is open (it is part of the page, AppWindow counts it).
+    in-out property <bool> picker: false;
+
+    // Arrow keys: a control of a list asks for item `target` of list `group`.
+    in-out property <int> group: 0;
+    in-out property <int> target: 0;
+    in-out property <int> token: 0;
+    public function go(list: int, index: int) {
+        group = list;
+        target = index;
+        token += 1;
+    }
+
+    // What `opener` was when each open panel opened.
+    in-out property <[int]> saved: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1];
+    in-out property <int> depth: 0;
+    in-out property <int> back-to: -1;
+    in-out property <int> back-token: 0;
+    public function push() {
+        if (depth < 12) {
+            saved[depth] = opener;
+            depth += 1;
+        }
+    }
+    public function pop() {
+        if (depth > 0) {
+            depth -= 1;
+            opener = saved[depth];
+            back-to = saved[depth];
+            back-token += 1;
+        }
+        settle();
+    }
+
+    // After anything that can remove the focused control (a press, a page
+    // change, a closed panel), AppWindow checks that a control still has
+    // focus, and if not puts it back so the shortcuts keep working.
+    in-out property <int> settling: 0;
+    in-out property <int> holder: -1;
+    in-out property <int> probe: 0;
+    in-out property <int> rescue: 0;
+    public function settle() {
+        if (settling == 0) {
+            settling = 2;
+        }
+    }
+}
+
 /// Hover, pressed, disabled and focus, written once for every button-like
-/// control (ActionButton, Chip, Switch). Put it over the control's shape.
-/// Space and Enter press it; the focus ring shows for the keyboard only.
+/// control (ActionButton, Chip, Switch and the rows and tiles). Put it over
+/// the control's shape; the control carries the role and the name for screen
+/// readers. Space and Enter press it; the focus ring shows for the keyboard
+/// only; arrows move inside a list (see `group`).
 export component Hit inherits Rectangle {
     in property <bool> enabled: true;
-    // What a screen reader says.
-    in property <string> spoken;
+    // Arrow keys: the controls of one list share a `group` (a number nobody
+    // else uses), count from 0 in `index`, and sit `cols` to a row (a row of
+    // chips: `cols` = `count`; a column: 1). 0 = no arrow keys.
+    in property <int> group: 0;
+    in property <int> index: 0;
+    in property <int> count: 0;
+    in property <int> cols: 1;
     out property <bool> hover: touch.has-hover && root.enabled;
     out property <bool> down: touch.pressed && root.enabled;
+    // Hovered, and motion allowed: the shape flattens or lifts.
+    out property <bool> lifted: root.hover && !Theme.reduce-motion;
     callback activated;
-    property <bool> keyboard: false;
+    // The pointer moved over it.
+    callback moved;
+    // `hit.focus()` focuses the control.
+    forward-focus: scope;
+    public function press() {
+        if (root.enabled) {
+            Focus.opener = root.id;
+            Focus.settle();
+            root.activated();
+        }
+    }
+    property <int> id: -1;
+    init => {
+        root.id = Focus.next-id;
+        Focus.next-id += 1;
+    }
 
-    FocusScope {
+    pure function neighbour(key: string) -> int {
+        if (root.group == 0 || root.cols < 1) {
+            return -1;
+        }
+        if (key == Key.RightArrow) {
+            return mod(root.index, root.cols) < root.cols - 1 && root.index + 1 < root.count ? root.index + 1 : -1;
+        }
+        if (key == Key.LeftArrow) {
+            return mod(root.index, root.cols) > 0 ? root.index - 1 : -1;
+        }
+        if (key == Key.DownArrow) {
+            return root.index + root.cols < root.count ? root.index + root.cols
+                : floor(root.index / root.cols) < floor((root.count - 1) / root.cols) ? root.count - 1 : -1;
+        }
+        if (key == Key.UpArrow) {
+            return root.index >= root.cols ? root.index - root.cols : -1;
+        }
+        return -1;
+    }
+
+    // `changed` only takes this element's own properties.
+    property <int> go-token: Focus.token;
+    property <int> back-token: Focus.back-token;
+    property <int> probe: Focus.probe;
+    changed go-token => {
+        if (root.group != 0 && Focus.group == root.group && Focus.target == root.index) {
+            scope.focus();
+        }
+    }
+    changed back-token => {
+        if (root.id >= 0 && Focus.back-to == root.id) {
+            scope.focus();
+        }
+    }
+    changed probe => {
+        if (scope.has-focus) {
+            Focus.holder = root.id;
+        }
+    }
+
+    scope := FocusScope {
+        // As big as the focus ring: a list that scrolls to show the focused
+        // control then shows its ring too. Clicks on that margin do nothing.
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        focus-on-click: false;
         enabled: root.enabled;
         focus-gained(reason) => {
-            root.keyboard = reason == FocusReason.tab-navigation;
-        }
-        focus-lost => {
-            root.keyboard = false;
+            if (reason == FocusReason.tab-navigation) {
+                Focus.by-key = true;
+            }
         }
         key-pressed(event) => {
+            Focus.by-key = true;
+            if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
+                return reject;
+            }
             if (event.text == " " || event.text == Key.Return) {
-                root.activated();
+                if (!event.repeat) {
+                    root.press();
+                }
+                return accept;
+            }
+            if (root.neighbour(event.text) >= 0) {
+                Focus.go(root.group, root.neighbour(event.text));
                 return accept;
             }
             reject
@@ -400,22 +614,88 @@ export component Hit inherits Rectangle {
     }
     touch := TouchArea {
         mouse-cursor: root.enabled ? pointer : default;
-        accessible-role: button;
-        accessible-label: root.spoken;
-        accessible-enabled: root.enabled;
-        clicked => {
-            if (root.enabled) {
-                root.activated();
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                Focus.by-key = false;
+            } else if (event.kind == PointerEventKind.move) {
+                root.moved();
             }
         }
+        clicked => {
+            root.press();
+        }
     }
-    if root.keyboard: Rectangle {
+    if scope.has-focus && Focus.by-key: Rectangle {
         x: -4px;
         y: -4px;
         width: parent.width + 8px;
         height: parent.height + 8px;
         border-width: 2px;
         border-color: Theme.blue;
+    }
+}
+
+/// Keeps Tab inside a panel, Escape leaves it, and focus starts on its first
+/// control when it opens. Slint has no trap: the start marker is disabled, so
+/// focusing it lands on the next control; the end sentinel catches Tab past
+/// the last control and goes back to the start. Shift+Tab on the first
+/// control lands on this scope and goes back there too. The panel's content
+/// goes inside.
+export component Trap inherits FocusScope {
+    // Rank of this panel among the open ones (see AppWindow).
+    in property <int> layer: 1;
+    in property <bool> escape: true;
+    callback dismiss;
+    public function enter() {
+        // The walk to the first control counts as Tab for that control: a
+        // panel opened with the mouse must not show a ring.
+        Focus.kept = Focus.by-key;
+        start.focus();
+        Focus.by-key = Focus.kept;
+    }
+    property <bool> entering: true;
+    property <bool> wrapping: false;
+
+    // Not in `init`: rows and buttons are made after it, and the first
+    // control must exist before the walk looks for it.
+    Timer {
+        interval: 1ms;
+        running: root.entering;
+        triggered => {
+            root.entering = false;
+            root.enter();
+        }
+    }
+    property <int> rescue: Focus.rescue;
+    changed rescue => {
+        if (Focus.layer == root.layer) {
+            root.enter();
+        }
+    }
+    focus-gained(reason) => {
+        if (reason == FocusReason.tab-navigation) {
+            root.enter();
+        }
+    }
+    key-pressed(event) => {
+        if (root.escape && event.text == Key.Escape) {
+            root.dismiss();
+            return accept;
+        }
+        reject
+    }
+    start := FocusScope {
+        enabled: false;
+    }
+    @children
+    FocusScope {
+        focus-gained => {
+            if (!root.wrapping) {
+                root.wrapping = true;
+                root.enter();
+                root.wrapping = false;
+            }
+        }
     }
 }
 
@@ -442,45 +722,44 @@ export component Panel inherits Rectangle {
 /// Every dialog: one scrim the page behind cannot be read through, a panel
 /// in the middle, Escape to leave. A click on the scrim only closes it with
 /// `veil-closes`; otherwise it is swallowed, so nothing closes by accident.
+/// Tab stays inside (see Trap).
 export component Modal inherits Rectangle {
     in property <length> panel-width: 460px;
     in property <bool> escape: true;
     in property <bool> veil-closes: false;
+    // Rank among the open panels, as AppWindow counts them.
+    in property <int> layer: 4;
     callback dismiss;
     background: Theme.scrim;
-    init => {
-        if (root.escape) {
-            scope.focus();
-        }
-    }
 
-    scope := FocusScope {
-        key-pressed(event) => {
-            if (root.escape && event.text == Key.Escape) {
-                root.dismiss();
-                return accept;
-            }
-            reject
+    Trap {
+        width: parent.width;
+        height: parent.height;
+        layer: root.layer;
+        escape: root.escape;
+        dismiss => {
+            root.dismiss();
         }
-    }
-    TouchArea {
-        clicked => {
-            if (root.veil-closes) {
-                root.dismiss();
+        TouchArea {
+            clicked => {
+                Focus.by-key = false;
+                if (root.veil-closes) {
+                    root.dismiss();
+                }
             }
         }
-    }
-    Panel {
-        x: (root.width - self.width) / 2;
-        y: max(Theme.space-l, (root.height - self.height) / 2);
-        width: min(root.panel-width, root.width - 80px);
-        height: body.preferred-height;
-        // Keeps clicks inside from reaching the scrim.
-        TouchArea { }
-        body := VerticalLayout {
-            padding: Theme.space-xl;
-            spacing: Theme.space-m;
-            @children
+        Panel {
+            x: (root.width - self.width) / 2;
+            y: max(Theme.space-l, (root.height - self.height) / 2);
+            width: min(root.panel-width, root.width - 80px);
+            height: body.preferred-height;
+            // Keeps clicks inside from reaching the scrim.
+            TouchArea { }
+            body := VerticalLayout {
+                padding: Theme.space-xl;
+                spacing: Theme.space-m;
+                @children
+            }
         }
     }
 }
@@ -513,7 +792,14 @@ export component ActionButton inherits Rectangle {
     // (which can change): give each button of a row a different one.
     in property <int> pose: 0;
     callback clicked;
+    forward-focus: hit;
 
+    accessible-role: button;
+    accessible-label: root.spoken;
+    accessible-enabled: root.active;
+    accessible-action-default => {
+        hit.press();
+    }
     height: 36px;
     width: max(36px, row.preferred-width);
 
@@ -525,7 +811,7 @@ export component ActionButton inherits Rectangle {
         width: parent.width;
         height: parent.height;
         max-drop: self.height * 0.22;
-        angle: hit.hover ? 0 : Theme.pose(root.pose);
+        angle: hit.lifted ? 0 : Theme.pose(root.pose);
         paint: !root.active ? Theme.ash
             : root.primary ? (hit.down ? Theme.blue.darker(0.1) : hit.hover ? Theme.blue.brighter(0.15) : Theme.blue)
             : (hit.down ? Theme.smoke.darker(0.1) : hit.hover ? Theme.smoke-lit : Theme.smoke);
@@ -548,6 +834,7 @@ export component ActionButton inherits Rectangle {
             color: root.ink;
         }
         if root.label != "": Text {
+            accessible-role: none;
             text: root.label.to-uppercase();
             color: root.ink;
             font-size: Theme.text-body;
@@ -560,7 +847,6 @@ export component ActionButton inherits Rectangle {
 
     hit := Hit {
         enabled: root.active;
-        spoken: root.spoken;
         activated => {
             root.clicked();
         }
@@ -571,15 +857,24 @@ export component ActionButton inherits Rectangle {
 export component Switch inherits Rectangle {
     in property <bool> checked;
     in property <int> pose: 0;
+    // What it switches, for a screen reader (a mod's name).
+    in property <string> spoken;
     callback toggled;
 
+    accessible-role: switch;
+    accessible-label: root.spoken;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        hit.press();
+    }
     width: 54px;
     height: 26px;
     Tilt {
         y: hit.down ? 1px : 0px;
         width: parent.width;
         height: parent.height;
-        angle: hit.hover ? 0 : Theme.pose(root.pose);
+        angle: hit.lifted ? 0 : Theme.pose(root.pose);
         paint: root.checked ? (hit.hover ? Theme.blue.brighter(0.15) : Theme.blue) : (hit.hover ? Theme.smoke-lit : Theme.smoke);
         animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
@@ -594,7 +889,6 @@ export component Switch inherits Rectangle {
     }
 
     hit := Hit {
-        spoken: root.checked ? @tr("On") : @tr("Off");
         activated => {
             root.toggled();
         }
@@ -615,8 +909,21 @@ export component Chip inherits Rectangle {
     in property <bool> on-paper: false;
     in property <bool> wide: false;
     in property <int> pose: 0;
+    // Place in a row of chips, for the arrow keys (see Hit; `group` 0: none).
+    in property <int> group: 0;
+    in property <int> index: 0;
+    in property <int> total: 0;
+    // Chips to a row: `total` (one row, the default) or 1 (a column).
+    in property <int> cols: 0;
     callback clicked;
 
+    accessible-role: button;
+    accessible-label: (root.label != "" ? root.label : root.tip) + (root.count != "" ? ", " + root.count : "");
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => {
+        hit.press();
+    }
     property <bool> tinted: tint.alpha > 0;
     height: root.wide ? 40px : 28px;
     preferred-width: row.preferred-width;
@@ -641,7 +948,7 @@ export component Chip inherits Rectangle {
         width: parent.width;
         height: parent.height;
         max-drop: self.height * 0.22;
-        angle: hit.hover ? 0 : Theme.pose(root.pose);
+        angle: hit.lifted ? 0 : Theme.pose(root.pose);
         paint: hit.down ? root.fill.darker(0.1) : root.fill;
         animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
@@ -657,6 +964,7 @@ export component Chip inherits Rectangle {
             color: root.ink;
         }
         if root.label != "": Text {
+            accessible-role: none;
             text: root.label.to-uppercase();
             color: root.ink;
             font-size: Theme.text-label;
@@ -668,6 +976,7 @@ export component Chip inherits Rectangle {
             overflow: elide;
         }
         if root.count != "": Text {
+            accessible-role: none;
             text: root.count;
             color: root.ink;
             font-size: Theme.text-label;
@@ -679,7 +988,10 @@ export component Chip inherits Rectangle {
     }
 
     hit := Hit {
-        spoken: root.label != "" ? root.label : root.tip;
+        group: root.group;
+        index: root.index;
+        count: root.total;
+        cols: root.cols > 0 ? root.cols : root.total;
         activated => {
             root.clicked();
         }
@@ -729,6 +1041,8 @@ export component Message inherits Rectangle {
             paint: root.tone;
         }
         line := Text {
+            // Read out when it appears.
+            accessible-live-region: polite;
             text: root.text;
             color: Theme.cream;
             font-size: root.size;
@@ -761,6 +1075,12 @@ export component TextField inherits Rectangle {
     changed focus-token => {
         input.focus();
     }
+    property <int> probe: Focus.probe;
+    changed probe => {
+        if (input.has-focus) {
+            Focus.holder = 0;
+        }
+    }
 
     height: 36px;
     background: root.light ? Theme.cream : Theme.char;
@@ -777,6 +1097,7 @@ export component TextField inherits Rectangle {
         animate color { duration: Theme.fast; easing: Theme.ease; }
     }
     if root.text == "": Text {
+        accessible-role: none;
         x: root.inset;
         height: parent.height;
         text: root.placeholder;
@@ -787,6 +1108,8 @@ export component TextField inherits Rectangle {
     }
 
     input := TextInput {
+        accessible-label: root.placeholder;
+        accessible-placeholder-text: root.placeholder;
         x: root.inset;
         width: parent.width - root.inset - 12px;
         height: parent.height;

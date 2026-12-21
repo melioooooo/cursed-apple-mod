@@ -20,6 +20,7 @@ export component UpdatePrompt inherits Modal {
     callback later();
 
     escape: true;
+    layer: 5;
     dismiss => { root.later(); }
     Text {
         text: @tr("Updates for your mods").to-uppercase();
@@ -61,6 +62,7 @@ export component UpdatePrompt inherits Modal {
                     if row.choose: ActionButton {
                         y: (parent.height - self.height) / 2;
                         label: @tr("Choose");
+                        spoken: @tr("Choose a new version of {}", row.name);
                         pose: i;
                         clicked => { root.choose(row.id); }
                     }
@@ -100,6 +102,7 @@ export component UntestedPrompt inherits Modal {
 
     panel-width: 480px;
     escape: false;
+    layer: 6;
     HorizontalLayout {
         alignment: start;
         TitleTag {

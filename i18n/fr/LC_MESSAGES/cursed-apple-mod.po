@@ -485,12 +485,6 @@ msgstr "Deadlock est lancé : ferme-le pour modifier tes mods."
 msgid "Have a good game. Close it to change your mods."
 msgstr "Bonne partie. Ferme-le pour modifier tes mods."
 
-msgid "Cancel download"
-msgstr "Annuler le téléchargement"
-
-msgid "Dismiss"
-msgstr "Fermer"
-
 msgid "Get version {}"
 msgstr "Passer à la version {}"
 
@@ -672,9 +666,6 @@ msgstr "Choisir la nouvelle version"
 
 msgid "Profile: {}"
 msgstr "Profil : {}"
-
-msgid "Profiles"
-msgstr "Profils"
 
 msgid "New profile…"
 msgstr "Nouveau profil…"
@@ -975,3 +966,57 @@ msgstr "Ce fichier modifie aussi tes réglages FPS"
 
 msgid "Import"
 msgstr "Importer"
+
+msgid "Cancel download of {}"
+msgstr "Annuler le téléchargement de {}"
+
+msgid "Choose a new version of {}"
+msgstr "Choisir une nouvelle version de {}"
+
+msgid "Delete this mod"
+msgstr "Supprimer ce mod"
+
+msgid "Dismiss {}"
+msgstr "Fermer {}"
+
+msgid "Expand"
+msgstr "Déplier"
+
+msgid "Fades, slides and scrolling stop, and nothing moves when the pointer passes over it."
+msgstr "Les fondus, les glissements et le défilement s'arrêtent, et rien ne bouge au passage du pointeur."
+
+msgid "Hero: {}"
+msgstr "Héros : {}"
+
+msgid "MOTION"
+msgstr "ANIMATIONS"
+
+msgid "Next picture"
+msgstr "Image suivante"
+
+msgid "Pages"
+msgstr "Pages"
+
+msgid "Picture {} of {}"
+msgstr "Image {} sur {}"
+
+msgid "Previous picture"
+msgstr "Image précédente"
+
+msgid "Put {} first"
+msgstr "Passer {} devant"
+
+msgid "Reduce motion"
+msgstr "Réduire les animations"
+
+msgid "Restore {}"
+msgstr "Restaurer {}"
+
+msgid "Update {}"
+msgstr "Mettre à jour {}"
+
+msgid "{} more active"
+msgstr "{} autres actifs"
+
+msgid "{} to update"
+msgstr "{} à mettre à jour"

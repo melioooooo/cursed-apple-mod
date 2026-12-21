@@ -41,6 +41,7 @@ export component OnboardingOverlay inherits Modal {
 
     panel-width: 620px;
     escape: false;
+    layer: 8;
 
     HorizontalLayout {
         spacing: Theme.space-m;
@@ -210,6 +211,9 @@ export component OnboardingOverlay inherits Modal {
                 padding-right: stop.community ? 0 : 6px;
                 if !stop.community: Chip {
                     pose: i;
+                    group: 22;
+                    index: i;
+                    total: root.fps-stops.length;
                     label: StopName.of(stop.label);
                     current: root.fps-picked == stop.id;
                     clicked => {

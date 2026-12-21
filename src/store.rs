@@ -867,7 +867,7 @@ fn show_files(ui: &AppWindow, app: &App) {
             checked: *checked,
         })
         .collect();
-    ui.set_detail_files(ModelRc::new(VecModel::from(rows)));
+    ui.set_detail_files(crate::fill(ui.get_detail_files(), rows));
 }
 
 /// A file name a player can read: no extension, no trailing hash, spaces.

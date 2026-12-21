@@ -34,6 +34,9 @@ pub struct Settings {
     /// Build the player was already warned about when pressing Play.
     #[serde(default)]
     pub warned_build: Option<String>,
+    /// "Reduce motion": no fades, slides, glides or hover movement.
+    #[serde(default)]
+    pub reduce_motion: bool,
 }
 
 /// Keep a copy of `target` next to it as `<name>.bak`, unless it is absent.
@@ -233,9 +236,22 @@ mod tests {
             last_build: Some("27334807".into()),
             tested_build: Some(27334807),
             warned_build: Some("27334808".into()),
+            reduce_motion: true,
         };
         settings.save(tmp.path()).unwrap();
         assert_eq!(Settings::load(tmp.path()).unwrap(), Some(settings));
+    }
+
+    #[test]
+    fn reduce_motion_defaults_to_off_for_an_old_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        fs::write(
+            tmp.path().join("settings.json"),
+            r#"{"sidebar_folded": true}"#,
+        )
+        .unwrap();
+        let s = Settings::load(tmp.path()).unwrap().unwrap();
+        assert!(!s.reduce_motion);
     }
 
     #[test]

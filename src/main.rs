@@ -2106,6 +2106,19 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_set_reduce_motion({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |on| {
+            let mut app = state.borrow_mut();
+            app.settings.reduce_motion = on;
+            save_settings(&mut app);
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<Motion>().set_reduce(on);
+            }
+        }
+    });
+
     ui.on_set_sidebar({
         let state = state.clone();
         move |open| {
@@ -3114,6 +3127,29 @@ fn show_notice(ui: &AppWindow, app: &App) {
     }
 }
 
+/// The rows of a list the window already shows, changed in place. A repeater
+/// that gets another model object drops all its items, and with them the
+/// keyboard focus on one of them: after a switch or a filter the player would
+/// have to Tab back from the top.
+fn fill<T: Clone + PartialEq + 'static>(shown: ModelRc<T>, rows: Vec<T>) -> ModelRc<T> {
+    let Some(model) = shown.as_any().downcast_ref::<VecModel<T>>() else {
+        return ModelRc::new(VecModel::from(rows));
+    };
+    for (i, row) in rows.iter().enumerate() {
+        if i < model.row_count() {
+            if model.row_data(i).as_ref() != Some(row) {
+                model.set_row_data(i, row.clone());
+            }
+        } else {
+            model.push(row.clone());
+        }
+    }
+    while model.row_count() > rows.len() {
+        model.remove(model.row_count() - 1);
+    }
+    shown
+}
+
 fn refresh_all(ui: &AppWindow, app: &App) {
     refresh_library(ui, app);
     refresh_cfg(ui, app);
@@ -3262,7 +3298,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         .copied()
         .filter(|m| mod_hero(m).is_none())
         .collect();
-    ui.set_lib_heroes(ModelRc::new(VecModel::from(tiles)));
+    ui.set_lib_heroes(fill(ui.get_lib_heroes(), tiles));
     ui.set_lib_all_count(shown.len() as i32);
     ui.set_lib_misc_kinds(kinds(&misc));
 
@@ -3328,7 +3364,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         .iter()
         .map(|m| mod_row(app, m, &beats, &beaten_by))
         .collect();
-    ui.set_lib_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_lib_rows(fill(ui.get_lib_rows(), rows));
     ui.set_lib_hero(view.hero.as_str().into());
     ui.set_lib_hero_label(hero_label(&view.hero).into());
     ui.set_lib_kind(view.kind.as_str().into());
@@ -3800,7 +3836,7 @@ fn refresh_cfg(ui: &AppWindow, app: &App) {
                 }),
         )
         .collect();
-    ui.set_cfg_stops(ModelRc::new(VecModel::from(stops)));
+    ui.set_cfg_stops(fill(ui.get_cfg_stops(), stops));
     focus_stop(ui, app, &active);
     let applied = app
         .game
@@ -3821,6 +3857,7 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     ui.set_game_path(path.into());
     ui.set_game_hint(game::steam_hint().display().to_string().into());
     ui.set_sidebar_open(!app.settings.sidebar_folded);
+    ui.global::<Motion>().set_reduce(app.settings.reduce_motion);
     ui.set_language(
         app.settings
             .language
@@ -4576,3 +4613,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ui_tests;

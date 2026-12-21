@@ -1,5 +1,5 @@
 import { Theme, Kinds, StopName } from "theme.slint";
-import { ActionButton, FadeImage, Message, Pip, Reveal, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, FadeImage, Hit, Message, Pip, Reveal, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
 import { Card, PicTile } from "cards.slint";
 import { AppNotes, DeadlockNews, NewsItem, NewsLook, Section } from "news.slint";
 
@@ -15,19 +15,29 @@ export struct ProblemRow {
 component Snap inherits Rectangle {
     in property <PicTile> tile;
     in property <float> angle;
+    // Place on the shelf, for the arrow keys.
+    in property <int> group: 0;
+    in property <int> index: 0;
+    in property <int> count: 0;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.tile.name;
+    accessible-description: root.tile.subtitle;
+    accessible-action-default => {
+        hit.press();
+    }
     width: Card.width + 20px;
     height: Card.picture + 70px;
 
     Tilt {
-        y: touch.has-hover ? -5px : 0px;
-        angle: touch.has-hover ? 0 : root.angle;
+        y: hit.lifted ? -5px : 0px;
+        angle: hit.lifted ? 0 : root.angle;
         paint: Theme.cream;
         animate y { duration: Theme.base; easing: Theme.ease; }
     }
     Rectangle {
         x: 10px;
-        y: touch.has-hover ? 5px : 10px;
+        y: hit.lifted ? 5px : 10px;
         width: Card.width;
         height: Card.picture;
         background: Kinds.color(root.tile.kind).darker(0.5);
@@ -58,6 +68,7 @@ component Snap inherits Rectangle {
                     size: 16px;
                 }
                 Text {
+                    accessible-role: none;
                     text: Kinds.one(root.tile.kind).to-uppercase();
                     color: Theme.black;
                     font-size: Theme.text-label;
@@ -72,7 +83,7 @@ component Snap inherits Rectangle {
     // Tape.
     Rectangle {
         x: (parent.width - self.width) / 2;
-        y: touch.has-hover ? -15px : -10px;
+        y: hit.lifted ? -15px : -10px;
         width: 64px;
         height: 18px;
         background: Theme.tape;
@@ -80,12 +91,13 @@ component Snap inherits Rectangle {
     }
     VerticalLayout {
         x: 12px;
-        y: Card.picture + (touch.has-hover ? 13px : 18px);
+        y: Card.picture + (hit.lifted ? 13px : 18px);
         width: parent.width - 24px;
         height: 44px;
         spacing: 1px;
         animate y { duration: Theme.base; easing: Theme.ease; }
         Text {
+            accessible-role: none;
             text: root.tile.name.to-uppercase();
             color: Theme.black;
             font-size: Theme.text-body;
@@ -94,6 +106,7 @@ component Snap inherits Rectangle {
             overflow: elide;
         }
         Text {
+            accessible-role: none;
             text: root.tile.subtitle;
             color: Theme.smoke;
             font-size: Theme.text-body;
@@ -101,9 +114,12 @@ component Snap inherits Rectangle {
             overflow: elide;
         }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
+    hit := Hit {
+        group: root.group;
+        index: root.index;
+        count: root.count;
+        cols: root.count;
+        activated => {
             root.clicked();
         }
     }
@@ -121,10 +137,13 @@ component Shelf inherits VerticalLayout {
     in property <bool> flip: false;
     // The width it may fill (not measured: that would loop with its content).
     in property <length> room;
+    // Number for the arrow keys: unique to this shelf.
+    in property <int> group;
     callback heading-clicked;
     callback open(string);
     callback more;
     property <int> shown: min(root.tiles.length, max(1, floor((root.room - (root.total > 0 ? 124px : 0px)) / (Card.width + 40px))));
+    property <int> stops: root.shown + (root.total > root.shown ? 1 : 0);
     spacing: Theme.space-xl;
     Section {
         title: root.title;
@@ -143,20 +162,29 @@ component Shelf inherits VerticalLayout {
                 x: 0;
                 width: Card.width + 20px;
                 tile: tile;
+                group: root.group;
+                index: i;
+                count: root.stops;
                 angle: (mod(i, 2) == 0) == root.flip ? 1.1 : -1.4;
                 clicked => { root.open(tile.id); }
             }
         }
         if root.total > root.shown: Rectangle {
+            accessible-role: button;
+            accessible-label: @tr("{} more active", root.total - root.shown);
+            accessible-action-default => {
+                more.press();
+            }
             y: parent.height - self.height;
             width: 124px;
             height: 124px;
             border-width: 2px;
-            border-color: more.has-hover ? Theme.mute : Theme.smoke;
+            border-color: more.hover ? Theme.mute : Theme.smoke;
             VerticalLayout {
                 alignment: center;
                 spacing: Theme.space-xs;
                 Text {
+                    accessible-role: none;
                     text: "+" + (root.total - root.shown);
                     color: Theme.cream;
                     font-size: Theme.text-title;
@@ -165,6 +193,7 @@ component Shelf inherits VerticalLayout {
                     horizontal-alignment: center;
                 }
                 Text {
+                    accessible-role: none;
                     text: @tr("more active");
                     color: Theme.mute;
                     font-size: Theme.text-body;
@@ -172,9 +201,12 @@ component Shelf inherits VerticalLayout {
                     horizontal-alignment: center;
                 }
             }
-            more := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.more(); }
+            more := Hit {
+                group: root.group;
+                index: root.shown;
+                count: root.stops;
+                cols: root.stops;
+                activated => { root.more(); }
             }
         }
     }
@@ -387,6 +419,7 @@ export component HomePage inherits Rectangle {
                     alignment: start;
                     if root.loadout.length > 0: Shelf {
                         room: root.width - 80px - NewsLook.hero-width - 24px - Theme.space-xxxl;
+                        group: 17;
                         title: @tr("Your loadout");
                         link: @tr("All my mods");
                         tiles: root.loadout;
@@ -397,6 +430,7 @@ export component HomePage inherits Rectangle {
                     }
                     if root.fresh.length > 0: Shelf {
                         room: root.width - 80px - NewsLook.hero-width - 24px - Theme.space-xxxl;
+                        group: 18;
                         title: @tr("Just released");
                         link: @tr("See the Store");
                         tiles: root.fresh;
@@ -409,6 +443,7 @@ export component HomePage inherits Rectangle {
             if !(root.side-by-side && (root.has-news || root.has-notes)) && root.loadout.length > 0: Shelf {
                 padding-top: Theme.space-xxl;
                 room: root.width - 80px;
+                group: 17;
                 title: @tr("Your loadout");
                 link: @tr("All my mods");
                 tiles: root.loadout;
@@ -420,6 +455,7 @@ export component HomePage inherits Rectangle {
             if !(root.side-by-side && (root.has-news || root.has-notes)) && root.fresh.length > 0: Shelf {
                 padding-top: Theme.space-xxl;
                 room: root.width - 80px;
+                group: 18;
                 title: @tr("Just released");
                 link: @tr("See the Store");
                 tiles: root.fresh;

@@ -1,6 +1,6 @@
 import { StopName, Theme } from "theme.slint";
 import { TextEdit } from "std-widgets.slint";
-import { ActionButton, Chip, Diamond, PageTitle, Panel, SectionLabel, SmoothFlick } from "widgets.slint";
+import { ActionButton, Chip, Diamond, Focus, Hit, PageTitle, Panel, SectionLabel, SmoothFlick } from "widgets.slint";
 
 /// A stop on the looks ⟷ frames track: our levels above the line, the
 /// community configs below it.
@@ -36,7 +36,15 @@ component Track inherits Rectangle {
         background: Theme.smoke;
     }
 
-    for stop in root.stops: Rectangle {
+    for stop[i] in root.stops: Rectangle {
+        accessible-role: button;
+        accessible-label: StopName.of(stop.label);
+        accessible-description: root.active == stop.id ? @tr("Applied") : "";
+        accessible-checkable: true;
+        accessible-checked: root.picked == stop.id;
+        accessible-action-default => {
+            touch.press();
+        }
         property <bool> chosen: root.picked == stop.id;
         x: root.side + stop.position * (root.width - 2 * root.side) - self.width / 2;
         y: stop.community ? 30px : 0px;
@@ -44,11 +52,12 @@ component Track inherits Rectangle {
         height: stop.community ? (stop.low ? 96px : 62px) : 48px;
 
         if !stop.community: Text {
+            accessible-role: none;
             y: 4px;
             width: parent.width;
             horizontal-alignment: center;
             text: StopName.of(stop.label).to-lowercase();
-            color: parent.chosen ? Theme.blue : (touch.has-hover ? Theme.cream : Theme.mute);
+            color: parent.chosen ? Theme.blue : (touch.hover ? Theme.cream : Theme.mute);
             font-size: Theme.text-body;
             font-family: Theme.font-label;
         }
@@ -67,19 +76,23 @@ component Track inherits Rectangle {
             background: Theme.smoke;
         }
         if stop.community: Text {
+            accessible-role: none;
             y: parent.height - self.height;
             width: parent.width;
             horizontal-alignment: center;
             text: StopName.of(stop.label);
-            color: parent.chosen ? Theme.blue : (touch.has-hover ? Theme.cream : Theme.mute);
+            color: parent.chosen ? Theme.blue : (touch.hover ? Theme.cream : Theme.mute);
             font-size: Theme.text-label;
             font-weight: 700;
             font-family: Theme.font-family;
             wrap: word-wrap;
         }
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => {
+        touch := Hit {
+            group: 19;
+            index: i;
+            count: root.stops.length;
+            cols: root.stops.length;
+            activated => {
                 root.select(stop.id);
             }
         }
@@ -105,6 +118,13 @@ export component CfgPage inherits Rectangle {
     callback apply-cfg;
 
     background: transparent;
+
+    property <int> probe: Focus.probe;
+    changed probe => {
+        if (custom.has-focus) {
+            Focus.holder = 0;
+        }
+    }
 
     pure function stop-detail(id: string) -> string {
         if (id == "") { return @tr("The game as Valve ships it: nothing of ours is written."); }
@@ -307,7 +327,8 @@ export component CfgPage inherits Rectangle {
                 font-family: Theme.font-family;
                 wrap: word-wrap;
             }
-            TextEdit {
+            custom := TextEdit {
+                accessible-label: @tr("CUSTOM LINES");
                 height: 110px;
                 text <=> root.custom-text;
                 font-size: Theme.text-body;

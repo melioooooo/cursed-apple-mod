@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, CrumpledPaper, FadeImage, Hit, Icon, Message, Panel, Pip, SmoothFlick, TextField, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Chip, CrumpledPaper, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, SmoothFlick, TextField, Tilt, TitleTag, Trap } from "widgets.slint";
 import { HeroTile } from "library.slint";
 
 export struct StoreCard {
@@ -41,10 +41,20 @@ component Tile inherits Rectangle {
     in property <StoreCard> card;
     // Rank in its page: tiles arrive one after another.
     in property <int> order: 0;
+    // Place on the counter (`cols` to a row), for the arrow keys.
+    in property <int> index: 0;
+    in property <int> count: 0;
+    in property <int> cols: 1;
     callback clicked;
 
+    accessible-role: button;
+    accessible-label: root.card.name + (root.card.installed ? ", " + @tr("Installed") : "");
+    accessible-description: root.card.author != "" ? @tr("by {}", root.card.author) : root.card.category;
+    accessible-action-default => {
+        hit.press();
+    }
     property <float> enter: 0;
-    animate enter { duration: Theme.slow; delay: root.order * 28ms; easing: Theme.ease; }
+    animate enter { duration: Theme.slow; delay: Theme.stagger(root.order); easing: Theme.ease; }
     init => { self.enter = 1; }
 
     // Hover lifts the paper off a hard black shadow, as the app's titles.
@@ -56,14 +66,14 @@ component Tile inherits Rectangle {
         opacity: root.enter;
     }
     surface := Rectangle {
-        x: touch.has-hover ? -4px : 0px;
-        y: (touch.has-hover ? -5px : 0px) + (1 - root.enter) * 16px;
+        x: hit.lifted ? -4px : 0px;
+        y: (hit.lifted ? -5px : 0px) + (1 - root.enter) * 16px;
         opacity: root.enter;
         width: parent.width;
         height: parent.height;
         background: Theme.paper-tile;
         border-width: 1px;
-        border-color: touch.has-hover ? Theme.black : Theme.paper-rule;
+        border-color: hit.hover ? Theme.black : Theme.paper-rule;
         animate x, y { duration: Theme.fast; easing: Theme.ease; }
         animate border-color { duration: Theme.fast; easing: Theme.ease; }
 
@@ -98,6 +108,7 @@ component Tile inherits Rectangle {
                 height: 20px;
                 background: Theme.blue;
                 done := Text {
+                    accessible-role: none;
                     text: @tr("Installed").to-uppercase();
                     color: Theme.black;
                     font-size: Theme.text-label;
@@ -125,6 +136,7 @@ component Tile inherits Rectangle {
                         color: Theme.cyan;
                     }
                     Text {
+                        accessible-role: none;
                         text: root.card.stat;
                         color: Theme.cyan;
                         font-size: Theme.text-label;
@@ -136,6 +148,7 @@ component Tile inherits Rectangle {
             }
         }
         Text {
+            accessible-role: none;
             text: root.card.name.to-uppercase();
             color: Theme.black;
             font-size: Theme.text-body;
@@ -144,6 +157,7 @@ component Tile inherits Rectangle {
             overflow: elide;
         }
         Text {
+            accessible-role: none;
             text: root.card.author != "" ? @tr("by {}", root.card.author) : root.card.category;
             color: Theme.smoke;
             font-size: Theme.text-label;
@@ -153,9 +167,12 @@ component Tile inherits Rectangle {
         }
     }
 
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
+    hit := Hit {
+        group: 8;
+        index: root.index;
+        count: root.count;
+        cols: root.cols;
+        activated => {
             root.clicked();
         }
     }
@@ -219,15 +236,17 @@ export component DownloadDock inherits Rectangle {
                 Rectangle {
                     width: 20px;
                     accessible-role: button;
-                    accessible-label: d.error == "" ? @tr("Cancel download") : @tr("Dismiss");
+                    accessible-label: d.error == "" ? @tr("Cancel download of {}", d.name) : @tr("Dismiss {}", d.name);
+                    accessible-action-default => {
+                        cancel-hit.press();
+                    }
                     Icon {
                         source: @image-url("icons/close.svg");
                         size: 10px;
-                        color: cancel-touch.has-hover ? Theme.cream : Theme.mute;
+                        color: cancel-hit.hover ? Theme.cream : Theme.mute;
                     }
-                    cancel-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.cancel(d.name); }
+                    cancel-hit := Hit {
+                        activated => { root.cancel(d.name); }
                     }
                 }
             }
@@ -292,6 +311,7 @@ export component StorePage inherits Rectangle {
     callback cancel(string);
 
     property <bool> picker: false;
+    changed picker => { Focus.picker = root.picker; }
     // Short window: a tighter heading, so cards get the height.
     property <bool> short: root.height < 600px;
     property <bool> filtered: root.query != "" || root.hero > 0 || root.hide-installed;
@@ -311,6 +331,13 @@ export component StorePage inherits Rectangle {
             spacing: Theme.space-xs;
             alignment: start;
             for k[idx] in ["", "skin", "audio", "ui", "qol", "model", "map", "other"]: Rectangle {
+                accessible-role: button;
+                accessible-label: k == "" ? @tr("Everything") : Kinds.name(k);
+                accessible-checkable: true;
+                accessible-checked: root.kind == k;
+                accessible-action-default => {
+                    rail.press();
+                }
                 property <bool> on: root.kind == k;
                 height: self.on ? root.scrap * 2.33 : root.scrap;
                 animate height { duration: Theme.base; easing: Theme.ease; }
@@ -318,14 +345,14 @@ export component StorePage inherits Rectangle {
                 // Hover pulls the paper out of the rail and lifts the icon,
                 // a press squashes it, a pick pops it with an overshoot.
                 CrumpledPaper {
-                    x: parent.on ? 4px : rail.has-hover ? 6px : 10px;
-                    y: parent.on || rail.has-hover ? 0px : 1px;
+                    x: parent.on ? 4px : rail.lifted ? 6px : 10px;
+                    y: parent.on || rail.lifted ? 0px : 1px;
                     width: parent.on ? parent.width - 8px : parent.width - 20px;
                     height: parent.height - 3px;
                     // Dimmed by color, never by opacity: a see-through paper
                     // shows its own shadow and facets, which flicker as it fades.
                     property <color> full: k == "" ? Theme.cream : Kinds.color(k);
-                    paint: parent.on || rail.has-hover ? self.full : self.full.mix(Theme.coal, 0.84);
+                    paint: parent.on || rail.hover ? self.full : self.full.mix(Theme.coal, 0.84);
                     flip: mod(idx, 2) == 1;
                     animate x { duration: Theme.base; easing: Theme.ease; }
                     animate y { duration: Theme.fast; easing: Theme.ease; }
@@ -334,16 +361,18 @@ export component StorePage inherits Rectangle {
                 }
                 Icon {
                     x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2 - (rail.has-hover && !rail.pressed ? 3px : 0px);
+                    y: (parent.height - self.height) / 2 - (rail.lifted && !rail.down ? 3px : 0px);
                     source: k == "" ? @image-url("icons/store.svg") : Kinds.icon(k);
-                    size: rail.pressed ? 18px : parent.on ? 26px : rail.has-hover ? 23px : 20px;
+                    size: rail.down ? 18px : parent.on ? 26px : rail.lifted ? 23px : 20px;
                     color: Theme.black;
                     animate y { duration: Theme.base; easing: Theme.ease; }
                     animate size { duration: Theme.slow; easing: Theme.ease; }
                 }
-                rail := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
+                rail := Hit {
+                    group: 9;
+                    index: idx;
+                    count: 8;
+                    activated => {
                         root.picker = false;
                         root.set-kind(k);
                     }
@@ -438,6 +467,9 @@ export component StorePage inherits Rectangle {
                     }
                     for c[i] in root.categories: Chip {
                         on-paper: true;
+                        group: 10;
+                        index: i;
+                        total: root.categories.length;
                         pose: mod(i, 5);
                         y: (parent.height - self.height) / 2;
                         label: c.name;
@@ -445,12 +477,17 @@ export component StorePage inherits Rectangle {
                         clicked => { root.set-category(c.id); }
                     }
                     if root.heroes.length > 0: Rectangle {
+                        accessible-role: button;
+                        accessible-label: @tr("Hero: {}", root.hero > 0 ? root.heroes[root.hero - 1].name : @tr("All heroes"));
+                        accessible-action-default => {
+                            hero-hit.press();
+                        }
                         y: (parent.height - self.height) / 2;
                         width: hero-row.preferred-width;
                         height: 30px;
                         Tilt {
                             y: hero-hit.down ? 1px : 0px;
-                            angle: hero-hit.hover ? 0 : Theme.pose(5);
+                            angle: hero-hit.lifted ? 0 : Theme.pose(5);
                             paint: root.picker || root.hero > 0 ? Theme.char : hero-hit.hover ? Theme.paper-tile : Theme.cream;
                         }
                         hero-row := HorizontalLayout {
@@ -465,6 +502,7 @@ export component StorePage inherits Rectangle {
                                 image-fit: cover;
                             }
                             Text {
+                                accessible-role: none;
                                 text: (root.hero > 0 ? root.heroes[root.hero - 1].name : @tr("All heroes")).to-uppercase();
                                 color: root.picker || root.hero > 0 ? Theme.cream : Theme.black;
                                 font-size: Theme.text-label;
@@ -481,7 +519,6 @@ export component StorePage inherits Rectangle {
                             }
                         }
                         hero-hit := Hit {
-                            spoken: root.hero > 0 ? root.heroes[root.hero - 1].name : @tr("All heroes");
                             activated => { root.picker = !root.picker; }
                         }
                     }
@@ -492,6 +529,13 @@ export component StorePage inherits Rectangle {
                 HorizontalLayout {
                     spacing: Theme.space-s;
                     Rectangle {
+                        accessible-role: checkbox;
+                        accessible-label: @tr("Hide installed");
+                        accessible-checkable: true;
+                        accessible-checked: root.hide-installed;
+                        accessible-action-default => {
+                            hide-hit.press();
+                        }
                         width: hide-row.preferred-width;
                         height: 30px;
                         hide-row := HorizontalLayout {
@@ -508,6 +552,7 @@ export component StorePage inherits Rectangle {
                                 animate background { duration: Theme.fast; easing: Theme.ease; }
                             }
                             Text {
+                                accessible-role: none;
                                 text: @tr("Hide installed");
                                 color: Theme.smoke;
                                 font-size: Theme.text-body;
@@ -515,14 +560,16 @@ export component StorePage inherits Rectangle {
                                 vertical-alignment: center;
                             }
                         }
-                        Hit {
-                            spoken: @tr("Hide installed");
+                        hide-hit := Hit {
                             activated => { root.set-hide(!root.hide-installed); }
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
                     for label[i] in [@tr("Most downloaded"), @tr("Newest"), @tr("Updated")]: Chip {
                         on-paper: true;
+                        group: 11;
+                        index: i;
+                        total: 3;
                         pose: i;
                         y: (parent.height - self.height) / 2;
                         label: label;
@@ -550,13 +597,21 @@ export component StorePage inherits Rectangle {
                     font-family: Theme.font-family;
                 }
 
+                // The scroll area is 4 px bigger each side than the tiles (their focus rings).
+                Rectangle {
+                vertical-stretch: 1;
                 grid := SmoothFlick {
-                    property <int> cols: max(1, floor((self.width + 14px) / 204px));
+                    x: -4px;
+                    y: -4px;
+                    width: parent.width + 8px;
+                    height: parent.height + 8px;
+                    bleed: 4px;
+                    property <int> cols: max(1, floor((self.inner-width + 14px) / 204px));
                     property <length> gap: 14px;
-                    property <length> card-w: (self.width - (cols - 1) * gap) / cols;
+                    property <length> card-w: (self.inner-width - (cols - 1) * gap) / cols;
                     property <length> card-h: (card-w - 12px) * 9 / 16 + 58px;
                     // Two rows of ghost tiles while the first page loads.
-                    content-height: max(ceil(root.cards.length / cols), root.cards.length == 0 && root.loading ? 2 : 0) * (card-h + gap) + 28px;
+                    content-height: max(ceil(root.cards.length / cols), root.cards.length == 0 && root.loading ? 2 : 0) * (card-h + gap) + 28px + 8px;
                     // Ask for the next batch three rows before the end shows.
                     property <bool> near-end: self.height - self.content-y >= self.content-height - 3 * (card-h + gap);
                     // A timer, not `changed`: on a big window the list can already be
@@ -585,6 +640,9 @@ export component StorePage inherits Rectangle {
                         width: grid.card-w;
                         height: grid.card-h;
                         card: c;
+                        index: i;
+                        count: root.cards.length;
+                        cols: grid.cols;
                         order: min(mod(i, 50), 16);
                         clicked => {
                             root.open(c.id);
@@ -595,11 +653,11 @@ export component StorePage inherits Rectangle {
                     property <bool> pulse: false;
                     Timer {
                         interval: 900ms;
-                        running: root.cards.length == 0 && root.loading;
+                        running: root.cards.length == 0 && root.loading && !Theme.reduce-motion;
                         triggered => { grid.pulse = !grid.pulse; }
                     }
                     if root.cards.length == 0 && root.loading: Rectangle {
-                        width: grid.width;
+                        width: grid.inner-width;
                         height: grid.content-height;
                         for i in 2 * grid.cols: Rectangle {
                             x: mod(i, grid.cols) * (grid.card-w + grid.gap);
@@ -609,7 +667,7 @@ export component StorePage inherits Rectangle {
                             background: Theme.paper-tile;
                             border-width: 1px;
                             border-color: Theme.paper-rule;
-                            opacity: grid.pulse ? 0.45 : 0.9;
+                            opacity: grid.pulse && !Theme.reduce-motion ? 0.45 : 0.9;
                             animate opacity { duration: Theme.slow; easing: Theme.ease; }
                             Rectangle {
                                 x: 6px;
@@ -622,7 +680,7 @@ export component StorePage inherits Rectangle {
                     }
                     if root.cards.length == 0 && root.ended && !root.loading && root.error == "": VerticalLayout {
                         y: 40px;
-                        width: grid.width;
+                        width: grid.inner-width;
                         spacing: Theme.space-m;
                         alignment: start;
                         Text {
@@ -641,11 +699,17 @@ export component StorePage inherits Rectangle {
                         if root.filtered: HorizontalLayout {
                             alignment: start;
                             Rectangle {
+                                accessible-role: button;
+                                accessible-label: @tr("Remove the filters");
+                                accessible-action-default => {
+                                    clear-hit.press();
+                                }
                                 width: clear.preferred-width + 44px;
                                 height: 40px;
-                                background: clear-touch.has-hover ? Theme.ash : Theme.char;
+                                background: clear-hit.hover ? Theme.ash : Theme.char;
                                 animate background { duration: Theme.fast; easing: Theme.ease; }
                                 clear := Text {
+                                    accessible-role: none;
                                     text: @tr("Remove the filters").to-uppercase();
                                     color: Theme.cream;
                                     font-size: Theme.text-label;
@@ -653,23 +717,23 @@ export component StorePage inherits Rectangle {
                                     letter-spacing: Theme.track-label;
                                     font-family: Theme.font-family;
                                 }
-                                clear-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.clear-filters(); }
+                                clear-hit := Hit {
+                                    activated => { root.clear-filters(); }
                                 }
                             }
                         }
                     }
 
                     Text {
-                        y: grid.content-height - 24px;
-                        width: grid.width;
+                        y: grid.content-height - 24px - 8px;
+                        width: grid.inner-width;
                         text: root.loading && root.cards.length > 0 ? @tr("Loading…") : root.ended && root.cards.length > 0 ? @tr("That's all.") : "";
                         color: Theme.smoke;
                         font-size: Theme.text-label;
                         font-family: Theme.font-family;
                         horizontal-alignment: center;
                     }
+                }
                 }
 
             }
@@ -678,7 +742,10 @@ export component StorePage inherits Rectangle {
 
     // Hero picker, over the list.
     if root.picker: TouchArea {
-        clicked => { root.picker = false; }
+        clicked => {
+            Focus.by-key = false;
+            root.picker = false;
+        }
     }
     if root.picker: Rectangle {
         x: 96px + 26px;
@@ -687,12 +754,18 @@ export component StorePage inherits Rectangle {
         height: pick.preferred-height;
         Panel { }
         TouchArea { }
+        Trap {
+            width: parent.width;
+            height: parent.height;
+            layer: 1;
+            dismiss => { root.picker = false; }
         pick := VerticalLayout {
             padding: Theme.space-m;
             spacing: Theme.space-s;
             property <int> per-row: max(1, floor((parent.width - 28px + 4px) / 38px));
             HorizontalLayout {
                 Text {
+                    accessible-role: none;
                     text: @tr("Heroes").to-uppercase();
                     color: Theme.mute;
                     font-size: Theme.text-label;
@@ -701,16 +774,24 @@ export component StorePage inherits Rectangle {
                     font-family: Theme.font-family;
                     horizontal-stretch: 1;
                 }
-                Text {
-                    text: @tr("All heroes").to-uppercase();
-                    color: all-touch.has-hover ? Theme.cream : Theme.link;
-                    font-size: Theme.text-label;
-                    font-weight: 800;
-                    letter-spacing: Theme.track-label;
-                    font-family: Theme.font-family;
-                    all-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
+                Rectangle {
+                    accessible-role: button;
+                    accessible-label: @tr("All heroes");
+                    accessible-action-default => {
+                        all-hit.press();
+                    }
+                    width: all-text.preferred-width;
+                    all-text := Text {
+                        accessible-role: none;
+                        text: @tr("All heroes").to-uppercase();
+                        color: all-hit.hover ? Theme.cream : Theme.link;
+                        font-size: Theme.text-label;
+                        font-weight: 800;
+                        letter-spacing: Theme.track-label;
+                        font-family: Theme.font-family;
+                    }
+                    all-hit := Hit {
+                        activated => {
                             root.picker = false;
                             root.set-hero(0);
                         }
@@ -720,6 +801,13 @@ export component StorePage inherits Rectangle {
             Rectangle {
                 height: ceil(root.heroes.length / pick.per-row) * 38px;
                 for h[i] in root.heroes: Rectangle {
+                    accessible-role: button;
+                    accessible-label: h.name;
+                    accessible-checkable: true;
+                    accessible-checked: root.hero == i + 1;
+                    accessible-action-default => {
+                        face.press();
+                    }
                     x: mod(i, pick.per-row) * 38px;
                     y: floor(i / pick.per-row) * 38px;
                     width: 34px;
@@ -731,6 +819,7 @@ export component StorePage inherits Rectangle {
                         source: h.mini;
                     }
                     if h.mini.width == 0: Text {
+                        accessible-role: none;
                         text: h.name;
                         color: Theme.mute;
                         font-size: Theme.text-label;
@@ -741,17 +830,21 @@ export component StorePage inherits Rectangle {
                     }
                     Rectangle {
                         border-width: root.hero == i + 1 ? 2px : 1px;
-                        border-color: root.hero == i + 1 ? Theme.blue : face.has-hover ? Theme.mute : Theme.smoke;
+                        border-color: root.hero == i + 1 ? Theme.blue : face.hover ? Theme.mute : Theme.smoke;
                     }
-                    face := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
+                    face := Hit {
+                        group: 12;
+                        index: i;
+                        count: root.heroes.length;
+                        cols: pick.per-row;
+                        activated => {
                             root.picker = false;
                             root.set-hero(i + 1);
                         }
                     }
                 }
             }
+        }
         }
     }
 }

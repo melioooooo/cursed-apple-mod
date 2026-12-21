@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { Icon, Labels, Tilt, TiltLabel } from "widgets.slint";
+import { Hit, Icon, Labels, Tilt, TiltLabel } from "widgets.slint";
 
 component NavItem inherits Rectangle {
     in property <string> label;
@@ -10,21 +10,44 @@ component NavItem inherits Rectangle {
     in property <bool> tight;
     // The game runs: nothing moves.
     in property <bool> paused;
+    // Place among the tabs, for the arrow keys.
+    in property <int> index;
+    in property <int> count;
     callback clicked;
 
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-description: root.badge > 0 ? @tr("{} to update", root.badge) : "";
+    accessible-item-selectable: true;
+    accessible-item-selected: root.active;
+    accessible-action-default => {
+        hit.press();
+    }
     height: root.tight ? 36px : 44px;
     // A card, turned like Deadlock's, for the page shown and the tab hovered.
     // `live`: under the pointer and free to move; when the game starts the
     // tab goes back to rest at once.
-    property <bool> live: touch.has-hover && !root.paused;
+    // The pointer must have moved over it: while the game ran the window got
+    // no pointer events, so a stale "hovered" must not wake the tab up.
+    property <bool> seen: false;
+    property <bool> hovered: hit.hover;
+    changed hovered => {
+        root.step = 0;
+        if (!root.hovered) {
+            root.seen = false;
+        }
+    }
+    changed paused => { root.seen = false; }
+    property <bool> over: root.hovered && root.seen;
+    property <bool> live: root.over && !root.paused;
     property <bool> card: root.active || root.live;
     // Still pose at rest; under the pointer the poses cut one to the next
     // every 550 ms, the first one at once.
     property <int> step;
-    property <float> angle: !root.card ? 0 : root.live ? [-3.0, 1.6, -1.8, 2.6][root.step] : -1.2;
+    property <float> angle: !root.card ? 0 : root.live && !Theme.reduce-motion ? [-3.0, 1.6, -1.8, 2.6][root.step] : -1.2;
     Timer {
         interval: 550ms;
-        running: root.live;
+        running: root.live && !Theme.reduce-motion;
         triggered => { root.step = Math.mod(root.step + 1, 4); }
     }
     Tilt {
@@ -40,8 +63,8 @@ component NavItem inherits Rectangle {
         Icon {
             y: (parent.height - self.height) / 2 + (root.card ? Labels.drop(root.angle, 24px / root.width, root.width, root.height) : 0px);
             source: root.icon;
-            size: touch.pressed ? 17px : root.active || touch.has-hover ? 22px : 20px;
-            color: root.active ? Theme.black : touch.has-hover ? Theme.cream : Theme.mute;
+            size: hit.down ? 17px : root.active || (root.over && !Theme.reduce-motion) ? 22px : 20px;
+            color: root.active ? Theme.black : root.over ? Theme.cream : Theme.mute;
             animate size { duration: Theme.base; easing: Theme.ease; }
             animate color { duration: Theme.fast; easing: Theme.ease; }
         }
@@ -54,7 +77,7 @@ component NavItem inherits Rectangle {
         if root.open && !root.card: Text {
             accessible-role: none;
             text: root.label.to-uppercase();
-            color: root.active ? Theme.black : touch.has-hover ? Theme.cream : Theme.mute;
+            color: root.active ? Theme.black : root.over ? Theme.cream : Theme.mute;
             animate color { duration: Theme.fast; easing: Theme.ease; }
             font-size: Theme.text-body;
             font-family: Theme.font-family;
@@ -86,12 +109,12 @@ component NavItem inherits Rectangle {
         height: 9px;
         background: Theme.yellow;
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        accessible-role: button;
-        accessible-label: root.label;
-        changed has-hover => { root.step = 0; }
-        clicked => {
+    hit := Hit {
+        group: 1;
+        index: root.index;
+        count: root.count;
+        moved => { root.seen = true; }
+        activated => {
             root.clicked();
         }
     }
@@ -125,10 +148,10 @@ export component Sidebar inherits Rectangle {
     property <int> play-step;
     Timer {
         interval: 550ms;
-        running: play-touch.has-hover && root.can-play;
+        running: play-hit.hover && root.can-play && !Theme.reduce-motion;
         triggered => { root.play-step = Math.mod(root.play-step + 1, 4); }
     }
-    property <float> play-angle: !root.can-play ? Theme.tilt-bar * 2 : play-touch.has-hover ? [-4.0, 2.0, -2.6, 3.2][root.play-step] : -2.0;
+    property <float> play-angle: !root.can-play ? Theme.tilt-bar * 2 : play-hit.hover && !Theme.reduce-motion ? [-4.0, 2.0, -2.6, 3.2][root.play-step] : -2.0;
 
     width: root.open ? 236px : 84px;
     animate width { duration: Theme.base; easing: Theme.ease; }
@@ -187,6 +210,11 @@ export component Sidebar inherits Rectangle {
 
         // Fold / unfold.
         Rectangle {
+            accessible-role: button;
+            accessible-label: root.open ? @tr("Collapse") : @tr("Expand");
+            accessible-action-default => {
+                fold.press();
+            }
             height: 34px;
             HorizontalLayout {
                 padding-left: root.open ? 8px : 0px;
@@ -196,11 +224,12 @@ export component Sidebar inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     source: root.open ? @image-url("icons/chevron.svg") : @image-url("icons/chevron-r.svg");
                     size: 14px;
-                    color: fold.has-hover ? Theme.cream : Theme.mute;
+                    color: fold.hover ? Theme.cream : Theme.mute;
                 }
                 if root.open: Text {
+                    accessible-role: none;
                     text: @tr("Collapse").to-uppercase();
-                    color: fold.has-hover ? Theme.cream : Theme.mute;
+                    color: fold.hover ? Theme.cream : Theme.mute;
                     font-size: Theme.text-label;
                     font-weight: 800;
                     letter-spacing: Theme.track-title;
@@ -208,9 +237,8 @@ export component Sidebar inherits Rectangle {
                     vertical-alignment: center;
                 }
             }
-            fold := TouchArea {
-                mouse-cursor: pointer;
-                clicked => {
+            fold := Hit {
+                activated => {
                     root.folded(!root.open);
                 }
             }
@@ -218,23 +246,33 @@ export component Sidebar inherits Rectangle {
 
         Rectangle { height: root.tight ? 2px : 10px; }
 
-        for item[i] in [
-            { label: @tr("Home"), icon: @image-url("icons/home.svg") },
-            { label: @tr("My mods"), icon: @image-url("icons/mods.svg") },
-            { label: @tr("Store"), icon: @image-url("icons/store.svg") },
-            { label: @tr("FPS"), icon: @image-url("icons/fps.svg") },
-            { label: @tr("Share"), icon: @image-url("icons/share.svg") },
-            { label: @tr("Settings"), icon: @image-url("icons/settings.svg") },
-        ]: NavItem {
-            label: item.label;
-            icon: item.icon;
-            open: root.open;
-            tight: root.tight;
-            active: root.page == i;
-            paused: root.running;
-            badge: i == 1 ? root.update-count : 0;
-            clicked => {
-                root.go(i);
+        Rectangle {
+            accessible-role: tab-list;
+            accessible-label: @tr("Pages");
+            height: tabs.preferred-height;
+            tabs := VerticalLayout {
+                spacing: root.height < 520px ? 0px : Theme.space-xs;
+                for item[i] in [
+                    { label: @tr("Home"), icon: @image-url("icons/home.svg") },
+                    { label: @tr("My mods"), icon: @image-url("icons/mods.svg") },
+                    { label: @tr("Store"), icon: @image-url("icons/store.svg") },
+                    { label: @tr("FPS"), icon: @image-url("icons/fps.svg") },
+                    { label: @tr("Share"), icon: @image-url("icons/share.svg") },
+                    { label: @tr("Settings"), icon: @image-url("icons/settings.svg") },
+                ]: NavItem {
+                    label: item.label;
+                    icon: item.icon;
+                    open: root.open;
+                    tight: root.tight;
+                    active: root.page == i;
+                    paused: root.running;
+                    badge: i == 1 ? root.update-count : 0;
+                    index: i;
+                    count: 6;
+                    clicked => {
+                        root.go(i);
+                    }
+                }
             }
         }
 
@@ -242,10 +280,15 @@ export component Sidebar inherits Rectangle {
 
         // Profile selector: opens the menu over the window.
         Rectangle {
+            accessible-role: button;
+            accessible-label: @tr("Profile: {}", root.profile-name);
+            accessible-action-default => {
+                profile-hit.press();
+            }
             height: 40px;
             Tilt {
-                angle: profile-touch.has-hover ? 0 : Theme.pose(4);
-                paint: profile-touch.has-hover ? Theme.smoke-lit : Theme.smoke;
+                angle: profile-hit.lifted ? 0 : Theme.pose(4);
+                paint: profile-hit.hover ? Theme.smoke-lit : Theme.smoke;
                 animate paint { duration: Theme.fast; easing: Theme.ease; }
             }
             if root.open: HorizontalLayout {
@@ -259,6 +302,7 @@ export component Sidebar inherits Rectangle {
                     color: Theme.mute;
                 }
                 Text {
+                    accessible-role: none;
                     text: @tr("Profile: {}", root.profile-name);
                     color: Theme.cream;
                     font-size: Theme.text-label;
@@ -286,21 +330,25 @@ export component Sidebar inherits Rectangle {
                 size: 18px;
                 color: Theme.cream;
             }
-            profile-touch := TouchArea {
-                mouse-cursor: pointer;
-                accessible-role: button;
-                accessible-label: @tr("Profiles");
-                clicked => { root.profiles(); }
+            profile-hit := Hit {
+                activated => { root.profiles(); }
             }
         }
         Rectangle { height: 4px; }
 
         Rectangle {
+            accessible-role: button;
+            accessible-label: root.running ? @tr("In game") : root.home-state == 0 ? @tr("Checking…") : @tr("Play");
+            accessible-enabled: root.can-play;
+            accessible-action-default => {
+                play-hit.press();
+            }
             height: root.tight ? 48px : root.open ? 62px : 52px;
             animate height { duration: Theme.base; easing: Theme.ease; }
             // Measures the label for the card's layout; never shown.
             // A Text's minimum width is its text: 0 so the folded column can shrink.
             play-ghost := Text {
+                accessible-role: none;
                 visible: false;
                 min-width: 0px;
                 text: @tr("Play").to-uppercase();
@@ -311,7 +359,7 @@ export component Sidebar inherits Rectangle {
             }
             Tilt {
                 angle: root.play-angle;
-                paint: !root.can-play ? Theme.smoke : play-touch.has-hover ? Theme.blue.brighter(0.15) : Theme.blue;
+                paint: !root.can-play ? Theme.smoke : play-hit.hover ? Theme.blue.brighter(0.15) : Theme.blue;
                 animate paint { duration: Theme.fast; easing: Theme.ease; }
             }
             HorizontalLayout {
@@ -342,16 +390,11 @@ export component Sidebar inherits Rectangle {
                     vertical-alignment: center;
                 }
             }
-            play-touch := TouchArea {
-                changed has-hover => { root.play-step = 0; }
-                mouse-cursor: root.can-play ? pointer : default;
-                accessible-role: button;
-                accessible-label: root.running ? @tr("In game") : root.home-state == 0 ? @tr("Checking…") : @tr("Play");
-                accessible-enabled: root.can-play;
-                clicked => {
-                    if (!root.can-play) {
-                        return;
-                    }
+            play-hit := Hit {
+                enabled: root.can-play;
+                property <bool> hovered: self.hover;
+                changed hovered => { root.play-step = 0; }
+                activated => {
                     if (root.home-state == 3) {
                         root.go(5);
                     } else if (root.home-state == 2) {
@@ -364,9 +407,15 @@ export component Sidebar inherits Rectangle {
         }
         Rectangle { height: 8px; }
         Rectangle {
+            accessible-role: button;
+            accessible-label: @tr("No mods");
+            accessible-enabled: !root.running;
+            accessible-action-default => {
+                vanilla.press();
+            }
             height: 34px;
             Tilt {
-                paint: vanilla.has-hover && !root.running ? Theme.smoke.brighter(0.2) : Theme.smoke;
+                paint: vanilla.hover ? Theme.smoke.brighter(0.2) : Theme.smoke;
                 animate paint { duration: Theme.fast; easing: Theme.ease; }
             }
             HorizontalLayout {
@@ -379,6 +428,7 @@ export component Sidebar inherits Rectangle {
                     color: Theme.cream;
                 }
                 if root.open: Text {
+                    accessible-role: none;
                     text: @tr("No mods").to-uppercase();
                     color: Theme.cream;
                     font-size: Theme.text-label;
@@ -388,10 +438,10 @@ export component Sidebar inherits Rectangle {
                     vertical-alignment: center;
                 }
             }
-            vanilla := TouchArea {
-                mouse-cursor: root.running ? default : pointer;
-                clicked => {
-                    if (!root.running && root.home-state != 3) {
+            vanilla := Hit {
+                enabled: !root.running;
+                activated => {
+                    if (root.home-state != 3) {
                         root.play-vanilla();
                     }
                 }
@@ -401,11 +451,17 @@ export component Sidebar inherits Rectangle {
         // Update offer: one click downloads, checks and restarts. Folded,
         // it stays as an icon: a folded sidebar must not hide an update.
         if root.update-version != "": Rectangle {
+            accessible-role: button;
+            accessible-label: @tr("Get version {}", root.update-version);
+            accessible-enabled: root.update-state == 0;
+            accessible-action-default => {
+                update-hit.press();
+            }
             height: root.update-state == 0 ? 40px : 48px;
             animate height { duration: Theme.base; easing: Theme.ease; }
             Tilt {
                 angle: Theme.pose(2);
-                paint: update-touch.has-hover && root.update-state == 0 ? Theme.smoke-lit : Theme.smoke;
+                paint: update-hit.hover ? Theme.smoke-lit : Theme.smoke;
                 animate paint { duration: Theme.fast; easing: Theme.ease; }
             }
             Rectangle {
@@ -449,12 +505,9 @@ export component Sidebar inherits Rectangle {
                     }
                 }
             }
-            update-touch := TouchArea {
+            update-hit := Hit {
                 enabled: root.update-state == 0;
-                mouse-cursor: root.update-state == 0 ? pointer : default;
-                accessible-role: button;
-                accessible-label: @tr("Get version {}", root.update-version);
-                clicked => { root.start-update(); }
+                activated => { root.start-update(); }
             }
         }
     }

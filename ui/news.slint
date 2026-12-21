@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { FadeImage, Tilt, TitleTag } from "widgets.slint";
+import { FadeImage, Hit, Tilt, TitleTag } from "widgets.slint";
 
 export struct NewsItem {
     title: string,
@@ -34,15 +34,23 @@ export component Section inherits HorizontalLayout {
         font-family: Theme.font-family;
         vertical-alignment: bottom;
     }
-    if root.link != "": Text {
-        text: root.link;
-        color: touch.has-hover ? Theme.cream : Theme.link;
-        font-size: Theme.text-lede;
-        font-family: Theme.font-family;
-        vertical-alignment: bottom;
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.clicked(); }
+    if root.link != "": Rectangle {
+        accessible-role: button;
+        accessible-label: root.link;
+        accessible-action-default => {
+            touch.press();
+        }
+        width: link-text.preferred-width;
+        link-text := Text {
+            accessible-role: none;
+            text: root.link;
+            color: touch.hover ? Theme.cream : Theme.link;
+            font-size: Theme.text-lede;
+            font-family: Theme.font-family;
+            vertical-alignment: bottom;
+        }
+        touch := Hit {
+            activated => { root.clicked(); }
         }
     }
 }
@@ -63,9 +71,15 @@ export component DeadlockNews inherits VerticalLayout {
         title: root.title;
     }
     Rectangle {
+        accessible-role: button;
+        accessible-label: root.latest.title;
+        accessible-description: root.latest.excerpt;
+        accessible-action-default => {
+            touch.press();
+        }
         height: sheet.preferred-height;
         Tilt {
-            angle: touch.has-hover ? 0 : -0.8;
+            angle: touch.lifted ? 0 : -0.8;
             paint: Theme.cream;
         }
         sheet := VerticalLayout {
@@ -83,6 +97,7 @@ export component DeadlockNews inherits VerticalLayout {
                 }
             }
             Text {
+                accessible-role: none;
                 text: root.latest.title;
                 color: Theme.black;
                 font-size: Theme.text-section;
@@ -91,6 +106,7 @@ export component DeadlockNews inherits VerticalLayout {
                 wrap: word-wrap;
             }
             if root.latest.excerpt != "": Text {
+                accessible-role: none;
                 text: root.latest.excerpt;
                 color: Theme.smoke;
                 font-size: Theme.text-body;
@@ -98,16 +114,22 @@ export component DeadlockNews inherits VerticalLayout {
                 wrap: word-wrap;
             }
         }
-        touch := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.open(root.latest.url); }
+        touch := Hit {
+            activated => { root.open(root.latest.url); }
         }
     }
     for item in root.rest: Rectangle {
+        accessible-role: button;
+        accessible-label: item.title;
+        accessible-description: @tr("{1}/{0}", item.day, item.month);
+        accessible-action-default => {
+            line.press();
+        }
         height: 24px;
         HorizontalLayout {
             spacing: Theme.space-m;
             Text {
+                accessible-role: none;
                 text: @tr("{1}/{0}", item.day, item.month);
                 color: Theme.mute;
                 font-size: Theme.text-body;
@@ -115,8 +137,9 @@ export component DeadlockNews inherits VerticalLayout {
                 vertical-alignment: center;
             }
             Text {
+                accessible-role: none;
                 text: item.title;
-                color: line.has-hover ? Theme.link : Theme.cream;
+                color: line.hover ? Theme.link : Theme.cream;
                 font-size: Theme.text-lede;
                 font-family: Theme.font-family;
                 overflow: elide;
@@ -124,9 +147,8 @@ export component DeadlockNews inherits VerticalLayout {
                 horizontal-stretch: 1;
             }
         }
-        line := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.open(item.url); }
+        line := Hit {
+            activated => { root.open(item.url); }
         }
     }
 }
@@ -162,14 +184,22 @@ export component AppNotes inherits VerticalLayout {
             overflow: elide;
         }
     }
-    Text {
-        text: @tr("Read all");
-        color: all.has-hover ? Theme.cream : Theme.link;
-        font-size: Theme.text-lede;
-        font-family: Theme.font-family;
-        all := TouchArea {
-            mouse-cursor: pointer;
-            clicked => { root.read-all(); }
+    Rectangle {
+        accessible-role: button;
+        accessible-label: @tr("Read all");
+        accessible-action-default => {
+            all.press();
+        }
+        height: all-text.preferred-height;
+        all-text := Text {
+            accessible-role: none;
+            text: @tr("Read all");
+            color: all.hover ? Theme.cream : Theme.link;
+            font-size: Theme.text-lede;
+            font-family: Theme.font-family;
+        }
+        all := Hit {
+            activated => { root.read-all(); }
         }
     }
 }
