@@ -1,12 +1,11 @@
 import { Theme } from "theme.slint";
-import { Reveal } from "glass.slint";
 import { Sidebar } from "sidebar.slint";
 import { HomePage, ProblemRow } from "home.slint";
 import { NewsItem } from "news.slint";
 import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
 export { Labels } from "widgets.slint";
-import { ActionButton, Diamond, DoubleRule, NoticeBar, SmoothFlick } from "widgets.slint";
+import { ActionButton, Diamond, DoubleRule, Hit, Message, Modal, Panel, Reveal, SmoothFlick, Tilt } from "widgets.slint";
 import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slint";
 import { StorePage, StoreCard, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
@@ -26,7 +25,11 @@ component ProfileMenuRow inherits Rectangle {
     callback clicked;
 
     height: 34px;
-    background: root.current ? Theme.blue : touch.has-hover && root.enabled ? Theme.ash : transparent;
+    Tilt {
+        y: hit.down ? 1px : 0px;
+        angle: Theme.pose(root.label.character-count);
+        paint: root.current ? Theme.blue : hit.hover ? Theme.ash : transparent;
+    }
     Text {
         x: 10px;
         width: parent.width - 20px;
@@ -35,18 +38,17 @@ component ProfileMenuRow inherits Rectangle {
         color: root.current ? Theme.black
             : !root.enabled ? Theme.mute
             : root.danger ? Theme.ember : Theme.cream;
-        font-size: 13px;
+        font-size: Theme.text-body;
         font-weight: root.current ? 800 : 600;
         font-family: Theme.font-family;
         vertical-alignment: center;
         overflow: elide;
     }
-    touch := TouchArea {
-        mouse-cursor: root.enabled ? pointer : default;
-        clicked => {
-            if (root.enabled) {
-                root.clicked();
-            }
+    hit := Hit {
+        enabled: root.enabled;
+        spoken: root.label;
+        activated => {
+            root.clicked();
         }
     }
 }
@@ -65,7 +67,7 @@ component ProfileField inherits Rectangle {
         height: parent.height;
         text: root.placeholder;
         color: Theme.mute;
-        font-size: 14px;
+        font-size: Theme.text-body;
         font-family: Theme.font-family;
         vertical-alignment: center;
     }
@@ -75,7 +77,7 @@ component ProfileField inherits Rectangle {
         height: parent.height;
         text <=> root.text;
         color: Theme.cream;
-        font-size: 14px;
+        font-size: Theme.text-body;
         font-family: Theme.font-family;
         single-line: true;
         vertical-alignment: center;
@@ -108,9 +110,7 @@ component ProfileMenu inherits Rectangle {
 
     width: 220px;
     height: body.preferred-height;
-    background: Theme.char;
-    border-width: 1px;
-    border-color: Theme.smoke;
+    Panel { }
 
     init => {
         if (root.mode == 0) {
@@ -132,10 +132,10 @@ component ProfileMenu inherits Rectangle {
         }
         body := VerticalLayout {
             width: parent.width;
-            padding: 6px;
-            spacing: 2px;
+            padding: Theme.space-xs;
+            spacing: Theme.space-xs;
             if root.mode == 0: VerticalLayout {
-                spacing: 2px;
+                spacing: Theme.space-xs;
                 for name[i] in root.names: ProfileMenuRow {
                     label: name;
                     current: i == root.current;
@@ -158,14 +158,14 @@ component ProfileMenu inherits Rectangle {
                 }
             }
             if root.mode == 1 || root.mode == 2: VerticalLayout {
-                padding: 4px;
-                spacing: 6px;
+                padding: Theme.space-xs;
+                spacing: Theme.space-xs;
                 Text {
                     text: root.mode == 1 ? @tr("New profile") : @tr("Rename profile");
                     color: Theme.mute;
-                    font-size: 11px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: 0.8px;
+                    letter-spacing: Theme.track-label;
                     font-family: Theme.font-family;
                 }
                 ProfileField {
@@ -182,25 +182,26 @@ component ProfileMenu inherits Rectangle {
                 Text {
                     text: @tr("Press Enter to save");
                     color: Theme.mute;
-                    font-size: 11px;
+                    font-size: Theme.text-label;
                     font-family: Theme.font-family;
                 }
             }
             if root.mode == 3: VerticalLayout {
-                padding: 4px;
-                spacing: 6px;
+                padding: Theme.space-xs;
+                spacing: Theme.space-xs;
                 Text {
                     text: @tr("Delete the profile “{}”?", root.current-name());
                     color: Theme.cream;
-                    font-size: 13px;
+                    font-size: Theme.text-body;
                     font-family: Theme.font-family;
                     wrap: word-wrap;
                 }
                 HorizontalLayout {
-                    spacing: 6px;
+                    spacing: Theme.space-xs;
                     alignment: end;
                     ActionButton {
                         label: @tr("Cancel");
+                        pose: 6;
                         clicked => { root.set-mode(0); }
                     }
                     ActionButton {
@@ -221,7 +222,7 @@ export component AppWindow inherits Window {
     min-height: 480px;
     preferred-width: 1200px;
     preferred-height: 680px;
-    background: Theme.background;
+    background: Theme.coal;
 
     in-out property <image> brand-symbol;
     in-out property <image> brand-wordmark;
@@ -636,8 +637,8 @@ export component AppWindow inherits Window {
         }
 
         VerticalLayout {
-            padding: 12px;
-            spacing: 8px;
+            padding: Theme.space-m;
+            spacing: Theme.space-s;
             if root.page == 0: Reveal { HomePage {
                 state: root.home-state;
                 running: root.game-running;
@@ -794,12 +795,12 @@ export component AppWindow inherits Window {
                 }
             }
 
-            NoticeBar {
+            Message {
                 text: root.game-running && root.page != 0 ? @tr("Deadlock is running: close it to change your mods.") : "";
             }
-            NoticeBar {
+            Message {
                 text: root.notice-text;
-                error: root.notice-error;
+                tone: root.notice-error ? Theme.ember : Theme.blue;
                 action: root.notice-action == 1 ? @tr("Undo") : root.notice-action == 2 ? @tr("Open page") : "";
                 act => { root.notice-act(); }
             }
@@ -860,95 +861,81 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.trash-open: Rectangle {
+    if root.trash-open: Modal {
         x: 0;
         y: 0;
         width: root.width;
         height: root.height;
-        background: #000000aa;
-        TouchArea {
-            clicked => {
-                root.trash-open = false;
-                keys.focus();
+        veil-closes: true;
+        dismiss => {
+            root.trash-open = false;
+            keys.focus();
+        }
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            Text {
+                text: @tr("Trash").to-uppercase();
+                color: Theme.cream;
+                font-size: Theme.text-section;
+                font-weight: 900;
+                font-family: Theme.font-family;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            ActionButton {
+                label: @tr("Close");
+                pose: 6;
+                clicked => {
+                    root.trash-open = false;
+                    keys.focus();
+                }
             }
         }
-    }
-    if root.trash-open: Rectangle {
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
-        width: min(460px, root.width - 80px);
-        height: body.preferred-height;
-        background: Theme.char;
-        border-width: 1px;
-        border-color: Theme.smoke;
-        body := VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
-            HorizontalLayout {
-                spacing: 12px;
-                Text {
-                    text: @tr("Trash").to-uppercase();
-                    color: Theme.cream;
-                    font-size: 22px;
-                    font-weight: 900;
-                    font-family: Theme.font-family;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                }
-                ActionButton {
-                    label: @tr("Close");
-                    clicked => {
-                        root.trash-open = false;
-                        keys.focus();
-                    }
-                }
-            }
-            if root.trash.length == 0: Text {
-                text: @tr("Trash is empty.");
-                color: Theme.mute;
-                font-size: 14px;
-                font-family: Theme.font-family;
-            }
-            if root.trash.length > 0: SmoothFlick {
-                height: min(360px, trash-list.preferred-height);
-                content-height: trash-list.preferred-height;
-                trash-list := VerticalLayout {
-                    spacing: 8px;
-                    for row in root.trash: Rectangle {
-                        height: 46px;
-                        background: Theme.ash;
-                        HorizontalLayout {
-                            padding-left: 14px;
-                            padding-right: 8px;
-                            spacing: 10px;
-                            Text {
-                                text: row.name;
-                                color: Theme.cream;
-                                font-size: 14px;
-                                font-weight: 700;
-                                font-family: Theme.font-family;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                overflow: elide;
-                            }
-                            ActionButton {
-                                y: (parent.height - self.height) / 2;
-                                label: @tr("Restore");
-                                clicked => {
-                                    root.restore(row.id);
-                                }
+        if root.trash.length == 0: Text {
+            text: @tr("Trash is empty.");
+            color: Theme.mute;
+            font-size: Theme.text-body;
+            font-family: Theme.font-family;
+        }
+        if root.trash.length > 0: SmoothFlick {
+            height: min(360px, trash-list.preferred-height);
+            content-height: trash-list.preferred-height;
+            trash-list := VerticalLayout {
+                spacing: Theme.space-s;
+                for row in root.trash: Rectangle {
+                    height: 46px;
+                    background: Theme.ash;
+                    HorizontalLayout {
+                        padding-left: Theme.space-m;
+                        padding-right: Theme.space-s;
+                        spacing: Theme.space-s;
+                        Text {
+                            text: row.name;
+                            color: Theme.cream;
+                            font-size: Theme.text-body;
+                            font-weight: 700;
+                            font-family: Theme.font-family;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                        }
+                        ActionButton {
+                            y: (parent.height - self.height) / 2;
+                            label: @tr("Restore");
+                            clicked => {
+                                root.restore(row.id);
                             }
                         }
                     }
                 }
             }
-            Text {
-                text: @tr("Removed mods stay here for 7 days.");
-                color: Theme.mute;
-                font-size: 12px;
-                font-family: Theme.font-family;
-                wrap: word-wrap;
-            }
+        }
+        Text {
+            text: @tr("Removed mods stay here for 7 days.");
+            color: Theme.mute;
+            font-size: Theme.text-label;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
         }
     }
 
@@ -999,69 +986,60 @@ export component AppWindow inherits Window {
         // Bottom right, above the notice bars that are showing.
         property <int> bars: (root.notice-text != "" ? 1 : 0) + (root.game-running && root.page != 0 ? 1 : 0);
         x: root.width - self.width - 24px;
-        y: root.height - self.height - 24px - self.bars * 46px;
-        animate y { duration: 200ms; easing: ease-out; }
+        y: root.height - self.height - 24px - self.bars * 54px;
+        animate y { duration: Theme.base; easing: Theme.ease; }
         rows: root.downloads;
         cancel(name) => { root.store-cancel(name); }
     }
 
-    if root.whats-new != "": Rectangle {
+    if root.whats-new != "": Modal {
         x: 0;
         y: 0;
-        width: parent.width;
-        height: parent.height;
-        background: #000000aa;
-    }
-    if root.whats-new != "": Rectangle {
-        x: (root.width - self.width) / 2;
-        y: max(36px, (root.height - self.height) / 2);
-        width: min(600px, root.width - 80px);
-        height: notes-body.preferred-height;
-        background: Theme.char;
-        border-width: 1px;
-        border-color: Theme.smoke;
+        width: root.width;
+        height: root.height;
+        panel-width: 600px;
+        dismiss => {
+            root.whats-new-done();
+            keys.focus();
+        }
 
-        notes-body := VerticalLayout {
-            padding: 24px;
-            spacing: 14px;
+        Text {
+            text: @tr("What's new");
+            color: Theme.cream;
+            font-size: Theme.text-section;
+            font-weight: 900;
+            font-family: Theme.font-family;
+        }
 
-            Text {
-                text: @tr("What's new");
-                color: Theme.cream;
-                font-size: 24px;
-                font-weight: 900;
-                font-family: Theme.font-family;
-            }
+        notes-view := ScrollView {
+            height: min(340px, max(120px, root.height - 280px));
 
-            notes-view := ScrollView {
-                height: min(340px, max(120px, root.height - 280px));
+            VerticalLayout {
+                width: notes-view.visible-width;
+                padding-right: Theme.space-m;
+                alignment: start;
 
-                VerticalLayout {
-                    width: notes-view.visible-width;
-                    padding-right: 12px;
-                    alignment: start;
-
-                    Text {
-                        text: root.whats-new;
-                        color: Theme.cream;
-                        font-size: 14px;
-                        font-family: Theme.font-family;
-                        wrap: word-wrap;
-                        horizontal-stretch: 1;
-                    }
+                Text {
+                    text: root.whats-new;
+                    color: Theme.cream;
+                    font-size: Theme.text-body;
+                    font-family: Theme.font-family;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
                 }
             }
+        }
 
-            HorizontalLayout {
-                alignment: end;
+        HorizontalLayout {
+            alignment: end;
 
-                ActionButton {
-                    label: @tr("Got it");
-                    primary: true;
-                    clicked => {
-                        root.whats-new-done();
-                        keys.focus();
-                    }
+            ActionButton {
+                label: @tr("Got it");
+                pose: 0;
+                primary: true;
+                clicked => {
+                    root.whats-new-done();
+                    keys.focus();
                 }
             }
         }
@@ -1162,54 +1140,41 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.library-broken: Rectangle {
+    if root.library-broken: Modal {
         x: 0;
         y: 0;
         width: root.width;
         height: root.height;
-        background: #000000aa;
-        TouchArea {
-            clicked => {}
+        panel-width: 500px;
+        escape: false;
+        Text {
+            text: @tr("Your mod list could not be read").to-uppercase();
+            color: Theme.cream;
+            font-size: Theme.text-section;
+            font-weight: 900;
+            font-family: Theme.font-family;
+            overflow: elide;
         }
-    }
-    if root.library-broken: Rectangle {
-        x: (root.width - self.width) / 2;
-        y: max(20px, (root.height - self.height) / 2);
-        width: min(500px, root.width - 80px);
-        height: broken-body.preferred-height;
-        background: Theme.char;
-        border-width: 1px;
-        border-color: Theme.smoke;
-        broken-body := VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
-            Text {
-                text: @tr("Your mod list could not be read").to-uppercase();
-                color: Theme.cream;
-                font-size: 22px;
-                font-weight: 900;
-                font-family: Theme.font-family;
-                overflow: elide;
+        Text {
+            text: @tr("The last saved list is still available. Restore it to keep your mods, or start with an empty list. Your mod files are kept either way.");
+            color: Theme.mute;
+            font-size: Theme.text-body;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: Theme.space-s;
+            ActionButton {
+                label: @tr("Start empty");
+                pose: 6;
+                clicked => { root.start-empty-library(); }
             }
-            Text {
-                text: @tr("The last saved list is still available. Restore it to keep your mods, or start with an empty list. Your mod files are kept either way.");
-                color: Theme.mute;
-                font-size: 14px;
-                font-family: Theme.font-family;
-                wrap: word-wrap;
-            }
-            HorizontalLayout {
-                alignment: end;
-                spacing: 10px;
-                ActionButton {
-                    label: @tr("Start empty");
-                    clicked => { root.start-empty-library(); }
-                }
-                ActionButton {
-                    label: @tr("Restore my last list");
-                    primary: true;
-                    clicked => { root.restore-library(); }
-                }
+            ActionButton {
+                label: @tr("Restore my last list");
+                pose: 0;
+                primary: true;
+                clicked => { root.restore-library(); }
             }
         }
     }

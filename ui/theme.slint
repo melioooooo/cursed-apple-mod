@@ -1,5 +1,6 @@
 // « La planque »: coal flats, cream paper, blue for action. Shapes are
 // slightly tilted rectangles (see Tilt in widgets.slint), never rounded.
+// The rules are in docs/DESIGN.md.
 export global Theme {
     // Palette
     out property <color> coal: #100e0e;
@@ -18,29 +19,58 @@ export global Theme {
     out property <color> paper-tile: #f3e7cf;
     out property <color> paper-rule: #b9a983;
 
-    // Older names, kept while every page moves to the new palette.
-    out property <color> background: coal;
-    out property <color> panel: char;
-    out property <color> solid: char;
-    out property <color> raised: ash;
-    out property <color> ink: cream;
-    out property <color> muted: mute;
-    out property <color> rule: smoke;
-    out property <color> accent: blue;
-    out property <color> accent-2: cyan;
-    out property <color> danger: ember;
+    // Text on dark surfaces that passes 4.5:1 where the plain
+    // colour does not (ember on smoke is 4.0).
+    out property <color> ember-ink: #ff9068;
+    // Hover fill of a secondary button: cream, ember-ink and black pass on it.
+    out property <color> smoke-lit: #46403a;
 
-    // Tilt of shapes, in degrees: long bars barely, small buttons a bit more.
+    // One veil behind every modal: the page behind is not readable.
+    out property <color> scrim: #100e0ef0;
+    // Torn paper: the shadow under a scrap and its folds.
+    out property <color> paper-shadow: #00000055;
+    out property <color> paper-light: #ffffff2e;
+    out property <color> paper-fold: #0000001f;
+    out property <color> paper-fold-deep: #00000033;
+    // The tape on a snapshot.
+    out property <color> tape: #4d9de0cc;
+
+    // Tilt of shapes, in degrees. Bars (notices, sidebar block) barely lean.
     out property <float> tilt-bar: -0.7;
-    out property <float> tilt-button: -2;
+    // Every button, chip and switch has its own lean, picked from this small
+    // set by `pose(seed)`: the same control keeps the same angle on every run.
+    out property <[float]> poses: [-2, -1.4, -2.6, -1, -1.8, 1.2, -2.3];
+    pure public function pose(seed: int) -> float {
+        return poses[mod(abs(seed), 7)];
+    }
 
     out property <length> hairline: 1px;
-    out property <length> radius: 0px;
-    out property <length> space-s: 6px;
+
+    // Spacing, 4 px steps up to 16, then 24 / 32 / 48.
+    out property <length> space-xs: 4px;
+    out property <length> space-s: 8px;
     out property <length> space-m: 12px;
-    out property <length> space-l: 24px;
-    out property <length> font-body: 14px;
-    out property <length> font-title: 28px;
+    out property <length> space-l: 16px;
+    out property <length> space-xl: 24px;
+    out property <length> space-xxl: 32px;
+    out property <length> space-xxxl: 48px;
+
+    // Text: label (never under 11), body, lede, section title, page title (Task 4), hero.
+    out property <length> text-label: 11px;
+    out property <length> text-body: 13px;
+    out property <length> text-lede: 16px;
+    out property <length> text-section: 22px;
+    out property <length> text-title: 30px;
+    out property <length> text-hero: 52px;
+    out property <length> track-label: 0.8px;
+    out property <length> track-title: 1px;
+
+    // Motion: three durations, one easing. Nothing moves at rest.
+    out property <duration> fast: 140ms;
+    out property <duration> base: 220ms;
+    out property <duration> slow: 320ms;
+    out property <easing> ease: ease-out;
+
     // Read from the player's Deadlock install at launch (src/assets.rs);
     // when missing, Slint falls back to the system font.
     out property <string> font-family: "Reaver";
@@ -51,6 +81,7 @@ export global Theme {
 /// names of people and pass through.
 export global StopName {
     pure public function of(label: string) -> string {
+        if (label == "Off") { return @tr("Off"); }
         if (label == "Pretty") { return @tr("Pretty"); }
         if (label == "Balanced") { return @tr("Balanced"); }
         if (label == "Lean") { return @tr("Lean"); }

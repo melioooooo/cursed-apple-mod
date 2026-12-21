@@ -1,6 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, FadeImage, Icon, Pip, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
-import { Alert } from "home.slint";
+import { ActionButton, Chip, FadeImage, Icon, Message, Pip, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
 
 export struct ModRow {
     id: string,
@@ -46,7 +45,7 @@ component HeroPortrait inherits Rectangle {
     height: 48px;
     background: Theme.ash;
     opacity: root.current || touch.has-hover || root.tile.kinds.length > 0 ? 1 : 0.45;
-    animate opacity { duration: 150ms; easing: ease-out; }
+    animate opacity { duration: Theme.fast; easing: Theme.ease; }
 
     if root.tile.mini.width > 0: Image {
         width: parent.width;
@@ -56,7 +55,7 @@ component HeroPortrait inherits Rectangle {
     if root.tile.mini.width == 0: Text {
         text: root.tile.name.to-uppercase();
         color: Theme.mute;
-        font-size: 9px;
+        font-size: Theme.text-label;
         font-weight: 800;
         font-family: Theme.font-family;
         wrap: word-wrap;
@@ -76,43 +75,7 @@ component HeroPortrait inherits Rectangle {
     Rectangle {
         border-width: root.current ? 3px : 1px;
         border-color: root.current ? Theme.blue : touch.has-hover ? Theme.mute : Theme.smoke;
-        animate border-color { duration: 150ms; easing: ease-out; }
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
-/// "All heroes" / "No hero": wide buttons under the grid.
-component GroupButton inherits Rectangle {
-    in property <string> label;
-    in property <bool> current;
-    callback clicked;
-    height: 40px;
-    Tilt {
-        angle: Theme.tilt-bar * 2;
-        paint: root.current ? Theme.blue : touch.has-hover ? Theme.smoke : Theme.ash;
-        animate paint { duration: 150ms; easing: ease-out; }
-    }
-    HorizontalLayout {
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 8px;
-        Text {
-            text: root.label.to-uppercase();
-            color: root.current ? Theme.black : Theme.cream;
-            font-size: 12px;
-            font-weight: 800;
-            letter-spacing: 0.8px;
-            font-family: Theme.font-family;
-            vertical-alignment: center;
-            horizontal-stretch: 1;
-            overflow: elide;
-        }
-        @children
+        animate border-color { duration: Theme.fast; easing: Theme.ease; }
     }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -136,7 +99,7 @@ component ModLine inherits Rectangle {
     Tilt {
         angle: Theme.tilt-bar;
         paint: touch.has-hover ? Theme.ash : Theme.char;
-        animate paint { duration: 150ms; easing: ease-out; }
+        animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -145,9 +108,9 @@ component ModLine inherits Rectangle {
         }
     }
     HorizontalLayout {
-        padding-left: 22px;
-        padding-right: 28px;
-        spacing: 16px;
+        padding-left: Theme.space-xl;
+        padding-right: Theme.space-xl;
+        spacing: Theme.space-l;
         Rectangle {
             y: (parent.height - self.height) / 2;
             width: root.compact ? 54px : 96px;
@@ -173,31 +136,31 @@ component ModLine inherits Rectangle {
             }
             // Switched off mods fade into the background.
             Rectangle {
-                background: root.entry.enabled ? transparent : #100e0ea0;
-                animate background { duration: 200ms; easing: ease-out; }
+                background: root.entry.enabled ? transparent : Theme.scrim.transparentize(0.35);
+                animate background { duration: Theme.base; easing: Theme.ease; }
             }
         }
         VerticalLayout {
             alignment: center;
-            spacing: 3px;
+            spacing: Theme.space-xs;
             horizontal-stretch: 1;
             HorizontalLayout {
-                spacing: 10px;
+                spacing: Theme.space-s;
                 Text {
                     text: root.entry.name.to-uppercase();
                     color: root.entry.enabled ? Theme.cream : Theme.mute;
-                    font-size: 16px;
+                    font-size: Theme.text-lede;
                     font-weight: 900;
                     font-family: Theme.font-family;
                     overflow: elide;
-                    animate color { duration: 200ms; easing: ease-out; }
+                    animate color { duration: Theme.base; easing: Theme.ease; }
                 }
                 if !root.compact: Text {
                     text: Kinds.one(root.entry.kind).to-uppercase();
                     color: Kinds.color(root.entry.kind);
-                    font-size: 10px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: 1px;
+                    letter-spacing: Theme.track-title;
                     font-family: Theme.font-family;
                     vertical-alignment: center;
                     horizontal-stretch: 0;
@@ -214,7 +177,7 @@ component ModLine inherits Rectangle {
                     : root.entry.enabled ? @tr("On") : @tr("Off");
                 color: root.entry.update ? Theme.yellow
                     : root.entry.beaten-by != "" ? Theme.ember : Theme.mute;
-                font-size: 14px;
+                font-size: Theme.text-body;
                 font-family: Theme.font-family;
                 overflow: elide;
             }
@@ -240,6 +203,7 @@ component ModLine inherits Rectangle {
         }
         Switch {
             y: (parent.height - self.height) / 2;
+            pose: root.entry.name.character-count;
             checked: root.entry.enabled;
             toggled => {
                 root.toggle();
@@ -305,17 +269,17 @@ export component LibraryPage inherits Rectangle {
             width: root.panel;
             content-height: left.preferred-height;
             left := VerticalLayout {
-                padding-left: 24px;
-                padding-right: 16px;
-                padding-top: 30px;
-                padding-bottom: 24px;
-                spacing: 10px;
+                padding-left: Theme.space-xl;
+                padding-right: Theme.space-l;
+                padding-top: Theme.space-xxl;
+                padding-bottom: Theme.space-xl;
+                spacing: Theme.space-s;
                 alignment: start;
 
                 Text {
                     text: @tr("Choose a hero").to-uppercase();
                     color: Theme.mute;
-                    font-size: 20px;
+                    font-size: Theme.text-section;
                     font-weight: 900;
                     font-family: Theme.font-family;
                 }
@@ -332,23 +296,20 @@ export component LibraryPage inherits Rectangle {
                     }
                 }
                 VerticalLayout {
-                    spacing: 8px;
-                    GroupButton {
+                    spacing: Theme.space-s;
+                    Chip {
+                        wide: true;
+                        tint: Theme.blue;
                         label: @tr("All heroes");
+                        count: "" + root.all-count;
                         current: root.hero == "";
                         clicked => {
                             root.filter("hero", "");
                         }
-                        Text {
-                            text: root.all-count;
-                            color: root.hero == "" ? Theme.black : Theme.cream;
-                            font-size: 12px;
-                            font-weight: 900;
-                            font-family: Theme.font-family;
-                            vertical-alignment: center;
-                        }
                     }
-                    GroupButton {
+                    Chip {
+                        wide: true;
+                        tint: Theme.blue;
                         label: @tr("No hero");
                         current: root.hero == "misc";
                         clicked => {
@@ -366,7 +327,7 @@ export component LibraryPage inherits Rectangle {
                 if !root.has-game: Text {
                     text: @tr("No Deadlock folder yet — set it in Settings to enable mods.");
                     color: Theme.ember;
-                    font-size: 13px;
+                    font-size: Theme.text-body;
                     font-family: Theme.font-family;
                     wrap: word-wrap;
                 }
@@ -375,14 +336,14 @@ export component LibraryPage inherits Rectangle {
 
         // The picked hero and its mods.
         VerticalLayout {
-            padding-left: 28px;
-            padding-right: 36px;
-            padding-top: 26px;
-            padding-bottom: 20px;
-            spacing: 18px;
+            padding-left: Theme.space-xl;
+            padding-right: Theme.space-xxl;
+            padding-top: Theme.space-xl;
+            padding-bottom: Theme.space-l;
+            spacing: Theme.space-l;
 
             HorizontalLayout {
-                spacing: 10px;
+                spacing: Theme.space-s;
                 TextField {
                     horizontal-stretch: 1;
                     focus-token: root.focus-search;
@@ -411,7 +372,7 @@ export component LibraryPage inherits Rectangle {
                         height: parent.height;
                         text: @tr("Trash ({})", root.trash.length);
                         color: trash-touch.has-hover ? Theme.cream : Theme.link;
-                        font-size: 12px;
+                        font-size: Theme.text-label;
                         font-weight: 800;
                         font-family: Theme.font-family;
                         vertical-alignment: center;
@@ -428,7 +389,7 @@ export component LibraryPage inherits Rectangle {
             }
 
             HorizontalLayout {
-                spacing: 24px;
+                spacing: Theme.space-xl;
                 height: root.picked-hero && root.card.width > 0 ? 220px : 110px;
                 if root.picked-hero && root.card.width > 0: Rectangle {
                     width: 136px;
@@ -448,7 +409,7 @@ export component LibraryPage inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: end;
-                    spacing: 14px;
+                    spacing: Theme.space-m;
                     if root.picked-hero && root.name-art.width > 0: Rectangle {
                         height: 104px;
                         // Same hard drop shadow as the typed name.
@@ -478,7 +439,7 @@ export component LibraryPage inherits Rectangle {
                         }
                     }
                     HorizontalLayout {
-                        spacing: 8px;
+                        spacing: Theme.space-s;
                         alignment: start;
                         for t in root.tags: Rectangle {
                             width: tag.preferred-width;
@@ -487,9 +448,9 @@ export component LibraryPage inherits Rectangle {
                                 paint: Kinds.color(t.id);
                             }
                             tag := HorizontalLayout {
-                                padding-left: 14px;
-                                padding-right: 16px;
-                                spacing: 7px;
+                                padding-left: Theme.space-m;
+                                padding-right: Theme.space-l;
+                                spacing: Theme.space-s;
                                 Icon {
                                     y: (parent.height - self.height) / 2;
                                     source: Kinds.icon(t.id);
@@ -499,9 +460,9 @@ export component LibraryPage inherits Rectangle {
                                 Text {
                                     text: (t.n + " " + (t.n > 1 ? Kinds.name(t.id) : Kinds.one(t.id))).to-uppercase();
                                     color: Theme.black;
-                                    font-size: 11px;
+                                    font-size: Theme.text-label;
                                     font-weight: 800;
-                                    letter-spacing: 0.8px;
+                                    letter-spacing: Theme.track-label;
                                     font-family: Theme.font-family;
                                     vertical-alignment: center;
                                 }
@@ -514,9 +475,9 @@ export component LibraryPage inherits Rectangle {
                             active := Text {
                                 text: @tr("{n} active" | "{n} active" % root.on).to-uppercase();
                                 color: Theme.cyan;
-                                font-size: 11px;
+                                font-size: Theme.text-label;
                                 font-weight: 800;
-                                letter-spacing: 0.8px;
+                                letter-spacing: Theme.track-label;
                                 font-family: Theme.font-family;
                             }
                         }
@@ -524,25 +485,27 @@ export component LibraryPage inherits Rectangle {
                 }
             }
 
-            if root.updates-auto > 0: Alert {
+            if root.updates-auto > 0: Message {
                 text: @tr("{n} mod has an update." | "{n} mods have an update." % root.updates-auto);
                 tone: Theme.yellow;
+                size: Theme.text-lede;
                 action: @tr("Update all");
                 act => { root.update-all(); }
             }
-            if root.updates-choose > 0: Alert {
+            if root.updates-choose > 0: Message {
                 text: @tr("{n} mod needs you to choose a new version." | "{n} mods need you to choose a new version." % root.updates-choose);
                 tone: Theme.yellow;
+                size: Theme.text-lede;
                 action: "";
                 act => { }
             }
 
             VerticalLayout {
-                spacing: 8px;
+                spacing: Theme.space-s;
                 // Type filters: one row when it fits, else two, and icons
                 // alone only when even two rows of names would not fit.
                 HorizontalLayout {
-                    spacing: 6px;
+                    spacing: Theme.space-xs;
                     alignment: start;
                     for k[i] in root.split-kinds ? Kinds.all-first : Kinds.all: Chip {
                         label: root.compact ? "" : Kinds.name(k);
@@ -551,14 +514,14 @@ export component LibraryPage inherits Rectangle {
                         tint: Kinds.color(k);
                         current: root.kind == k;
                         opacity: root.kind == "" || root.kind == k ? 1 : 0.5;
-                        animate opacity { duration: 150ms; easing: ease-out; }
+                        animate opacity { duration: Theme.fast; easing: Theme.ease; }
                         clicked => {
                             root.filter("kind", root.kind == k ? "" : k);
                         }
                     }
                 }
                 if root.split-kinds: HorizontalLayout {
-                    spacing: 6px;
+                    spacing: Theme.space-xs;
                     alignment: start;
                     for k in Kinds.all-rest: Chip {
                         label: root.compact ? "" : Kinds.name(k);
@@ -567,14 +530,14 @@ export component LibraryPage inherits Rectangle {
                         tint: Kinds.color(k);
                         current: root.kind == k;
                         opacity: root.kind == "" || root.kind == k ? 1 : 0.5;
-                        animate opacity { duration: 150ms; easing: ease-out; }
+                        animate opacity { duration: Theme.fast; easing: Theme.ease; }
                         clicked => {
                             root.filter("kind", root.kind == k ? "" : k);
                         }
                     }
                 }
                 HorizontalLayout {
-                    spacing: 6px;
+                    spacing: Theme.space-xs;
                     alignment: start;
                     for s[i] in [
                         { id: "", label: @tr("All") },
@@ -597,7 +560,7 @@ export component LibraryPage inherits Rectangle {
                 content-height: list.preferred-height;
                 list := VerticalLayout {
                     alignment: start;
-                    spacing: 7px;
+                    spacing: Theme.space-s;
                     for row in root.rows: ModLine {
                         entry: row;
                         show-hero: !root.picked-hero;
@@ -620,14 +583,14 @@ export component LibraryPage inherits Rectangle {
                                 : root.picked-hero ? @tr("No mod for this hero with these filters.")
                                 : @tr("No mod matches these filters.");
                             color: Theme.mute;
-                            font-size: 16px;
+                            font-size: Theme.text-lede;
                             font-family: Theme.font-family;
                             wrap: word-wrap;
                             vertical-alignment: center;
                         }
                     }
                     HorizontalLayout {
-                        padding-top: 6px;
+                        padding-top: Theme.space-xs;
                         alignment: start;
                         ActionButton {
                             label: root.picked-hero ? @tr("Find mods for {}", root.hero-name) : @tr("Find mods");

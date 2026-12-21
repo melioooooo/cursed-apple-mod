@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, CrumpledPaper, FadeImage, Icon, Pip, SmoothFlick, TextField, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Chip, CrumpledPaper, FadeImage, Hit, Icon, Message, Panel, Pip, SmoothFlick, TextField, Tilt, TitleTag } from "widgets.slint";
 import { HeroTile } from "library.slint";
 
 export struct StoreCard {
@@ -44,7 +44,7 @@ component Tile inherits Rectangle {
     callback clicked;
 
     property <float> enter: 0;
-    animate enter { duration: 280ms; delay: root.order * 28ms; easing: ease-out; }
+    animate enter { duration: Theme.slow; delay: root.order * 28ms; easing: Theme.ease; }
     init => { self.enter = 1; }
 
     // Hover lifts the paper off a hard black shadow, as the app's titles.
@@ -64,12 +64,12 @@ component Tile inherits Rectangle {
         background: Theme.paper-tile;
         border-width: 1px;
         border-color: touch.has-hover ? Theme.black : Theme.paper-rule;
-        animate x, y { duration: 160ms; easing: ease-out; }
-        animate border-color { duration: 140ms; easing: ease-out; }
+        animate x, y { duration: Theme.fast; easing: Theme.ease; }
+        animate border-color { duration: Theme.fast; easing: Theme.ease; }
 
         VerticalLayout {
-            padding: 6px;
-            spacing: 4px;
+            padding: Theme.space-xs;
+            spacing: Theme.space-xs;
         Rectangle {
             height: (root.width - 12px) * 9 / 16;
             background: Kinds.color(root.card.kind).darker(0.4);
@@ -100,9 +100,9 @@ component Tile inherits Rectangle {
                 done := Text {
                     text: @tr("Installed").to-uppercase();
                     color: Theme.black;
-                    font-size: 10px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: 0.8px;
+                    letter-spacing: Theme.track-label;
                     font-family: Theme.font-family;
                 }
             }
@@ -115,9 +115,9 @@ component Tile inherits Rectangle {
                     paint: Theme.black;
                 }
                 stat := HorizontalLayout {
-                    padding-left: 10px;
-                    padding-right: 10px;
-                    spacing: 4px;
+                    padding-left: Theme.space-s;
+                    padding-right: Theme.space-s;
+                    spacing: Theme.space-xs;
                     Icon {
                         y: (parent.height - self.height) / 2;
                         source: root.card.stat-downloads ? @image-url("icons/dl.svg") : @image-url("icons/qol.svg");
@@ -127,7 +127,7 @@ component Tile inherits Rectangle {
                     Text {
                         text: root.card.stat;
                         color: Theme.cyan;
-                        font-size: 12px;
+                        font-size: Theme.text-label;
                         font-weight: 900;
                         font-family: Theme.font-family;
                         vertical-alignment: center;
@@ -138,7 +138,7 @@ component Tile inherits Rectangle {
         Text {
             text: root.card.name.to-uppercase();
             color: Theme.black;
-            font-size: 13px;
+            font-size: Theme.text-body;
             font-weight: 800;
             font-family: Theme.font-family;
             overflow: elide;
@@ -146,40 +146,13 @@ component Tile inherits Rectangle {
         Text {
             text: root.card.author != "" ? @tr("by {}", root.card.author) : root.card.category;
             color: Theme.smoke;
-            font-size: 12px;
+            font-size: Theme.text-label;
             font-family: Theme.font-family;
             overflow: elide;
         }
         }
     }
 
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
-    }
-}
-
-/// Dark chip on the paper: filters and sorts.
-component PaperChip inherits Rectangle {
-    in property <string> label;
-    in property <bool> current;
-    callback clicked;
-    height: 30px;
-    width: text.preferred-width + 26px;
-    background: root.current ? Theme.char : touch.has-hover ? Theme.paper-tile : transparent;
-    border-width: root.current ? 0 : 1px;
-    border-color: Theme.paper-rule;
-    animate background { duration: 140ms; easing: ease-out; }
-    text := Text {
-        text: root.label.to-uppercase();
-        color: root.current ? Theme.cream : Theme.smoke;
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: 0.8px;
-        font-family: Theme.font-family;
-    }
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => {
@@ -197,7 +170,7 @@ export component DownloadDock inherits Rectangle {
     callback cancel(string);
 
     property <float> shown: 0;
-    animate shown { duration: 240ms; easing: ease-out; }
+    animate shown { duration: Theme.base; easing: Theme.ease; }
     init => { self.shown = 1; }
 
     width: 340px;
@@ -209,30 +182,26 @@ export component DownloadDock inherits Rectangle {
         y: 5px;
         background: Theme.black;
     }
-    Rectangle {
-        background: Theme.char;
-        border-width: 1px;
-        border-color: Theme.smoke;
-    }
+    Panel { }
     list := VerticalLayout {
-        padding: 14px;
-        spacing: 10px;
+        padding: Theme.space-m;
+        spacing: Theme.space-s;
         Text {
             text: @tr("Downloads").to-uppercase();
             color: Theme.mute;
-            font-size: 11px;
+            font-size: Theme.text-label;
             font-weight: 800;
-            letter-spacing: 1px;
+            letter-spacing: Theme.track-title;
             font-family: Theme.font-family;
         }
         for d in root.rows: VerticalLayout {
-            spacing: 5px;
+            spacing: Theme.space-xs;
             HorizontalLayout {
-                spacing: 10px;
+                spacing: Theme.space-s;
                 Text {
                     text: d.name;
                     color: d.error != "" ? Theme.ember : Theme.cream;
-                    font-size: 13px;
+                    font-size: Theme.text-body;
                     font-weight: 700;
                     font-family: Theme.font-family;
                     overflow: elide;
@@ -242,7 +211,7 @@ export component DownloadDock inherits Rectangle {
                 if d.error == "": Text {
                     text: round(clamp(d.done, 0, 1) * 100) + " %";
                     color: Theme.mute;
-                    font-size: 12px;
+                    font-size: Theme.text-label;
                     font-family: Theme.font-family;
                     vertical-alignment: center;
                 }
@@ -269,13 +238,13 @@ export component DownloadDock inherits Rectangle {
                     x: 0;
                     width: parent.width * clamp(d.done, 0, 1);
                     background: Theme.blue;
-                    animate width { duration: 200ms; easing: linear; }
+                    animate width { duration: Theme.base; easing: linear; }
                 }
             }
             if d.error != "": Text {
                 text: d.error;
                 color: Theme.ember;
-                font-size: 12px;
+                font-size: Theme.text-label;
                 font-family: Theme.font-family;
                 wrap: word-wrap;
             }
@@ -329,20 +298,20 @@ export component StorePage inherits Rectangle {
     property <length> scrap: clamp((root.height - 44px - 35px) / 9.33, 36px, 48px);
 
     HorizontalLayout {
-        padding-top: 24px;
-        padding-bottom: 20px;
-        padding-right: 26px;
+        padding-top: Theme.space-xl;
+        padding-bottom: Theme.space-l;
+        padding-right: Theme.space-xl;
         spacing: 0px;
 
         // Type rails: scraps of crumpled paper; the open one is taller.
         VerticalLayout {
             width: 70px;
-            spacing: 5px;
+            spacing: Theme.space-xs;
             alignment: start;
             for k[idx] in ["", "skin", "audio", "ui", "qol", "model", "map", "other"]: Rectangle {
                 property <bool> on: root.kind == k;
                 height: self.on ? root.scrap * 2.33 : root.scrap;
-                animate height { duration: 220ms; easing: ease-out; }
+                animate height { duration: Theme.base; easing: Theme.ease; }
 
                 // Hover pulls the paper out of the rail and lifts the icon,
                 // a press squashes it, a pick pops it with an overshoot.
@@ -354,12 +323,12 @@ export component StorePage inherits Rectangle {
                     // Dimmed by color, never by opacity: a see-through paper
                     // shows its own shadow and facets, which flicker as it fades.
                     property <color> full: k == "" ? Theme.cream : Kinds.color(k);
-                    paint: parent.on || rail.has-hover ? self.full : self.full.mix(Theme.background, 0.84);
+                    paint: parent.on || rail.has-hover ? self.full : self.full.mix(Theme.coal, 0.84);
                     flip: mod(idx, 2) == 1;
-                    animate x { duration: 200ms; easing: ease-out; }
-                    animate y { duration: 160ms; easing: ease-out; }
-                    animate width { duration: 200ms; easing: ease-out; }
-                    animate paint { duration: 160ms; easing: ease-out; }
+                    animate x { duration: Theme.base; easing: Theme.ease; }
+                    animate y { duration: Theme.fast; easing: Theme.ease; }
+                    animate width { duration: Theme.base; easing: Theme.ease; }
+                    animate paint { duration: Theme.fast; easing: Theme.ease; }
                 }
                 Icon {
                     x: (parent.width - self.width) / 2;
@@ -367,8 +336,8 @@ export component StorePage inherits Rectangle {
                     source: k == "" ? @image-url("icons/store.svg") : Kinds.icon(k);
                     size: rail.pressed ? 18px : parent.on ? 26px : rail.has-hover ? 23px : 20px;
                     color: Theme.black;
-                    animate y { duration: 180ms; easing: ease-out; }
-                    animate size { duration: 300ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
+                    animate y { duration: Theme.base; easing: Theme.ease; }
+                    animate size { duration: Theme.slow; easing: Theme.ease; }
                 }
                 rail := TouchArea {
                     mouse-cursor: pointer;
@@ -385,16 +354,16 @@ export component StorePage inherits Rectangle {
             horizontal-stretch: 1;
             background: Theme.paper;
             VerticalLayout {
-                padding-left: 26px;
-                padding-right: 26px;
-                padding-top: 20px;
-                padding-bottom: 16px;
-                spacing: 14px;
+                padding-left: Theme.space-xl;
+                padding-right: Theme.space-xl;
+                padding-top: Theme.space-l;
+                padding-bottom: Theme.space-l;
+                spacing: Theme.space-m;
 
                 HorizontalLayout {
-                    spacing: 18px;
+                    spacing: Theme.space-l;
                     VerticalLayout {
-                        spacing: 4px;
+                        spacing: Theme.space-xs;
                         HorizontalLayout {
                             alignment: start;
                             TitleTag {
@@ -406,9 +375,9 @@ export component StorePage inherits Rectangle {
                         Text {
                             text: @tr("Mods from GameBanana").to-uppercase();
                             color: Theme.smoke;
-                            font-size: 10px;
+                            font-size: Theme.text-label;
                             font-weight: 800;
-                            letter-spacing: 2px;
+                            letter-spacing: Theme.track-title;
                             font-family: Theme.font-family;
                         }
                     }
@@ -429,7 +398,7 @@ export component StorePage inherits Rectangle {
 
                 // Filters.
                 HorizontalLayout {
-                    spacing: 10px;
+                    spacing: Theme.space-s;
                     Rectangle {
                         width: tag.preferred-width;
                         height: 34px;
@@ -437,9 +406,9 @@ export component StorePage inherits Rectangle {
                             paint: Theme.char;
                         }
                         tag := HorizontalLayout {
-                            padding-left: 14px;
-                            padding-right: 16px;
-                            spacing: 8px;
+                            padding-left: Theme.space-m;
+                            padding-right: Theme.space-l;
+                            spacing: Theme.space-s;
                             Icon {
                                 y: (parent.height - self.height) / 2;
                                 source: root.kind == "" ? @image-url("icons/store.svg") : Kinds.icon(root.kind);
@@ -449,7 +418,7 @@ export component StorePage inherits Rectangle {
                             Text {
                                 text: (root.kind == "" ? @tr("Everything") : Kinds.name(root.kind)).to-uppercase();
                                 color: Theme.cream;
-                                font-size: 14px;
+                                font-size: Theme.text-body;
                                 font-weight: 900;
                                 font-family: Theme.font-family;
                                 vertical-alignment: center;
@@ -457,14 +426,15 @@ export component StorePage inherits Rectangle {
                             if root.progress != "": Text {
                                 text: root.progress;
                                 color: Theme.mute;
-                                font-size: 12px;
+                                font-size: Theme.text-label;
                                 font-weight: 800;
                                 font-family: Theme.font-family;
                                 vertical-alignment: center;
                             }
                         }
                     }
-                    for c in root.categories: PaperChip {
+                    for c in root.categories: Chip {
+                        on-paper: true;
                         y: (parent.height - self.height) / 2;
                         label: c.name;
                         current: root.category == c.id;
@@ -474,13 +444,15 @@ export component StorePage inherits Rectangle {
                         y: (parent.height - self.height) / 2;
                         width: hero-row.preferred-width;
                         height: 30px;
-                        background: root.picker || root.hero > 0 ? Theme.char : Theme.cream;
-                        border-width: 1px;
-                        border-color: Theme.black;
+                        Tilt {
+                            y: hero-hit.down ? 1px : 0px;
+                            angle: Theme.pose(5);
+                            paint: root.picker || root.hero > 0 ? Theme.char : hero-hit.hover ? Theme.paper-tile : Theme.cream;
+                        }
                         hero-row := HorizontalLayout {
                             padding-left: root.hero > 0 ? 4px : 14px;
-                            padding-right: 14px;
-                            spacing: 8px;
+                            padding-right: Theme.space-m;
+                            spacing: Theme.space-s;
                             if root.hero > 0: Image {
                                 y: (parent.height - self.height) / 2;
                                 width: 22px;
@@ -491,9 +463,9 @@ export component StorePage inherits Rectangle {
                             Text {
                                 text: (root.hero > 0 ? root.heroes[root.hero - 1].name : @tr("All heroes")).to-uppercase();
                                 color: root.picker || root.hero > 0 ? Theme.cream : Theme.black;
-                                font-size: 11px;
+                                font-size: Theme.text-label;
                                 font-weight: 800;
-                                letter-spacing: 0.8px;
+                                letter-spacing: Theme.track-label;
                                 font-family: Theme.font-family;
                                 vertical-alignment: center;
                             }
@@ -504,9 +476,9 @@ export component StorePage inherits Rectangle {
                                 color: root.picker || root.hero > 0 ? Theme.cream : Theme.black;
                             }
                         }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.picker = !root.picker; }
+                        hero-hit := Hit {
+                            spoken: root.hero > 0 ? root.heroes[root.hero - 1].name : @tr("All heroes");
+                            activated => { root.picker = !root.picker; }
                         }
                     }
                     // Lets the page grow past this row's buttons.
@@ -514,14 +486,14 @@ export component StorePage inherits Rectangle {
                 }
 
                 HorizontalLayout {
-                    spacing: 10px;
+                    spacing: Theme.space-s;
                     Rectangle {
                         width: hide-row.preferred-width;
                         height: 30px;
                         hide-row := HorizontalLayout {
-                            padding-left: 6px;
-                            padding-right: 6px;
-                            spacing: 8px;
+                            padding-left: Theme.space-xs;
+                            padding-right: Theme.space-xs;
+                            spacing: Theme.space-s;
                             Rectangle {
                                 y: (parent.height - self.height) / 2;
                                 width: 16px;
@@ -529,23 +501,24 @@ export component StorePage inherits Rectangle {
                                 border-width: 2px;
                                 border-color: Theme.black;
                                 background: root.hide-installed ? Theme.black : transparent;
-                                animate background { duration: 120ms; easing: ease-out; }
+                                animate background { duration: Theme.fast; easing: Theme.ease; }
                             }
                             Text {
                                 text: @tr("Hide installed");
                                 color: Theme.smoke;
-                                font-size: 13px;
+                                font-size: Theme.text-body;
                                 font-family: Theme.font-family;
                                 vertical-alignment: center;
                             }
                         }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.set-hide(!root.hide-installed); }
+                        Hit {
+                            spoken: @tr("Hide installed");
+                            activated => { root.set-hide(!root.hide-installed); }
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
-                    for label[i] in [@tr("Most downloaded"), @tr("Newest"), @tr("Updated")]: PaperChip {
+                    for label[i] in [@tr("Most downloaded"), @tr("Newest"), @tr("Updated")]: Chip {
+                        on-paper: true;
                         y: (parent.height - self.height) / 2;
                         label: label;
                         current: root.sort == i && root.query == "";
@@ -553,21 +526,11 @@ export component StorePage inherits Rectangle {
                     }
                 }
 
-                if root.error != "": HorizontalLayout {
-                    spacing: 12px;
-                    Text {
-                        text: @tr("GameBanana cannot be reached. Check your connection.");
-                        color: Theme.ember.darker(0.3);
-                        font-size: 13px;
-                        font-family: Theme.font-family;
-                        wrap: word-wrap;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
-                    ActionButton {
-                        label: @tr("Retry");
-                        clicked => { root.retry(); }
-                    }
+                if root.error != "": Message {
+                    text: @tr("GameBanana cannot be reached. Check your connection.");
+                    tone: Theme.ember;
+                    action: @tr("Retry");
+                    act => { root.retry(); }
                 }
                 // Only runs while a page is on its way: no timer at rest.
                 Timer {
@@ -578,7 +541,7 @@ export component StorePage inherits Rectangle {
                 if root.loading && root.slow: Text {
                     text: @tr("GameBanana is slow to answer, still waiting…");
                     color: Theme.smoke;
-                    font-size: 13px;
+                    font-size: Theme.text-body;
                     font-family: Theme.font-family;
                 }
 
@@ -642,7 +605,7 @@ export component StorePage inherits Rectangle {
                             border-width: 1px;
                             border-color: Theme.paper-rule;
                             opacity: grid.pulse ? 0.45 : 0.9;
-                            animate opacity { duration: 320ms; easing: ease-out; }
+                            animate opacity { duration: Theme.slow; easing: Theme.ease; }
                             Rectangle {
                                 x: 6px;
                                 y: 6px;
@@ -655,19 +618,19 @@ export component StorePage inherits Rectangle {
                     if root.cards.length == 0 && root.ended && !root.loading && root.error == "": VerticalLayout {
                         y: 40px;
                         width: grid.width;
-                        spacing: 12px;
+                        spacing: Theme.space-m;
                         alignment: start;
                         Text {
                             text: @tr("Nothing on the counter").to-uppercase();
                             color: Theme.black;
-                            font-size: 24px;
+                            font-size: Theme.text-section;
                             font-weight: 900;
                             font-family: Theme.font-family;
                         }
                         Text {
                             text: @tr("Pick another type on the left, or remove the filters.");
                             color: Theme.smoke;
-                            font-size: 15px;
+                            font-size: Theme.text-lede;
                             font-family: Theme.font-family;
                         }
                         if root.filtered: HorizontalLayout {
@@ -676,13 +639,13 @@ export component StorePage inherits Rectangle {
                                 width: clear.preferred-width + 44px;
                                 height: 40px;
                                 background: clear-touch.has-hover ? Theme.ash : Theme.char;
-                                animate background { duration: 140ms; easing: ease-out; }
+                                animate background { duration: Theme.fast; easing: Theme.ease; }
                                 clear := Text {
                                     text: @tr("Remove the filters").to-uppercase();
                                     color: Theme.cream;
-                                    font-size: 12px;
+                                    font-size: Theme.text-label;
                                     font-weight: 800;
-                                    letter-spacing: 0.8px;
+                                    letter-spacing: Theme.track-label;
                                     font-family: Theme.font-family;
                                 }
                                 clear-touch := TouchArea {
@@ -698,7 +661,7 @@ export component StorePage inherits Rectangle {
                         width: grid.width;
                         text: root.loading && root.cards.length > 0 ? @tr("Loading…") : root.ended && root.cards.length > 0 ? @tr("That's all.") : "";
                         color: Theme.smoke;
-                        font-size: 12px;
+                        font-size: Theme.text-label;
                         font-family: Theme.font-family;
                         horizontal-alignment: center;
                     }
@@ -717,28 +680,28 @@ export component StorePage inherits Rectangle {
         y: 160px;
         width: min(root.width - 160px, 11 * 38px + 28px);
         height: pick.preferred-height;
-        background: Theme.char;
+        Panel { }
         TouchArea { }
         pick := VerticalLayout {
-            padding: 14px;
-            spacing: 10px;
+            padding: Theme.space-m;
+            spacing: Theme.space-s;
             property <int> per-row: max(1, floor((parent.width - 28px + 4px) / 38px));
             HorizontalLayout {
                 Text {
                     text: @tr("Heroes").to-uppercase();
                     color: Theme.mute;
-                    font-size: 11px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: 0.8px;
+                    letter-spacing: Theme.track-label;
                     font-family: Theme.font-family;
                     horizontal-stretch: 1;
                 }
                 Text {
                     text: @tr("All heroes").to-uppercase();
                     color: all-touch.has-hover ? Theme.cream : Theme.link;
-                    font-size: 11px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: 0.8px;
+                    letter-spacing: Theme.track-label;
                     font-family: Theme.font-family;
                     all-touch := TouchArea {
                         mouse-cursor: pointer;
@@ -765,7 +728,7 @@ export component StorePage inherits Rectangle {
                     if h.mini.width == 0: Text {
                         text: h.name;
                         color: Theme.mute;
-                        font-size: 8px;
+                        font-size: Theme.text-label;
                         font-family: Theme.font-family;
                         wrap: word-wrap;
                         horizontal-alignment: center;

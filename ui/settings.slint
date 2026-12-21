@@ -1,42 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Diamond, PageTitle, SectionLabel, SmoothFlick, TextField } from "widgets.slint";
-
-component LanguageOption inherits Rectangle {
-    in property <string> label;
-    in property <bool> current;
-    callback clicked;
-
-    height: 32px;
-    background: current ? Theme.panel : transparent;
-    border-radius: Theme.radius;
-
-    HorizontalLayout {
-        padding-left: Theme.space-s;
-        padding-right: Theme.space-m;
-        spacing: Theme.space-m;
-        alignment: start;
-
-        Diamond {
-            y: (parent.height - self.height) / 2;
-            size: 11px;
-            on: current;
-        }
-
-        Text {
-            text: label;
-            color: Theme.ink;
-            font-size: Theme.font-body;
-            font-family: Theme.font-family;
-            vertical-alignment: center;
-        }
-    }
-
-    TouchArea {
-        clicked => {
-            root.clicked();
-        }
-    }
-}
+import { ActionButton, Chip, PageTitle, SectionLabel, SmoothFlick, TextField } from "widgets.slint";
 
 export component SettingsPage inherits Rectangle {
     in-out property <string> game-path: "";
@@ -59,7 +22,7 @@ export component SettingsPage inherits Rectangle {
     SmoothFlick {
     content-height: max(self.height, body.preferred-height);
     body := VerticalLayout {
-        padding: Theme.space-l;
+        padding: Theme.space-xl;
         spacing: Theme.space-m;
 
         PageTitle {
@@ -82,6 +45,7 @@ export component SettingsPage inherits Rectangle {
             }
             ActionButton {
                 label: @tr("Use path");
+                pose: 1;
                 primary: true;
                 clicked => {
                     root.apply-game-path(root.game-path);
@@ -89,12 +53,14 @@ export component SettingsPage inherits Rectangle {
             }
             ActionButton {
                 label: @tr("Browse…");
+                pose: 2;
                 clicked => {
                     root.browse-game();
                 }
             }
             ActionButton {
                 label: @tr("Detect again");
+                pose: 3;
                 clicked => {
                     root.detect-game();
                 }
@@ -103,8 +69,8 @@ export component SettingsPage inherits Rectangle {
 
         Text {
             text: @tr("Leave empty to find the game through Steam. Usually: {}", root.game-hint);
-            color: Theme.muted;
-            font-size: 12px;
+            color: Theme.mute;
+            font-size: Theme.text-label;
             font-family: Theme.font-family;
             wrap: word-wrap;
         }
@@ -113,25 +79,19 @@ export component SettingsPage inherits Rectangle {
             text: @tr("LANGUAGE");
         }
 
-        LanguageOption {
-            label: @tr("System");
-            current: root.language == "system";
-            clicked => {
-                root.set-language("system");
-            }
-        }
-        LanguageOption {
-            label: @tr("English");
-            current: root.language == "en";
-            clicked => {
-                root.set-language("en");
-            }
-        }
-        LanguageOption {
-            label: @tr("Français");
-            current: root.language == "fr";
-            clicked => {
-                root.set-language("fr");
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-s;
+            for choice in [
+                { id: "system", label: @tr("System") },
+                { id: "en", label: @tr("English") },
+                { id: "fr", label: @tr("Français") },
+            ]: Chip {
+                label: choice.label;
+                current: root.language == choice.id;
+                clicked => {
+                    root.set-language(choice.id);
+                }
             }
         }
 
@@ -142,59 +102,41 @@ export component SettingsPage inherits Rectangle {
             spacing: Theme.space-m;
             Text {
                 text: "Cursed Apple's Mods " + root.version + (root.game-build != "" ? "  ·  " + @tr("Deadlock build {}", root.game-build) : "");
-                color: Theme.muted;
-                font-size: 11px;
+                color: Theme.mute;
+                font-size: Theme.text-label;
                 font-family: Theme.font-family;
                 vertical-alignment: center;
             }
             // For bug reports: what the app did and which errors it met.
             ActionButton {
                 label: @tr("Open the log");
+                pose: 2;
                 clicked => { root.open-log(); }
             }
         }
-        Rectangle {
-            height: advanced-row.preferred-height;
-            background: transparent;
-
-            advanced-row := HorizontalLayout {
-                spacing: Theme.space-s;
-                alignment: start;
-
-                Diamond {
-                    y: (parent.height - self.height) / 2;
-                    size: 10px;
-                    on: root.advanced;
-                }
-                Text {
-                    text: @tr("Advanced");
-                    color: Theme.ink;
-                    font-size: 13px;
-                    font-family: Theme.font-family;
-                    vertical-alignment: center;
-                }
-            }
-
-            TouchArea {
-                mouse-cursor: pointer;
+        HorizontalLayout {
+            alignment: start;
+            Chip {
+                label: @tr("Advanced");
+                current: root.advanced;
                 clicked => {
                     root.advanced = !root.advanced;
                 }
             }
         }
         if root.advanced: VerticalLayout {
-            spacing: 4px;
+            spacing: Theme.space-xs;
             Text {
                 text: @tr("Data: {}", root.data-path);
-                color: Theme.muted;
-                font-size: 11px;
+                color: Theme.mute;
+                font-size: Theme.text-label;
                 font-family: Theme.font-family;
                 overflow: elide;
             }
             Text {
                 text: @tr("Cache: {}", root.cache-path);
-                color: Theme.muted;
-                font-size: 11px;
+                color: Theme.mute;
+                font-size: Theme.text-label;
                 font-family: Theme.font-family;
                 overflow: elide;
             }

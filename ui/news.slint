@@ -25,11 +25,11 @@ export component Section inherits HorizontalLayout {
     in property <string> link;
     callback clicked;
     alignment: start;
-    spacing: 20px;
+    spacing: Theme.space-l;
     Text {
         text: root.title.to-uppercase();
         color: Theme.cream;
-        font-size: 22px;
+        font-size: Theme.text-section;
         font-weight: 900;
         font-family: Theme.font-family;
         vertical-alignment: bottom;
@@ -37,7 +37,7 @@ export component Section inherits HorizontalLayout {
     if root.link != "": Text {
         text: root.link;
         color: touch.has-hover ? Theme.cream : Theme.link;
-        font-size: 15px;
+        font-size: Theme.text-lede;
         font-family: Theme.font-family;
         vertical-alignment: bottom;
         touch := TouchArea {
@@ -58,7 +58,7 @@ export component DeadlockNews inherits VerticalLayout {
     max-width: NewsLook.hero-width + 24px;
     horizontal-stretch: 0;
     alignment: start;
-    spacing: 18px;
+    spacing: Theme.space-l;
     Section {
         title: root.title;
     }
@@ -69,8 +69,8 @@ export component DeadlockNews inherits VerticalLayout {
             paint: Theme.cream;
         }
         sheet := VerticalLayout {
-            padding: 12px;
-            spacing: 10px;
+            padding: Theme.space-m;
+            spacing: Theme.space-s;
             if root.latest.has-picture: Rectangle {
                 height: NewsLook.hero-height;
                 background: Theme.ash;
@@ -85,7 +85,7 @@ export component DeadlockNews inherits VerticalLayout {
             Text {
                 text: root.latest.title;
                 color: Theme.black;
-                font-size: 22px;
+                font-size: Theme.text-section;
                 font-weight: 900;
                 font-family: Theme.font-family;
                 wrap: word-wrap;
@@ -93,7 +93,7 @@ export component DeadlockNews inherits VerticalLayout {
             if root.latest.excerpt != "": Text {
                 text: root.latest.excerpt;
                 color: Theme.smoke;
-                font-size: 14px;
+                font-size: Theme.text-body;
                 font-family: Theme.font-family;
                 wrap: word-wrap;
             }
@@ -106,18 +106,18 @@ export component DeadlockNews inherits VerticalLayout {
     for item in root.rest: Rectangle {
         height: 24px;
         HorizontalLayout {
-            spacing: 14px;
+            spacing: Theme.space-m;
             Text {
                 text: @tr("{1}/{0}", item.day, item.month);
                 color: Theme.mute;
-                font-size: 14px;
+                font-size: Theme.text-body;
                 font-family: Theme.font-family;
                 vertical-alignment: center;
             }
             Text {
                 text: item.title;
                 color: line.has-hover ? Theme.link : Theme.cream;
-                font-size: 15px;
+                font-size: Theme.text-lede;
                 font-family: Theme.font-family;
                 overflow: elide;
                 vertical-alignment: center;
@@ -141,23 +141,23 @@ export component AppNotes inherits VerticalLayout {
     max-width: 520px;
     horizontal-stretch: 1;
     alignment: start;
-    spacing: 18px;
+    spacing: Theme.space-l;
     Section {
         title: root.title;
     }
     HorizontalLayout {
         alignment: start;
         TitleTag {
-            font-size: 26px;
+            font-size: Theme.text-title;
             text: "v" + root.version;
         }
     }
     VerticalLayout {
-        spacing: 8px;
+        spacing: Theme.space-s;
         for line in root.lines: Text {
             text: line;
             color: Theme.cream;
-            font-size: 15px;
+            font-size: Theme.text-lede;
             font-family: Theme.font-family;
             overflow: elide;
         }
@@ -165,7 +165,7 @@ export component AppNotes inherits VerticalLayout {
     Text {
         text: @tr("Read all");
         color: all.has-hover ? Theme.cream : Theme.link;
-        font-size: 15px;
+        font-size: Theme.text-lede;
         font-family: Theme.font-family;
         all := TouchArea {
             mouse-cursor: pointer;

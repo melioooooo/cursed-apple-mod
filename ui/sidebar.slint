@@ -30,20 +30,20 @@ component NavItem inherits Rectangle {
     Tilt {
         angle: root.angle;
         paint: root.active ? Theme.blue : root.live ? Theme.ash : transparent;
-        animate paint { duration: 150ms; easing: ease-out; }
+        animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
     // A press squashes the icon, and the page just picked pops back with an overshoot.
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 14px;
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-m;
+        spacing: Theme.space-m;
         Icon {
             y: (parent.height - self.height) / 2 + (root.card ? Labels.drop(root.angle, 24px / root.width, root.width, root.height) : 0px);
             source: root.icon;
             size: touch.pressed ? 17px : root.active || touch.has-hover ? 22px : 20px;
             color: root.active ? Theme.black : touch.has-hover ? Theme.cream : Theme.mute;
-            animate size { duration: 260ms; easing: cubic-bezier(0.34, 1.56, 0.64, 1); }
-            animate color { duration: 150ms; easing: ease-out; }
+            animate size { duration: Theme.base; easing: Theme.ease; }
+            animate color { duration: Theme.fast; easing: Theme.ease; }
         }
         if root.open && root.card: TiltLabel {
             text: root.label.to-uppercase();
@@ -55,11 +55,11 @@ component NavItem inherits Rectangle {
             accessible-role: none;
             text: root.label.to-uppercase();
             color: root.active ? Theme.black : touch.has-hover ? Theme.cream : Theme.mute;
-            animate color { duration: 150ms; easing: ease-out; }
-            font-size: 13px;
+            animate color { duration: Theme.fast; easing: Theme.ease; }
+            font-size: Theme.text-body;
             font-family: Theme.font-family;
             font-weight: 800;
-            letter-spacing: 1px;
+            letter-spacing: Theme.track-title;
             vertical-alignment: center;
             horizontal-stretch: 1;
             overflow: elide;
@@ -72,7 +72,7 @@ component NavItem inherits Rectangle {
             count := Text {
                 text: root.badge;
                 color: Theme.black;
-                font-size: 11px;
+                font-size: Theme.text-label;
                 font-weight: 900;
                 font-family: Theme.font-family;
             }
@@ -131,7 +131,7 @@ export component Sidebar inherits Rectangle {
     property <float> play-angle: !root.can-play ? Theme.tilt-bar * 2 : play-touch.has-hover ? [-4.0, 2.0, -2.6, 3.2][root.play-step] : -2.0;
 
     width: root.open ? 236px : 84px;
-    animate width { duration: 250ms; easing: ease-out; }
+    animate width { duration: Theme.base; easing: Theme.ease; }
     background: Theme.char;
     clip: true;
     // Short windows (a laptop at 125–150 %): smaller rows so Play stays in view.
@@ -150,14 +150,14 @@ export component Sidebar inherits Rectangle {
         height: flick.content-height;
         padding-top: root.tight ? 14px : 24px;
         padding-bottom: root.tight ? 14px : 22px;
-        padding-left: 16px;
-        padding-right: 16px;
-        spacing: 4px;
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-l;
+        spacing: Theme.space-xs;
 
         HorizontalLayout {
             height: 42px;
-            spacing: 12px;
-            padding-left: 6px;
+            spacing: Theme.space-m;
+            padding-left: Theme.space-xs;
             Image {
                 y: (parent.height - self.height) / 2;
                 width: self.source.width * 1px;
@@ -166,7 +166,7 @@ export component Sidebar inherits Rectangle {
             }
             if root.open: VerticalLayout {
                 alignment: center;
-                spacing: 2px;
+                spacing: Theme.space-xs;
                 Image {
                     width: self.source.width * 1px;
                     height: 24px;
@@ -175,9 +175,9 @@ export component Sidebar inherits Rectangle {
                 Text {
                     text: @tr("Mods for Deadlock").to-uppercase();
                     color: Theme.blue;
-                    font-size: 10px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: 1px;
+                    letter-spacing: Theme.track-title;
                     font-family: Theme.font-family;
                     overflow: elide;
                 }
@@ -189,7 +189,7 @@ export component Sidebar inherits Rectangle {
             height: 34px;
             HorizontalLayout {
                 padding-left: root.open ? 8px : 0px;
-                spacing: 8px;
+                spacing: Theme.space-s;
                 alignment: root.open ? start : center;
                 Icon {
                     y: (parent.height - self.height) / 2;
@@ -200,9 +200,9 @@ export component Sidebar inherits Rectangle {
                 if root.open: Text {
                     text: @tr("Collapse").to-uppercase();
                     color: fold.has-hover ? Theme.cream : Theme.mute;
-                    font-size: 11px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: 1px;
+                    letter-spacing: Theme.track-title;
                     font-family: Theme.font-family;
                     vertical-alignment: center;
                 }
@@ -243,14 +243,14 @@ export component Sidebar inherits Rectangle {
         Rectangle {
             height: 40px;
             Tilt {
-                angle: profile-touch.has-hover ? 0 : Theme.tilt-button;
-                paint: profile-touch.has-hover ? Theme.smoke.brighter(0.15) : Theme.smoke;
-                animate paint { duration: 140ms; easing: ease-out; }
+                angle: profile-touch.has-hover ? 0 : Theme.pose(4);
+                paint: profile-touch.has-hover ? Theme.smoke-lit : Theme.smoke;
+                animate paint { duration: Theme.fast; easing: Theme.ease; }
             }
             if root.open: HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 10px;
-                spacing: 8px;
+                padding-left: Theme.space-m;
+                padding-right: Theme.space-s;
+                spacing: Theme.space-s;
                 Icon {
                     y: (parent.height - self.height) / 2;
                     source: @image-url("icons/mods.svg");
@@ -260,7 +260,7 @@ export component Sidebar inherits Rectangle {
                 Text {
                     text: @tr("Profile: {}", root.profile-name);
                     color: Theme.cream;
-                    font-size: 12px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
                     font-family: Theme.font-family;
                     vertical-alignment: center;
@@ -296,26 +296,26 @@ export component Sidebar inherits Rectangle {
 
         Rectangle {
             height: root.tight ? 48px : root.open ? 62px : 52px;
-            animate height { duration: 250ms; easing: ease-out; }
+            animate height { duration: Theme.base; easing: Theme.ease; }
             // Measures the label for the card's layout; never shown.
             // A Text's minimum width is its text: 0 so the folded column can shrink.
             play-ghost := Text {
                 visible: false;
                 min-width: 0px;
                 text: @tr("Play").to-uppercase();
-                font-size: 24px;
+                font-size: Theme.text-section;
                 font-weight: 900;
                 font-family: Theme.font-family;
-                letter-spacing: 1px;
+                letter-spacing: Theme.track-title;
             }
             Tilt {
                 angle: root.play-angle;
                 paint: !root.can-play ? Theme.smoke : play-touch.has-hover ? Theme.blue.brighter(0.15) : Theme.blue;
-                animate paint { duration: 150ms; easing: ease-out; }
+                animate paint { duration: Theme.fast; easing: Theme.ease; }
             }
             HorizontalLayout {
                 alignment: center;
-                spacing: 12px;
+                spacing: Theme.space-m;
                 Icon {
                     y: (parent.height - self.height) / 2 + (root.can-play ? Labels.drop(root.play-angle, (parent.width - (play-ghost.preferred-width + 36px)) / 2 / parent.width + 10px / parent.width, parent.width, parent.height) : 0px);
                     source: @image-url("icons/play.svg");
@@ -324,7 +324,7 @@ export component Sidebar inherits Rectangle {
                 }
                 if root.open && root.can-play: TiltLabel {
                     text: @tr("Play").to-uppercase();
-                    font-size: 24px;
+                    font-size: Theme.text-section;
                     angle: root.play-angle;
                     centered: true;
                     min-width: play-ghost.preferred-width + 4px;
@@ -335,7 +335,7 @@ export component Sidebar inherits Rectangle {
                     accessible-role: none;
                     text: (root.running ? @tr("In game") : root.home-state == 0 ? @tr("Checking…") : @tr("Play")).to-uppercase();
                     color: root.can-play ? Theme.black : Theme.mute;
-                    font-size: root.running || root.home-state == 0 ? 15px : 24px;
+                    font-size: root.running || root.home-state == 0 ? Theme.text-lede : Theme.text-section;
                     font-weight: 900;
                     font-family: Theme.font-family;
                     vertical-alignment: center;
@@ -366,11 +366,11 @@ export component Sidebar inherits Rectangle {
             height: 34px;
             Tilt {
                 paint: vanilla.has-hover && !root.running ? Theme.smoke.brighter(0.2) : Theme.smoke;
-                animate paint { duration: 150ms; easing: ease-out; }
+                animate paint { duration: Theme.fast; easing: Theme.ease; }
             }
             HorizontalLayout {
                 alignment: center;
-                spacing: 8px;
+                spacing: Theme.space-s;
                 Icon {
                     y: (parent.height - self.height) / 2;
                     source: @image-url("icons/vanilla.svg");
@@ -380,9 +380,9 @@ export component Sidebar inherits Rectangle {
                 if root.open: Text {
                     text: @tr("No mods").to-uppercase();
                     color: Theme.cream;
-                    font-size: 11px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: 1px;
+                    letter-spacing: Theme.track-title;
                     font-family: Theme.font-family;
                     vertical-alignment: center;
                 }
@@ -401,11 +401,11 @@ export component Sidebar inherits Rectangle {
         // it stays as an icon: a folded sidebar must not hide an update.
         if root.update-version != "": Rectangle {
             height: root.update-state == 0 ? 40px : 48px;
-            animate height { duration: 200ms; easing: ease-out; }
+            animate height { duration: Theme.base; easing: Theme.ease; }
             Tilt {
-                angle: Theme.tilt-button;
-                paint: update-touch.has-hover && root.update-state == 0 ? Theme.smoke.brighter(0.28) : Theme.smoke;
-                animate paint { duration: 140ms; easing: ease-out; }
+                angle: Theme.pose(2);
+                paint: update-touch.has-hover && root.update-state == 0 ? Theme.smoke-lit : Theme.smoke;
+                animate paint { duration: Theme.fast; easing: Theme.ease; }
             }
             Rectangle {
                 x: 0;
@@ -419,7 +419,7 @@ export component Sidebar inherits Rectangle {
                 width: parent.width - 24px;
                 height: parent.height;
                 alignment: center;
-                spacing: 6px;
+                spacing: Theme.space-xs;
                 if !root.open && root.update-state == 0: Icon {
                     x: (parent.width - self.width) / 2 - 7px;
                     source: @image-url("icons/refresh.svg");
@@ -432,7 +432,7 @@ export component Sidebar inherits Rectangle {
                         : root.update-state == 1 ? @tr("Downloading… {} %", root.update-progress)
                         : @tr("Restarting…");
                     color: root.update-state == 0 ? Theme.link : Theme.cream;
-                    font-size: 12px;
+                    font-size: Theme.text-label;
                     font-weight: 800;
                     font-family: Theme.font-family;
                     horizontal-alignment: left;
@@ -444,7 +444,7 @@ export component Sidebar inherits Rectangle {
                     Rectangle {
                         width: parent.width * clamp(root.update-progress, 0, 100) / 100;
                         background: root.update-state == 2 ? Theme.yellow : Theme.blue;
-                        animate width { duration: 200ms; easing: linear; }
+                        animate width { duration: Theme.base; easing: linear; }
                     }
                 }
             }

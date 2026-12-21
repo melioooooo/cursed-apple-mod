@@ -23,7 +23,7 @@ export component Picture inherits Rectangle {
     in property <image> portrait;
     in property <bool> audio;
     height: Card.picture;
-    background: #0b100e;
+    background: Theme.black;
     clip: true;
 
     // Portrait or mark first; the picture fades in over them.
@@ -34,8 +34,8 @@ export component Picture inherits Rectangle {
     }
     if portrait.width == 0: Text {
         text: root.audio ? "♪" : "◆";
-        color: Theme.accent;
-        font-size: 34px;
+        color: Theme.blue;
+        font-size: Theme.text-title;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -43,52 +43,5 @@ export component Picture inherits Rectangle {
         width: Card.width;
         height: Card.picture;
         source: root.picture;
-    }
-}
-
-export component TileCard inherits Rectangle {
-    in property <PicTile> tile;
-    callback clicked;
-    width: Card.width;
-    height: Card.picture + 52px;
-    background: touch.has-hover ? Theme.raised : Theme.panel;
-    border-radius: Theme.radius;
-    border-width: Theme.hairline;
-    border-color: touch.has-hover ? Theme.accent : transparent;
-    clip: true;
-    animate background, border-color { duration: 160ms; }
-
-    VerticalLayout {
-        Picture {
-            picture: root.tile.picture;
-            portrait: root.tile.portrait;
-        }
-        VerticalLayout {
-            padding-left: 10px;
-            padding-right: 10px;
-            alignment: center;
-            spacing: 2px;
-            Text {
-                text: root.tile.name;
-                color: Theme.ink;
-                font-family: Theme.font-family;
-                font-size: 15px;
-                font-weight: 700;
-                overflow: elide;
-            }
-            Text {
-                text: root.tile.subtitle;
-                color: Theme.muted;
-                font-family: Theme.font-family;
-                font-size: 12px;
-                overflow: elide;
-            }
-        }
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
-            root.clicked();
-        }
     }
 }

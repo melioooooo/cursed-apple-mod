@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Icon, PageTitle, SectionLabel, SmoothFlick, Switch } from "widgets.slint";
+import { ActionButton, Icon, Modal, PageTitle, Panel, SectionLabel, SmoothFlick, Switch } from "widgets.slint";
 
 export component SharePage inherits Rectangle {
     in property <string> export-error: "";
@@ -17,7 +17,7 @@ export component SharePage inherits Rectangle {
     background: transparent;
 
     VerticalLayout {
-        padding: Theme.space-l;
+        padding: Theme.space-xl;
         spacing: Theme.space-m;
 
         PageTitle {
@@ -26,8 +26,8 @@ export component SharePage inherits Rectangle {
 
         Text {
             text: @tr("Your GameBanana mods and your FPS setting in one small file. Send it to a friend: their app downloads the mods again and adds your setup as a new profile. Mods from your PC stay on your disk and are not included.");
-            color: Theme.muted;
-            font-size: 13px;
+            color: Theme.mute;
+            font-size: Theme.text-body;
             font-family: Theme.font-family;
             wrap: word-wrap;
         }
@@ -37,19 +37,16 @@ export component SharePage inherits Rectangle {
             spacing: Theme.space-m;
             vertical-stretch: 0;
 
-            Rectangle {
+            Panel {
                 width: (cards.width - Theme.space-m) / 2;
-                background: Theme.panel;
-                border-width: Theme.hairline;
-                border-color: Theme.rule;
 
                 VerticalLayout {
-                    padding: Theme.space-l;
+                    padding: Theme.space-xl;
                     spacing: Theme.space-m;
                     alignment: start;
 
                     HorizontalLayout {
-                        spacing: 12px;
+                        spacing: Theme.space-m;
                         Icon {
                             y: (parent.height - self.height) / 2;
                             source: @image-url("icons/share.svg");
@@ -63,8 +60,8 @@ export component SharePage inherits Rectangle {
 
                     Text {
                         text: @tr("Your current profile is saved to a file of your choice.");
-                        color: Theme.muted;
-                        font-size: 12px;
+                        color: Theme.mute;
+                        font-size: Theme.text-label;
                         font-family: Theme.font-family;
                         wrap: word-wrap;
                     }
@@ -83,11 +80,11 @@ export component SharePage inherits Rectangle {
                     }
 
                     if root.export-done: VerticalLayout {
-                        spacing: 4px;
+                        spacing: Theme.space-xs;
                         Text {
                             text: @tr("{n} mod shared" | "{n} mods shared" % root.exported);
                             color: Theme.cream;
-                            font-size: 13px;
+                            font-size: Theme.text-body;
                             font-weight: 700;
                             font-family: Theme.font-family;
                             wrap: word-wrap;
@@ -95,7 +92,7 @@ export component SharePage inherits Rectangle {
                         if root.skipped > 0: Text {
                             text: @tr("{n} mod on your PC is not included" | "{n} mods on your PC are not included" % root.skipped);
                             color: Theme.yellow;
-                            font-size: 12px;
+                            font-size: Theme.text-label;
                             font-family: Theme.font-family;
                             wrap: word-wrap;
                         }
@@ -104,7 +101,7 @@ export component SharePage inherits Rectangle {
                     if root.export-error != "": Text {
                         text: root.export-error;
                         color: Theme.ember;
-                        font-size: 12px;
+                        font-size: Theme.text-label;
                         font-family: Theme.font-family;
                         wrap: word-wrap;
                     }
@@ -112,19 +109,18 @@ export component SharePage inherits Rectangle {
                 }
             }
 
-            Rectangle {
+            Panel {
                 width: (cards.width - Theme.space-m) / 2;
-                background: Theme.panel;
-                border-width: Theme.hairline;
-                border-color: Theme.rule;
+                // Leans the other way from its neighbour.
+                angle: -Theme.tilt-bar;
 
                 VerticalLayout {
-                    padding: Theme.space-l;
+                    padding: Theme.space-xl;
                     spacing: Theme.space-m;
                     alignment: start;
 
                     HorizontalLayout {
-                        spacing: 12px;
+                        spacing: Theme.space-m;
                         Icon {
                             y: (parent.height - self.height) / 2;
                             source: @image-url("icons/dl.svg");
@@ -138,8 +134,8 @@ export component SharePage inherits Rectangle {
 
                     Text {
                         text: @tr("Pick a file a friend sent you. Missing mods are downloaded and the setup is added as a new profile; your own profiles stay as they are.");
-                        color: Theme.muted;
-                        font-size: 12px;
+                        color: Theme.mute;
+                        font-size: Theme.text-label;
                         font-family: Theme.font-family;
                         wrap: word-wrap;
                     }
@@ -158,19 +154,20 @@ export component SharePage inherits Rectangle {
                     }
 
                     if root.busy: VerticalLayout {
-                        spacing: 8px;
+                        spacing: Theme.space-s;
                         HorizontalLayout {
-                            spacing: 10px;
+                            spacing: Theme.space-s;
                             Text {
                                 text: @tr("mod {} on {}", root.step, root.total);
                                 color: Theme.cream;
-                                font-size: 13px;
+                                font-size: Theme.text-body;
                                 font-family: Theme.font-family;
                                 vertical-alignment: center;
                                 horizontal-stretch: 1;
                             }
                             ActionButton {
                                 label: @tr("Cancel");
+                                pose: 6;
                                 clicked => {
                                     root.cancel();
                                 }
@@ -183,7 +180,7 @@ export component SharePage inherits Rectangle {
                                 x: 0;
                                 width: parent.width * clamp(root.total > 0 ? (root.step * 1.0 / root.total) : 0, 0, 1);
                                 background: Theme.blue;
-                                animate width { duration: 220ms; easing: ease-out; }
+                                animate width { duration: Theme.base; easing: Theme.ease; }
                             }
                         }
                     }
@@ -191,7 +188,7 @@ export component SharePage inherits Rectangle {
                     if root.import-error != "": Text {
                         text: root.import-error;
                         color: Theme.ember;
-                        font-size: 12px;
+                        font-size: Theme.text-label;
                         font-family: Theme.font-family;
                         wrap: word-wrap;
                     }
@@ -202,8 +199,8 @@ export component SharePage inherits Rectangle {
 
         Text {
             text: @tr("Mods are downloaded again from GameBanana on the other PC. Nothing from the game is copied.");
-            color: Theme.muted;
-            font-size: 11px;
+            color: Theme.mute;
+            font-size: Theme.text-label;
             font-family: Theme.font-family;
             wrap: word-wrap;
         }
@@ -215,98 +212,84 @@ export component SharePage inherits Rectangle {
 /// Shown after the player picks a friend's `.cursed` file, before anything
 /// is downloaded: what the file contains, and whether to take its FPS
 /// settings too (off by default, only offered when the file has some).
-export component SharePreview inherits Rectangle {
+export component SharePreview inherits Modal {
     in property <[string]> names;
     in property <bool> has-fps;
     in-out property <bool> fps-on: false;
     callback confirm();
     callback cancel();
 
-    Rectangle {
-        background: #000000aa;
-        TouchArea { }
+    dismiss => { root.cancel(); }
+    Text {
+        text: @tr("Import this setup?").to-uppercase();
+        color: Theme.cream;
+        font-size: Theme.text-section;
+        font-weight: 900;
+        font-family: Theme.font-family;
+        overflow: elide;
     }
-    Rectangle {
-        x: (root.width - self.width) / 2;
-        y: max(20px, (root.height - self.height) / 2);
-        width: min(460px, root.width - 80px);
-        height: body.preferred-height;
-        background: Theme.char;
-        border-width: 1px;
-        border-color: Theme.smoke;
-        body := VerticalLayout {
-            padding: 20px;
-            spacing: 14px;
-            Text {
-                text: @tr("Import this setup?").to-uppercase();
-                color: Theme.cream;
-                font-size: 22px;
-                font-weight: 900;
-                font-family: Theme.font-family;
-                overflow: elide;
-            }
-            Text {
-                text: @tr("{n} mod in this file" | "{n} mods in this file" % root.names.length);
-                color: Theme.mute;
-                font-size: 14px;
-                font-family: Theme.font-family;
-                wrap: word-wrap;
-            }
-            if root.names.length > 0: SmoothFlick {
-                height: min(260px, max(46px, root.height - 340px), list.preferred-height);
-                content-height: list.preferred-height;
-                list := VerticalLayout {
-                    spacing: 8px;
-                    for name in root.names: Rectangle {
-                        height: 40px;
-                        background: Theme.ash;
-                        HorizontalLayout {
-                            padding-left: 14px;
-                            padding-right: 14px;
-                            Text {
-                                text: name;
-                                color: Theme.cream;
-                                font-size: 14px;
-                                font-weight: 700;
-                                font-family: Theme.font-family;
-                                vertical-alignment: center;
-                                horizontal-stretch: 1;
-                                overflow: elide;
-                            }
-                        }
+    Text {
+        text: @tr("{n} mod in this file" | "{n} mods in this file" % root.names.length);
+        color: Theme.mute;
+        font-size: Theme.text-body;
+        font-family: Theme.font-family;
+        wrap: word-wrap;
+    }
+    if root.names.length > 0: SmoothFlick {
+        height: min(260px, max(46px, root.height - 340px), list.preferred-height);
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            spacing: Theme.space-s;
+            for name in root.names: Rectangle {
+                height: 40px;
+                background: Theme.ash;
+                HorizontalLayout {
+                    padding-left: Theme.space-m;
+                    padding-right: Theme.space-m;
+                    Text {
+                        text: name;
+                        color: Theme.cream;
+                        font-size: Theme.text-body;
+                        font-weight: 700;
+                        font-family: Theme.font-family;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
                     }
                 }
             }
-            if root.has-fps: HorizontalLayout {
-                spacing: 12px;
-                Text {
-                    text: @tr("This file also changes your FPS settings");
-                    color: Theme.cream;
-                    font-size: 13px;
-                    font-family: Theme.font-family;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    wrap: word-wrap;
-                }
-                Switch {
-                    y: (parent.height - self.height) / 2;
-                    checked: root.fps-on;
-                    toggled => { root.fps-on = !root.fps-on; }
-                }
-            }
-            HorizontalLayout {
-                alignment: end;
-                spacing: 10px;
-                ActionButton {
-                    label: @tr("Cancel");
-                    clicked => { root.cancel(); }
-                }
-                ActionButton {
-                    label: @tr("Import");
-                    primary: true;
-                    clicked => { root.confirm(); }
-                }
-            }
+        }
+    }
+    if root.has-fps: HorizontalLayout {
+        spacing: Theme.space-m;
+        Text {
+            text: @tr("This file also changes your FPS settings");
+            color: Theme.cream;
+            font-size: Theme.text-body;
+            font-family: Theme.font-family;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+        Switch {
+            y: (parent.height - self.height) / 2;
+            checked: root.fps-on;
+            toggled => { root.fps-on = !root.fps-on; }
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-s;
+        ActionButton {
+            label: @tr("Cancel");
+            pose: 6;
+            clicked => { root.cancel(); }
+        }
+        ActionButton {
+            label: @tr("Import");
+            pose: 1;
+            primary: true;
+            clicked => { root.confirm(); }
         }
     }
 }

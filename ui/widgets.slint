@@ -4,7 +4,7 @@ import { Theme, Kinds } from "theme.slint";
 /// renderer cannot rotate elements, so the shape is a path and whatever sits
 /// on it (text, icons) stays straight.
 export component Tilt inherits Path {
-    in property <float> angle: Theme.tilt-button;
+    in property <float> angle: Theme.pose(0);
     in property <brush> paint: Theme.blue;
     property <float> w: max(1, self.width / 1px);
     property <float> h: max(1, self.height / 1px);
@@ -46,7 +46,7 @@ export global Labels {
 /// (A bare Image would size the box from its own picture: a binding loop.)
 export component TiltLabel inherits Rectangle {
     in property <string> text;
-    in property <length> font-size: 13px;
+    in property <length> font-size: Theme.text-body;
     in property <float> angle;
     in property <bool> centered: false;
     in property <color> ink: Theme.black;
@@ -106,7 +106,7 @@ export component CrumpledPaper inherits Rectangle {
         y: 3px;
         width: parent.width - 2px;
         height: parent.height - 3px;
-        tint: #00000055;
+        tint: Theme.paper-shadow;
         flip: root.flip;
     }
     ScrapOutline {
@@ -121,7 +121,7 @@ export component CrumpledPaper inherits Rectangle {
         property <float> h: max(1, self.height / 1px);
         viewbox-width: w;
         viewbox-height: h;
-        fill: #ffffff2b;
+        fill: Theme.paper-light;
         MoveTo { x: root.fx(0.06) * w; y: 0.10 * h; }
         LineTo { x: root.fx(0.72) * w; y: 0.00 * h; }
         LineTo { x: root.fx(0.94) * w; y: 0.07 * h; }
@@ -135,7 +135,7 @@ export component CrumpledPaper inherits Rectangle {
         property <float> h: max(1, self.height / 1px);
         viewbox-width: w;
         viewbox-height: h;
-        fill: #0000001f;
+        fill: Theme.paper-fold;
         MoveTo { x: root.fx(0.55) * w; y: 0.27 * h; }
         LineTo { x: root.fx(0.94) * w; y: 0.07 * h; }
         LineTo { x: root.fx(0.99) * w; y: 0.24 * h; }
@@ -150,7 +150,7 @@ export component CrumpledPaper inherits Rectangle {
         property <float> h: max(1, self.height / 1px);
         viewbox-width: w;
         viewbox-height: h;
-        fill: #00000033;
+        fill: Theme.paper-fold-deep;
         MoveTo { x: root.fx(0.68) * w; y: 0.51 * h; }
         LineTo { x: root.fx(0.95) * w; y: 0.42 * h; }
         LineTo { x: root.fx(1.00) * w; y: 0.60 * h; }
@@ -167,7 +167,7 @@ export component CrumpledPaper inherits Rectangle {
         property <float> h: max(1, self.height / 1px);
         viewbox-width: w;
         viewbox-height: h;
-        fill: #ffffff30;
+        fill: Theme.paper-light;
         MoveTo { x: root.fx(0.62) * w; y: 0.77 * h; }
         LineTo { x: root.fx(0.68) * w; y: 0.51 * h; }
         LineTo { x: root.fx(0.73) * w; y: 0.54 * h; }
@@ -180,7 +180,7 @@ export component CrumpledPaper inherits Rectangle {
         property <float> h: max(1, self.height / 1px);
         viewbox-width: w;
         viewbox-height: h;
-        fill: #00000014;
+        fill: Theme.paper-fold;
         MoveTo { x: root.fx(0.04) * w; y: 0.82 * h; }
         LineTo { x: root.fx(0.13) * w; y: 0.95 * h; }
         LineTo { x: root.fx(0.34) * w; y: 1.00 * h; }
@@ -196,7 +196,7 @@ export component CrumpledPaper inherits Rectangle {
 /// never wider than the room the page gives it (the text shrinks then).
 export component TitleTag inherits Rectangle {
     in property <string> text;
-    in property <length> font-size: 30px;
+    in property <length> font-size: Theme.text-title;
     in property <brush> paint: Theme.cream;
     in property <color> ink: Theme.black;
     accessible-role: AccessibleRole.text;
@@ -216,7 +216,7 @@ export component TitleTag inherits Rectangle {
         font-size: root.font-size;
         font-weight: 900;
         font-family: Theme.font-family;
-        letter-spacing: 1px;
+        letter-spacing: Theme.track-title;
     }
     Tilt {
         angle: -2.5;
@@ -289,7 +289,7 @@ export component FadeImage inherits Image {
     property <bool> ready: false;
     init => { self.ready = true; }
     opacity: self.ready && self.source.width > 0 ? 1 : 0;
-    animate opacity { duration: 260ms; easing: ease-out; }
+    animate opacity { duration: Theme.base; easing: Theme.ease; }
 }
 
 export component Icon inherits Image {
@@ -346,7 +346,7 @@ export component PageTitle inherits HorizontalLayout {
 
 export component SectionLabel inherits HorizontalLayout {
     in property <string> text;
-    spacing: 10px;
+    spacing: Theme.space-s;
     height: 26px;
     Tilt {
         y: (parent.height - self.height) / 2;
@@ -357,12 +357,143 @@ export component SectionLabel inherits HorizontalLayout {
     Text {
         text: root.text.to-uppercase();
         color: Theme.cream;
-        font-size: 15px;
+        font-size: Theme.text-lede;
         font-family: Theme.font-family;
         font-weight: 800;
-        letter-spacing: 1px;
+        letter-spacing: Theme.track-title;
         vertical-alignment: center;
         horizontal-stretch: 1;
+    }
+}
+
+/// Hover, pressed, disabled and focus, written once for every button-like
+/// control (ActionButton, Chip, Switch). Put it over the control's shape.
+/// Space and Enter press it; the focus ring shows for the keyboard only.
+export component Hit inherits Rectangle {
+    in property <bool> enabled: true;
+    // What a screen reader says.
+    in property <string> spoken;
+    out property <bool> hover: touch.has-hover && root.enabled;
+    out property <bool> down: touch.pressed && root.enabled;
+    callback activated;
+    property <bool> keyboard: false;
+
+    FocusScope {
+        enabled: root.enabled;
+        focus-gained(reason) => {
+            root.keyboard = reason == FocusReason.tab-navigation;
+        }
+        focus-lost => {
+            root.keyboard = false;
+        }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.activated();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        accessible-role: button;
+        accessible-label: root.spoken;
+        accessible-enabled: root.enabled;
+        clicked => {
+            if (root.enabled) {
+                root.activated();
+            }
+        }
+    }
+    if root.keyboard: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-width: 2px;
+        border-color: Theme.blue;
+    }
+}
+
+/// A flat panel: a hairline-edged block that leans like the sidebar's.
+export component Panel inherits Rectangle {
+    // Blue edge: the panel holds what is selected or applied.
+    in property <bool> lit: false;
+    in property <float> angle: Theme.tilt-bar;
+    Tilt {
+        angle: root.angle;
+        paint: root.lit ? Theme.blue : Theme.smoke;
+    }
+    Tilt {
+        x: Theme.hairline;
+        y: Theme.hairline;
+        width: parent.width - 2 * Theme.hairline;
+        height: parent.height - 2 * Theme.hairline;
+        angle: root.angle;
+        paint: Theme.char;
+    }
+    @children
+}
+
+/// Every dialog: one scrim the page behind cannot be read through, a panel
+/// in the middle, Escape to leave. A click on the scrim only closes it with
+/// `veil-closes`; otherwise it is swallowed, so nothing closes by accident.
+export component Modal inherits Rectangle {
+    in property <length> panel-width: 460px;
+    in property <bool> escape: true;
+    in property <bool> veil-closes: false;
+    callback dismiss;
+    background: Theme.scrim;
+    init => {
+        if (root.escape) {
+            scope.focus();
+        }
+    }
+
+    scope := FocusScope {
+        key-pressed(event) => {
+            if (root.escape && event.text == Key.Escape) {
+                root.dismiss();
+                return accept;
+            }
+            reject
+        }
+    }
+    TouchArea {
+        clicked => {
+            if (root.veil-closes) {
+                root.dismiss();
+            }
+        }
+    }
+    Panel {
+        x: (root.width - self.width) / 2;
+        y: max(Theme.space-l, (root.height - self.height) / 2);
+        width: min(root.panel-width, root.width - 80px);
+        height: body.preferred-height;
+        // Keeps clicks inside from reaching the scrim.
+        TouchArea { }
+        body := VerticalLayout {
+            padding: Theme.space-xl;
+            spacing: Theme.space-m;
+            @children
+        }
+    }
+}
+
+/// Slides its content up into place when it appears.
+export component Reveal inherits Rectangle {
+    property <float> shown: 0;
+    animate shown { duration: Theme.base; easing: Theme.ease; }
+    init => {
+        shown = 1;
+    }
+    Rectangle {
+        y: (1 - root.shown) * 20px;
+        opacity: root.shown;
+        width: parent.width;
+        height: parent.height;
+        @children
     }
 }
 
@@ -374,28 +505,38 @@ export component ActionButton inherits Rectangle {
     in property <image> icon;
     // What a screen reader says; needed when the button is an icon only.
     in property <string> spoken: root.label;
+    // Its own lean (index into Theme.poses). By default from the label, so a
+    // button keeps its angle; set it when a neighbour got the same one.
+    in property <int> pose: -1;
     callback clicked;
 
     height: 36px;
     width: max(36px, row.preferred-width);
 
+    property <int> seed: root.pose >= 0 ? root.pose
+        : root.label.character-count + (root.primary ? 3 : 0) + (root.danger ? 5 : 0);
+    // Pressed sits 1 px lower.
+    property <length> dip: hit.down ? 1px : 0px;
+
     Tilt {
+        y: root.dip;
         width: parent.width;
         height: parent.height;
-        angle: touch.has-hover && root.active ? 0 : Theme.tilt-button;
+        angle: hit.hover ? 0 : Theme.pose(root.seed);
         paint: !root.active ? Theme.ash
-            : root.primary ? (touch.has-hover ? Theme.blue.brighter(0.15) : Theme.blue)
-            : (touch.has-hover ? Theme.smoke.brighter(0.2) : Theme.smoke);
-        animate paint { duration: 140ms; easing: ease-out; }
+            : root.primary ? (hit.down ? Theme.blue.darker(0.1) : hit.hover ? Theme.blue.brighter(0.15) : Theme.blue)
+            : (hit.down ? Theme.smoke.darker(0.1) : hit.hover ? Theme.smoke-lit : Theme.smoke);
+        animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
     property <color> ink: !root.active ? Theme.mute
         : root.primary ? Theme.black
-        : root.danger ? Theme.ember : Theme.cream;
+        : root.danger ? Theme.ember-ink : Theme.cream;
     // Icon only when there is no label: a square button.
     row := HorizontalLayout {
-        padding-left: root.label == "" ? 11px : 18px;
-        padding-right: root.label == "" ? 11px : 18px;
-        spacing: 8px;
+        y: root.dip;
+        padding-left: root.label == "" ? Theme.space-m : Theme.space-l;
+        padding-right: root.label == "" ? Theme.space-m : Theme.space-l;
+        spacing: Theme.space-s;
         alignment: center;
         if root.icon.width > 0: Icon {
             y: (parent.height - self.height) / 2;
@@ -406,23 +547,19 @@ export component ActionButton inherits Rectangle {
         if root.label != "": Text {
             text: root.label.to-uppercase();
             color: root.ink;
-            font-size: 13px;
+            font-size: Theme.text-body;
             font-family: Theme.font-family;
             font-weight: 800;
-            letter-spacing: 1px;
+            letter-spacing: Theme.track-title;
             vertical-alignment: center;
         }
     }
 
-    touch := TouchArea {
-        mouse-cursor: root.active ? pointer : default;
-        accessible-role: button;
-        accessible-label: root.spoken;
-        accessible-enabled: root.active;
-        clicked => {
-            if (root.active) {
-                root.clicked();
-            }
+    hit := Hit {
+        enabled: root.active;
+        spoken: root.spoken;
+        activated => {
+            root.clicked();
         }
     }
 }
@@ -430,15 +567,18 @@ export component ActionButton inherits Rectangle {
 /// Flat on/off switch: blue with a dark knob when on.
 export component Switch inherits Rectangle {
     in property <bool> checked;
+    in property <int> pose: 0;
     callback toggled;
 
     width: 54px;
     height: 26px;
     Tilt {
+        y: hit.down ? 1px : 0px;
         width: parent.width;
         height: parent.height;
-        paint: root.checked ? Theme.blue : Theme.smoke;
-        animate paint { duration: 160ms; easing: ease-out; }
+        angle: Theme.pose(root.pose);
+        paint: root.checked ? (hit.hover ? Theme.blue.brighter(0.15) : Theme.blue) : (hit.hover ? Theme.smoke-lit : Theme.smoke);
+        animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
     Rectangle {
         x: root.checked ? root.width - self.width - 6px : 6px;
@@ -446,19 +586,21 @@ export component Switch inherits Rectangle {
         width: 20px;
         height: 16px;
         background: root.checked ? Theme.black : Theme.cream;
-        animate x { duration: 180ms; easing: ease-out; }
-        animate background { duration: 160ms; }
+        animate x { duration: Theme.base; easing: Theme.ease; }
+        animate background { duration: Theme.fast; easing: Theme.ease; }
     }
 
-    TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
+    hit := Hit {
+        spoken: root.checked ? @tr("On") : @tr("Off");
+        activated => {
             root.toggled();
         }
     }
 }
 
-/// A filter chip. With a `tint`, it shows that colour (mod types).
+/// A selectable chip: filters, sorts, languages, hero groups. With a `tint`
+/// it shows that colour (mod types). `on-paper` is the dark-on-paper look of
+/// the Store; `wide` stretches it with its label left and `@children` right.
 export component Chip inherits Rectangle {
     in property <string> label;
     in property <bool> current: false;
@@ -467,57 +609,79 @@ export component Chip inherits Rectangle {
     in property <string> count;
     // Said on hover when the chip is only an icon.
     in property <string> tip;
+    in property <bool> on-paper: false;
+    in property <bool> wide: false;
+    in property <int> pose: -1;
     callback clicked;
 
     property <bool> tinted: tint.alpha > 0;
-    height: 28px;
-    width: row.preferred-width;
-    z: chip-touch.has-hover ? 10 : 0;
+    property <int> seed: root.pose >= 0 ? root.pose : root.label.character-count + root.tip.character-count;
+    height: root.wide ? 40px : 28px;
+    preferred-width: row.preferred-width;
+    min-width: row.min-width;
+    max-width: root.wide ? 100000px : row.preferred-width;
+    horizontal-stretch: root.wide ? 1 : 0;
+    z: hit.hover ? 10 : 0;
+
+    property <color> fill: root.current
+        ? (root.on-paper ? Theme.char : root.tinted ? root.tint : Theme.cream)
+        : root.on-paper ? (hit.hover ? Theme.cream : Theme.paper-tile)
+        : (hit.hover ? Theme.smoke : Theme.ash);
+    // Text that passes 4.5:1 on its fill; a type colour is paled for it.
+    property <color> ink: root.current
+        ? (root.on-paper ? Theme.cream : Theme.black)
+        : root.on-paper ? Theme.smoke
+        : (root.tinted ? root.tint.mix(Theme.cream, 0.45) : Theme.mute);
 
     Tilt {
+        y: hit.down ? 1px : 0px;
         width: parent.width;
         height: parent.height;
-        paint: root.current ? (root.tinted ? root.tint : Theme.cream)
-            : (chip-touch.has-hover ? Theme.smoke : Theme.ash);
-        animate paint { duration: 140ms; easing: ease-out; }
+        angle: Theme.pose(root.seed);
+        paint: hit.down ? root.fill.darker(0.1) : root.fill;
+        animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
     row := HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 6px;
+        y: hit.down ? 1px : 0px;
+        padding-left: root.wide ? Theme.space-l : Theme.space-m;
+        padding-right: root.wide ? Theme.space-l : Theme.space-m;
+        spacing: Theme.space-s;
         if root.icon.width > 0: Icon {
             y: (parent.height - self.height) / 2;
             source: root.icon;
             size: 13px;
-            color: chip-text.color;
+            color: root.ink;
         }
-        chip-text := Text {
+        if root.label != "": Text {
             text: root.label.to-uppercase();
-            color: root.current ? Theme.black : (root.tinted ? root.tint : Theme.mute);
-            font-size: 11px;
+            color: root.ink;
+            font-size: Theme.text-label;
             font-family: Theme.font-family;
             font-weight: 800;
-            letter-spacing: 0.8px;
+            letter-spacing: Theme.track-label;
             vertical-alignment: center;
+            horizontal-stretch: 1;
+            overflow: elide;
         }
         if root.count != "": Text {
             text: root.count;
-            color: chip-text.color;
-            font-size: 11px;
+            color: root.ink;
+            font-size: Theme.text-label;
             font-family: Theme.font-family;
             font-weight: 900;
             vertical-alignment: center;
         }
+        @children
     }
 
-    chip-touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
+    hit := Hit {
+        spoken: root.label != "" ? root.label : root.tip;
+        activated => {
             root.clicked();
         }
     }
 
-    if root.label == "" && root.tip != "" && chip-touch.has-hover: Rectangle {
+    if root.label == "" && root.tip != "" && hit.hover: Rectangle {
         y: root.height + 4px;
         width: tip-text.preferred-width + 16px;
         height: 24px;
@@ -527,9 +691,54 @@ export component Chip inherits Rectangle {
             height: parent.height;
             text: root.tip;
             color: Theme.cream;
-            font-size: 11px;
+            font-size: Theme.text-label;
             font-family: Theme.font-family;
             vertical-alignment: center;
+        }
+    }
+}
+
+/// One line that needs the player's attention: a coloured mark, a sentence
+/// and, when there is something to do, its button. Empty text folds it away.
+export component Message inherits Rectangle {
+    in property <string> text;
+    in property <color> tone: Theme.blue;
+    in property <string> action;
+    in property <length> size: Theme.text-body;
+    callback act;
+    height: root.text == "" ? 0px : max(46px, line.preferred-height + 2 * Theme.space-m);
+    clip: true;
+    animate height { duration: Theme.base; easing: Theme.ease; }
+
+    Tilt {
+        angle: Theme.tilt-bar;
+        paint: Theme.char;
+    }
+    HorizontalLayout {
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-xl;
+        spacing: Theme.space-l;
+        Tilt {
+            y: (parent.height - self.height) / 2;
+            width: 14px;
+            height: 30px;
+            paint: root.tone;
+        }
+        line := Text {
+            text: root.text;
+            color: Theme.cream;
+            font-size: root.size;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        if root.action != "": ActionButton {
+            y: (parent.height - self.height) / 2;
+            label: root.action;
+            clicked => {
+                root.act();
+            }
         }
     }
 }
@@ -561,14 +770,14 @@ export component TextField inherits Rectangle {
         source: root.icon;
         size: 16px;
         color: input.has-focus ? Theme.blue : (root.light ? Theme.smoke : Theme.mute);
-        animate color { duration: 140ms; easing: ease-out; }
+        animate color { duration: Theme.fast; easing: Theme.ease; }
     }
     if root.text == "": Text {
         x: root.inset;
         height: parent.height;
         text: root.placeholder;
         color: root.light ? Theme.smoke : Theme.mute;
-        font-size: Theme.font-body;
+        font-size: Theme.text-body;
         font-family: Theme.font-family;
         vertical-alignment: center;
     }
@@ -581,7 +790,7 @@ export component TextField inherits Rectangle {
         // cleared by the app (e.g. the Store search) stayed on screen.
         text <=> root.text;
         color: root.light ? Theme.black : Theme.cream;
-        font-size: Theme.font-body;
+        font-size: Theme.text-body;
         font-family: Theme.font-family;
         single-line: true;
         vertical-alignment: center;
@@ -592,62 +801,6 @@ export component TextField inherits Rectangle {
         }
         accepted => {
             root.accepted(input.text);
-        }
-    }
-}
-
-export component NoticeBar inherits Rectangle {
-    in property <string> text;
-    in property <bool> error: false;
-    in property <string> action;
-    callback act();
-
-    height: text == "" ? 0px : 38px;
-    clip: true;
-    animate height { duration: 200ms; easing: ease-out; }
-
-    Tilt {
-        angle: Theme.tilt-bar;
-        paint: Theme.char;
-    }
-    Tilt {
-        x: 12px;
-        y: (parent.height - self.height) / 2;
-        width: 10px;
-        height: 22px;
-        paint: root.error ? Theme.ember : Theme.blue;
-    }
-    Text {
-        x: 34px;
-        width: parent.width - 48px - (root.action == "" ? 0px : action-label.preferred-width + 16px);
-        text: root.text;
-        color: Theme.cream;
-        font-size: 13px;
-        font-family: Theme.font-family;
-        vertical-alignment: center;
-        overflow: elide;
-    }
-    action-label := Text {
-        x: parent.width - self.preferred-width - 18px;
-        height: parent.height;
-        text: root.action;
-        color: act-touch.has-hover ? Theme.cream : Theme.link;
-        font-size: 13px;
-        font-weight: 800;
-        font-family: Theme.font-family;
-        vertical-alignment: center;
-        accessible-role: button;
-        accessible-label: root.action;
-    }
-    act-touch := TouchArea {
-        x: parent.width - action-label.preferred-width - 22px;
-        y: 0;
-        width: parent.width - self.x;
-        height: parent.height;
-        enabled: root.action != "";
-        mouse-cursor: pointer;
-        clicked => {
-            root.act();
         }
     }
 }
