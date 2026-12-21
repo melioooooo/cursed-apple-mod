@@ -81,6 +81,8 @@ export component ModSheet inherits Rectangle {
     callback web;
 
     property <int> current: 0;
+    // Short window: one line for the name, and the stats wait in the scroll.
+    property <bool> short: panel.height < 520px;
     property <bool> confirm: false;
     property <float> shown: 0;
     animate shown { duration: Theme.slow; easing: Theme.ease; }
@@ -250,10 +252,11 @@ export component ModSheet inherits Rectangle {
                     Text {
                         text: root.name.to-uppercase();
                         color: Theme.cream;
-                        font-size: Theme.text-title;
+                        font-size: root.short ? Theme.text-section : Theme.text-title;
                         font-weight: 900;
                         font-family: Theme.font-family;
-                        wrap: word-wrap;
+                        wrap: root.short ? TextWrap.no-wrap : TextWrap.word-wrap;
+                        overflow: elide;
                         horizontal-stretch: 1;
                     }
                     ActionButton {
@@ -261,43 +264,45 @@ export component ModSheet inherits Rectangle {
                         clicked => { root.close(); }
                     }
                 }
-                if root.author != "": Text {
-                    text: @tr("by {}", root.author);
-                    color: Theme.mute;
-                    font-size: Theme.text-lede;
-                    font-family: Theme.font-family;
-                }
-                Text {
-                    text: root.category;
-                    color: Theme.mute;
-                    font-size: Theme.text-label;
-                    font-weight: 800;
-                    letter-spacing: Theme.track-label;
-                    font-family: Theme.font-family;
-                    wrap: word-wrap;
-                }
-                if root.downloads != "" || root.likes != "" || root.updated != "": HorizontalLayout {
-                    spacing: Theme.space-xl;
-                    alignment: start;
-                    if root.downloads != "": Stat {
-                        label: @tr("Downloads");
-                        value: root.downloads;
-                    }
-                    if root.likes != "": Stat {
-                        label: @tr("Likes");
-                        value: root.likes;
-                    }
-                    if root.updated != "": Stat {
-                        label: @tr("Updated");
-                        value: root.updated;
-                    }
-                }
-
                 about := ScrollView {
+                    vertical-stretch: 1;
+                    min-height: 64px;
                     VerticalLayout {
                         width: about.visible-width;
                         spacing: Theme.space-m;
                         alignment: start;
+                        if root.author != "": Text {
+                            text: @tr("by {}", root.author);
+                            color: Theme.mute;
+                            font-size: Theme.text-lede;
+                            font-family: Theme.font-family;
+                        }
+                        Text {
+                            text: root.category;
+                            color: Theme.mute;
+                            font-size: Theme.text-label;
+                            font-weight: 800;
+                            letter-spacing: Theme.track-label;
+                            font-family: Theme.font-family;
+                            wrap: word-wrap;
+                        }
+                        if root.downloads != "" || root.likes != "" || root.updated != "": HorizontalLayout {
+                            spacing: Theme.space-xl;
+                            alignment: start;
+                            if root.downloads != "": Stat {
+                                label: @tr("Downloads");
+                                value: root.downloads;
+                            }
+                            if root.likes != "": Stat {
+                                label: @tr("Likes");
+                                value: root.likes;
+                            }
+                            if root.updated != "": Stat {
+                                label: @tr("Updated");
+                                value: root.updated;
+                            }
+                        }
+
                         if root.files.length > 1 && (!root.installed || root.updatable): Text {
                             text: @tr("Files: pick one or more").to-uppercase();
                             color: Theme.mute;
@@ -342,28 +347,29 @@ export component ModSheet inherits Rectangle {
                                 }
                             }
                         }
-                        if root.mod-id != "": VerticalLayout {
-                            spacing: Theme.space-s;
-                            Text {
-                                text: @tr("Type of mod").to-uppercase();
-                                color: Theme.mute;
-                                font-size: Theme.text-label;
-                                font-weight: 800;
-                                letter-spacing: Theme.track-label;
-                                font-family: Theme.font-family;
-                            }
-                            for line in [["skin", "audio", "ui", "qol"], ["model", "map", "other"]]: HorizontalLayout {
-                                spacing: Theme.space-xs;
-                                alignment: start;
-                                for k[i] in line: Chip {
-                                    pose: i + (line[0] == "skin" ? 0 : 3);
-                                    label: Kinds.one(k);
-                                    icon: Kinds.icon(k);
-                                    tint: Kinds.color(k);
-                                    current: root.kind == k;
-                                    clicked => { root.set-kind(k); }
-                                }
-                            }
+                    }
+                }
+
+                if root.mod-id != "": VerticalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        text: @tr("Type of mod").to-uppercase();
+                        color: Theme.mute;
+                        font-size: Theme.text-label;
+                        font-weight: 800;
+                        letter-spacing: Theme.track-label;
+                        font-family: Theme.font-family;
+                    }
+                    for line in [["skin", "audio", "ui", "qol"], ["model", "map", "other"]]: HorizontalLayout {
+                        spacing: Theme.space-xs;
+                        alignment: start;
+                        for k[i] in line: Chip {
+                            pose: i + (line[0] == "skin" ? 0 : 3);
+                            label: Kinds.one(k);
+                            icon: Kinds.icon(k);
+                            tint: Kinds.color(k);
+                            current: root.kind == k;
+                            clicked => { root.set-kind(k); }
                         }
                     }
                 }

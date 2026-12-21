@@ -44,6 +44,7 @@ component HeroPortrait inherits Rectangle {
     width: 48px;
     height: 48px;
     background: Theme.ash;
+    clip: true;
     opacity: root.current || touch.has-hover || root.tile.kinds.length > 0 ? 1 : 0.45;
     animate opacity { duration: Theme.fast; easing: Theme.ease; }
 
@@ -53,12 +54,15 @@ component HeroPortrait inherits Rectangle {
         source: root.tile.mini;
     }
     if root.tile.mini.width == 0: Text {
+        width: parent.width;
+        height: parent.height;
         text: root.tile.name.to-uppercase();
         color: Theme.mute;
         font-size: Theme.text-label;
         font-weight: 800;
         font-family: Theme.font-family;
         wrap: word-wrap;
+        overflow: elide;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -91,11 +95,13 @@ component ModLine inherits Rectangle {
     in property <bool> show-hero;
     // Narrow window: square picture, no kind word (the pip says it).
     in property <bool> compact;
+    // Short window: lower rows, so more of them show.
+    in property <bool> short;
     callback toggle;
     callback update;
     callback put-first;
     callback open;
-    height: 74px;
+    height: root.short ? 62px : 74px;
 
     Tilt {
         angle: Theme.tilt-bar;
@@ -114,8 +120,8 @@ component ModLine inherits Rectangle {
         spacing: Theme.space-l;
         Rectangle {
             y: (parent.height - self.height) / 2;
-            width: root.compact ? 54px : 96px;
-            height: 54px;
+            width: root.compact ? (root.short ? 46px : 54px) : (root.short ? 82px : 96px);
+            height: root.short ? 46px : 54px;
             background: Kinds.color(root.entry.kind).darker(0.5);
             clip: true;
             // The pip waits under the picture, which fades in over it.
@@ -259,10 +265,17 @@ export component LibraryPage inherits Rectangle {
     // The list gets the room first; portraits grow only once it has plenty.
     property <length> panel: clamp(root.width - 700px, 248px, min(452px, root.width * 0.36));
     property <int> cols: clamp(floor((root.panel - 40px + 4px) / 52px), 4, 8);
-    // Type chips drop their names when the list column is narrow.
+    // Short window: the page spends its height on the list.
+    property <bool> short: root.height < 600px;
+    // Type chips drop their names (the tooltip keeps them) when the list column
+    // is narrow or the window short, so the filters take one row.
     property <length> list-room: root.width - root.panel - 64px;
-    property <bool> compact: root.list-room < 470px;
+    property <bool> compact: root.list-room < 470px || root.short;
     property <bool> split-kinds: !root.compact && root.list-room < 780px;
+    // Header: card and lettering shrink with the window.
+    property <length> header-h: root.picked-hero && root.card.width > 0
+        ? (root.height < 600px ? 0px : root.height < 760px ? 150px : 220px)
+        : root.short ? 40px : 56px;
     // Rows need more room than the chips: square picture, arrow-only button.
     property <bool> compact-rows: root.list-room < 600px;
 
@@ -342,9 +355,9 @@ export component LibraryPage inherits Rectangle {
         VerticalLayout {
             padding-left: Theme.space-xl;
             padding-right: Theme.space-xxl;
-            padding-top: Theme.space-xl;
+            padding-top: root.short ? Theme.space-m : Theme.space-xl;
             padding-bottom: Theme.space-l;
-            spacing: Theme.space-l;
+            spacing: root.short ? Theme.space-m : Theme.space-l;
 
             HorizontalLayout {
                 spacing: Theme.space-s;
@@ -394,10 +407,10 @@ export component LibraryPage inherits Rectangle {
 
             HorizontalLayout {
                 spacing: Theme.space-xl;
-                height: root.picked-hero && root.card.width > 0 ? 220px : 110px;
-                if root.picked-hero && root.card.width > 0: Rectangle {
-                    width: 136px;
-                    height: 220px;
+                height: root.header-h;
+                if root.picked-hero && root.card.width > 0 && root.header-h > 0: Rectangle {
+                    width: root.header-h * 136 / 220;
+                    height: root.header-h;
                     Tilt {
                         x: -6px;
                         y: -6px;
@@ -413,9 +426,8 @@ export component LibraryPage inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: end;
-                    spacing: Theme.space-m;
                     if root.picked-hero && root.name-art.width > 0: Rectangle {
-                        height: 104px;
+                        height: root.header-h > 0 ? min(104px, root.header-h) : 52px;
                         // Same hard drop shadow as the typed name.
                         Image {
                             x: 4px;
@@ -442,50 +454,6 @@ export component LibraryPage inherits Rectangle {
                             text: root.hero-name;
                         }
                     }
-                    HorizontalLayout {
-                        spacing: Theme.space-s;
-                        alignment: start;
-                        for t in root.tags: Rectangle {
-                            width: tag.preferred-width;
-                            height: 30px;
-                            Tilt {
-                                paint: Kinds.color(t.id);
-                            }
-                            tag := HorizontalLayout {
-                                padding-left: Theme.space-m;
-                                padding-right: Theme.space-l;
-                                spacing: Theme.space-s;
-                                Icon {
-                                    y: (parent.height - self.height) / 2;
-                                    source: Kinds.icon(t.id);
-                                    size: 15px;
-                                    color: Theme.black;
-                                }
-                                Text {
-                                    text: (t.n + " " + (t.n > 1 ? Kinds.name(t.id) : Kinds.one(t.id))).to-uppercase();
-                                    color: Theme.black;
-                                    font-size: Theme.text-label;
-                                    font-weight: 800;
-                                    letter-spacing: Theme.track-label;
-                                    font-family: Theme.font-family;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                        Rectangle {
-                            width: active.preferred-width + 32px;
-                            height: 30px;
-                            background: Theme.black;
-                            active := Text {
-                                text: @tr("{n} active" | "{n} active" % root.on).to-uppercase();
-                                color: Theme.cyan;
-                                font-size: Theme.text-label;
-                                font-weight: 800;
-                                letter-spacing: Theme.track-label;
-                                font-family: Theme.font-family;
-                            }
-                        }
-                    }
                 }
             }
 
@@ -504,7 +472,12 @@ export component LibraryPage inherits Rectangle {
                 act => { }
             }
 
-            VerticalLayout {
+            // Never wider than the column, whatever the chips need.
+            Rectangle {
+                min-width: 0px;
+                height: filters.preferred-height;
+                clip: true;
+            filters := VerticalLayout {
                 spacing: Theme.space-s;
                 // Type filters: one row when it fits, else two, and icons
                 // alone only when even two rows of names would not fit.
@@ -513,6 +486,7 @@ export component LibraryPage inherits Rectangle {
                     alignment: start;
                     for k[i] in root.split-kinds ? Kinds.all-first : Kinds.all: Chip {
                         pose: i;
+                        count: root.tags.length > i ? "" + root.tags[i].n : "";
                         label: root.compact ? "" : Kinds.name(k);
                         tip: Kinds.name(k);
                         icon: Kinds.icon(k);
@@ -530,6 +504,7 @@ export component LibraryPage inherits Rectangle {
                     alignment: start;
                     for k[j] in Kinds.all-rest: Chip {
                         pose: j + 3;
+                        count: root.tags.length > j + 4 ? "" + root.tags[j + 4].n : "";
                         label: root.compact ? "" : Kinds.name(k);
                         tip: Kinds.name(k);
                         icon: Kinds.icon(k);
@@ -562,6 +537,7 @@ export component LibraryPage inherits Rectangle {
                     }
                 }
             }
+            }
 
             SmoothFlick {
                 content-height: list.preferred-height;
@@ -573,6 +549,7 @@ export component LibraryPage inherits Rectangle {
                         index: i;
                         show-hero: !root.picked-hero;
                         compact: root.compact-rows;
+                        short: root.short;
                         toggle => { root.toggle(row.id); }
                         update => { root.update(row.id); }
                         put-first => { root.put-first(row.id); }

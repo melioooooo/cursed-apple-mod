@@ -395,6 +395,7 @@ export component AppWindow inherits Window {
     callback open-log();
 
     in-out property <bool> first-run: false;
+    in-out property <int> onboarding-start: 0;
     in-out property <bool> library-broken: false;
     callback restore-library();
     callback start-empty-library();
@@ -795,10 +796,10 @@ export component AppWindow inherits Window {
                 }
             }
 
-            Message {
+            game-bar := Message {
                 text: root.game-running && root.page != 0 ? @tr("Deadlock is running: close it to change your mods.") : "";
             }
-            Message {
+            notice-bar := Message {
                 text: root.notice-text;
                 tone: root.notice-error ? Theme.ember : Theme.blue;
                 action: root.notice-action == 1 ? @tr("Undo") : root.notice-action == 2 ? @tr("Open page") : "";
@@ -985,9 +986,10 @@ export component AppWindow inherits Window {
 
     if root.downloads.length > 0: DownloadDock {
         // Bottom right, above the notice bars that are showing.
-        property <int> bars: (root.notice-text != "" ? 1 : 0) + (root.game-running && root.page != 0 ? 1 : 0);
-        x: root.width - self.width - 24px;
-        y: root.height - self.height - 24px - self.bars * 54px;
+        // The real height of the bars (a long message wraps), with the layout's gap.
+        property <length> lift: (game-bar.height > 0 ? game-bar.height + Theme.space-s : 0px) + (notice-bar.height > 0 ? notice-bar.height + Theme.space-s : 0px);
+        x: root.width - self.width - Theme.space-xl;
+        y: max(Theme.space-m, root.height - self.height - Theme.space-xl - self.lift);
         animate y { duration: Theme.base; easing: Theme.ease; }
         rows: root.downloads;
         cancel(name) => { root.store-cancel(name); }
@@ -1106,6 +1108,7 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         has-game: root.onboarding-has-game;
+        start-step: root.onboarding-start;
         game-path <=> root.onboarding-path;
         game-hint: root.game-hint;
         browse => {

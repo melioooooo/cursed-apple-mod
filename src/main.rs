@@ -717,6 +717,40 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Ok(path) = std::env::var("CURSED_IMPORT") {
             import_share(&ui, &mut state.borrow_mut(), path);
         }
+        // CURSED_ONBOARD=0|1|2: the onboarding step shown first.
+        if let Some(step) = std::env::var("CURSED_ONBOARD")
+            .ok()
+            .and_then(|v| v.parse().ok())
+        {
+            ui.set_onboarding_start(step);
+        }
+        // CURSED_OPEN=mod:<id> | trash | updates | whatsnew: a panel or sheet open.
+        if let Ok(what) = std::env::var("CURSED_OPEN") {
+            match what.split_once(':') {
+                Some(("mod", id)) => ui.invoke_open_mod(id.into()),
+                _ if what == "trash" => ui.set_trash_open(true),
+                _ if what == "updates" => {
+                    let row = |id: &str, name: &str, choose| UpdateRow {
+                        id: id.into(),
+                        name: name.into(),
+                        choose,
+                    };
+                    ui.set_update_rows(ModelRc::new(VecModel::from(vec![
+                        row(
+                            "a",
+                            "A very long mod name that goes on and on and on and on",
+                            false,
+                        ),
+                        row("b", "Short", true),
+                    ])));
+                    ui.set_updates_open(true);
+                }
+                _ if what == "whatsnew" => {
+                    ui.set_whats_new("Fixed a few things.\nAdded others.".into())
+                }
+                _ => {}
+            }
+        }
         // Saves an image of our own window only, then quits.
         if let Ok(path) = std::env::var("CURSED_SNAPSHOT") {
             let weak = ui.as_weak();
@@ -3226,13 +3260,20 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         Kind::Map,
         Kind::Other,
     ];
+    // Count per type with the type filter left out, so every chip shows its number.
+    let by_any_kind = LibView {
+        hero: view.hero.clone(),
+        kind: String::new(),
+        status: view.status.clone(),
+        query: view.query.clone(),
+    };
+    let of_kind = lib_rows(&mods, &by_any_kind, check);
     let tags: Vec<KindCount> = all_kinds
         .iter()
         .map(|k| KindCount {
             id: kind_id(*k).into(),
-            n: picked.iter().filter(|m| m.kind == *k).count() as i32,
+            n: of_kind.iter().filter(|m| m.kind == *k).count() as i32,
         })
-        .filter(|t| t.n > 0)
         .collect();
     ui.set_lib_tags(ModelRc::new(VecModel::from(tags)));
     ui.set_lib_on(picked.iter().filter(|m| m.enabled).count() as i32);

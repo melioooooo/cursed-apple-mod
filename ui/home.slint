@@ -173,7 +173,7 @@ export component HomePage inherits Rectangle {
         content := VerticalLayout {
             padding-left: Theme.space-xxl;
             padding-right: Theme.space-xxl;
-            padding-top: Theme.space-xxl;
+            padding-top: root.height < 600px ? Theme.space-l : Theme.space-xxl;
             padding-bottom: Theme.space-xl;
             spacing: 0px;
 
@@ -184,7 +184,7 @@ export component HomePage inherits Rectangle {
                     HorizontalLayout {
                         alignment: start;
                         TitleTag {
-                            font-size: Theme.text-hero;
+                            font-size: root.height < 600px ? Theme.text-title : Theme.text-hero;
                             text: root.running ? @tr("In game")
                                 : root.state == 0 ? @tr("Checking…")
                                 : root.state == 3 ? @tr("Deadlock not found")

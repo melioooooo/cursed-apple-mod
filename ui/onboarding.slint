@@ -23,7 +23,8 @@ export component OnboardingOverlay inherits Modal {
     // store: open the Store afterwards instead of Home.
     callback finish(bool);
 
-    property <int> step: 0;
+    in property <int> start-step: 0;
+    property <int> step: root.start-step;
     property <bool> change-folder: !root.has-game;
     // Fixed when the overlay opens, so taking over the mods keeps the count.
     property <bool> with-dmm: false;
@@ -186,16 +187,24 @@ export component OnboardingOverlay inherits Modal {
             font-family: Theme.font-family;
             wrap: word-wrap;
         }
+        // The two ends sit above the levels, so the row of levels has the whole panel.
         HorizontalLayout {
-            alignment: start;
             Text {
                 text: @tr("Prettier");
                 color: Theme.mute;
                 font-size: Theme.text-label;
                 font-family: Theme.font-family;
-                vertical-alignment: center;
             }
-            Rectangle { width: Theme.space-s; }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: @tr("Faster");
+                color: Theme.mute;
+                font-size: Theme.text-label;
+                font-family: Theme.font-family;
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
             // Our levels only: community configs need a download.
             for stop[i] in root.fps-stops: HorizontalLayout {
                 padding-right: stop.community ? 0 : 6px;
@@ -207,13 +216,6 @@ export component OnboardingOverlay inherits Modal {
                         root.select-fps(stop.id);
                     }
                 }
-            }
-            Text {
-                text: @tr("Faster");
-                color: Theme.mute;
-                font-size: Theme.text-label;
-                font-family: Theme.font-family;
-                vertical-alignment: center;
             }
         }
     }
