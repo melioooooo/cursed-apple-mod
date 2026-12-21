@@ -573,11 +573,6 @@ msgstr "{0}/{1}"
 msgid "more active"
 msgstr "autres actifs"
 
-msgid "{n} active"
-msgid_plural "{n} active"
-msgstr[0] "{n} actif"
-msgstr[1] "{n} actifs"
-
 msgid "Active"
 msgstr "Actifs"
 

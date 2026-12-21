@@ -3307,7 +3307,6 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         })
         .collect();
     ui.set_lib_tags(ModelRc::new(VecModel::from(tags)));
-    ui.set_lib_on(picked.iter().filter(|m| m.enabled).count() as i32);
     let card = if matches!(view.hero.as_str(), "" | "misc") {
         Image::default()
     } else {

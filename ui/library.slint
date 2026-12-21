@@ -241,7 +241,6 @@ export component LibraryPage inherits Rectangle {
     in property <int> all-count;
     in property <[string]> misc-kinds;
     in property <[KindCount]> tags;
-    in property <int> on;
     in property <int> total;
     in property <int> updates-auto;
     in property <int> updates-choose;
@@ -276,11 +275,13 @@ export component LibraryPage inherits Rectangle {
     property <bool> compact: root.list-room < 470px || root.short;
     property <bool> split-kinds: !root.compact && root.list-room < 900px;
     // Header: card and lettering shrink with the window.
-    property <length> header-h: root.picked-hero && root.card.width > 0
-        ? (root.height < 600px ? 0px : root.height < 760px ? 150px : 220px)
+    property <length> header-h: root.picked-hero
+        ? (root.height < 600px ? 52px : root.height < 760px ? 150px : 220px)
         : 64px;
     // Rows need more room than the chips: square picture, arrow-only button.
-    property <bool> compact-rows: root.list-room < 600px;
+    // Rows are judged by their own column: two columns from 1100 px.
+    property <int> row-cols: root.list-room >= 1100px ? 2 : 1;
+    property <bool> compact-rows: (root.list-room - (root.row-cols - 1) * Theme.space-s) / root.row-cols < 600px;
 
     HorizontalLayout {
         // Hero select and filters.
@@ -411,7 +412,7 @@ export component LibraryPage inherits Rectangle {
             HorizontalLayout {
                 spacing: Theme.space-xl;
                 height: root.header-h;
-                if root.picked-hero && root.card.width > 0 && root.header-h > 0: Rectangle {
+                if root.picked-hero && root.card.width > 0 && root.height >= 600px: Rectangle {
                     width: root.header-h * 136 / 220;
                     height: root.header-h;
                     Tilt {
@@ -430,7 +431,7 @@ export component LibraryPage inherits Rectangle {
                 VerticalLayout {
                     alignment: end;
                     if root.picked-hero && root.name-art.width > 0: Rectangle {
-                        height: root.header-h > 0 ? min(104px, root.header-h) : 52px;
+                        height: min(104px, root.header-h);
                         // Same hard drop shadow as the typed name.
                         Image {
                             x: 4px;
@@ -549,7 +550,7 @@ export component LibraryPage inherits Rectangle {
                     spacing: Theme.space-s;
                     // Two columns of rows on a wide list, one otherwise.
                     Rectangle {
-                        property <int> cols: root.list-room >= 1000px ? 2 : 1;
+                        property <int> cols: root.row-cols;
                         property <length> row-h: root.short ? 62px : 74px;
                         height: ceil(root.rows.length / self.cols) * (self.row-h + Theme.space-s);
                     for row[i] in root.rows: ModLine {

@@ -296,7 +296,6 @@ export component AppWindow inherits Window {
     in-out property <int> lib-all-count;
     in-out property <[string]> lib-misc-kinds;
     in-out property <[KindCount]> lib-tags;
-    in-out property <int> lib-on;
     in-out property <string> library-query: "";
     in-out property <[TrashRow]> trash;
     in-out property <bool> trash-open: false;
@@ -709,7 +708,6 @@ export component AppWindow inherits Window {
                 all-count: root.lib-all-count;
                 misc-kinds: root.lib-misc-kinds;
                 tags: root.lib-tags;
-                on: root.lib-on;
                 total: root.mod-total;
                 updates-auto: root.updates-auto;
                 updates-choose: root.updates-choose;

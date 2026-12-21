@@ -13,6 +13,7 @@ Sur la première capture, UTILISER, PARCOURIR…, DÉTECTER, CONFIGURER PLUS TAR
 - `Theme.poses` : 7 angles `-2, -1.4, -2.6, -1, -1.8, +1.2, -2.3` (le `+1.2` penche à l'inverse). L'angle 0 (`-2`) est celui d'avant.
 - `Theme.pose(n)` donne l'angle d'un contrôle. Chaque `ActionButton`, `Chip` et `Switch` a un `pose:` explicite (0 par défaut, jamais déduit du libellé, qui peut changer ou se traduire). Dans une liste, on prend l'indice de la boucle (+ un décalage par rangée) ; dans une rangée, deux voisins n'ont jamais le même cran.
 - Les barres (`Message`, `Panel`) penchent à peine : `Theme.tilt-bar` (`-0.7`). Deux panneaux côte à côte penchent en sens contraire (Partage).
+- Sur un bouton ou une pastille, la chute du bord haut est plafonnée à 22 % de la hauteur (`Tilt.max-drop`) : un bouton très large garde son texte dans la forme. Les titres, panneaux, Jouer et onglets ne sont pas plafonnés.
 - Au survol, tout contrôle (bouton, pastille, interrupteur) se met à plat (angle 0) : c'est un changement d'état, pas un mouvement au repos.
 
 ## Jetons

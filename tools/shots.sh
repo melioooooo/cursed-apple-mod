@@ -8,11 +8,13 @@
 #
 # Views: home mymods store fps share settings  sheet sheet-many trash updates
 #        whatsnew share-import  onboard0 onboard1 onboard2
+#        resize-<page> (starts at 1920x1040, shrinks to the size asked)
+#        hero (a hero tile clicked)
 # Everything lives under the given directory: fake game folder, HOME and XDG_*
 # of every run. The real game and the real app data are never touched.
 set -euo pipefail
 
-usage() { sed -n '2,12p' "$0"; exit 2; }
+usage() { sed -n '2,15p' "$0"; exit 2; }
 [ $# -ge 1 ] || usage
 OUT=$(realpath -m "$1"); shift
 
@@ -32,6 +34,10 @@ while [ $# -gt 0 ]; do
     --no-build) BUILD=0; shift ;;
     *) usage ;;
   esac
+done
+
+for v in "$SIZES" "$LANGS" "$SIDES" "$MODS" "$VIEWS"; do
+  case $v in *[!A-Za-z0-9_,x-]*) echo "refusing: bad value '$v'" >&2; exit 2 ;; esac
 done
 
 REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
@@ -136,6 +142,8 @@ capture() {
   case $view in
     home) page=0 ;; mymods) page=1 ;; store) page=2; wait=9 ;; fps) page=3 ;;
     share) page=4 ;; settings) page=5 ;;
+    # Clicks the first hero tile (Abrams): its x depends on the sidebar.
+    hero) page=1; extra=(CURSED_INPUT="2:c:$([ "$CUR_SIDE" = folded ] && echo 150 || echo 304),100") ;;
     sheet) page=1; extra=(CURSED_OPEN=mod:m001) ;;
     sheet-many) page=1; extra=(CURSED_OPEN=files:m002) ;;
     trash) page=1; extra=(CURSED_OPEN=trash) ;;
@@ -195,7 +203,7 @@ for count in "${A_MODS[@]}"; do
      fi
      png="$OUT/shots/$count-mods/$lang-$side/$size-$view.png"
      n=$((n + 1)); echo "[$n] $png"
-     LANGUAGE=$lang LC_ALL=$lang.UTF-8 capture "$src" x "$size" "$view" "$png"
+     CUR_SIDE=$side LANGUAGE=$lang LC_ALL=$lang.UTF-8 capture "$src" x "$size" "$view" "$png"
     done
    done
   done
