@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
-import { FILES, RELEASES, REPO, dl, type Copy, type Step } from "./content";
-import { shots, walkthroughRecording, type Lang, type Shot } from "./shots";
+import { FILES, KINDS, RELEASES, REPO, dl, type Copy, type Step } from "./content";
+import { focus, shots, walkthroughRecording, type Box, type Lang, type Pic, type Shot, type ShotId } from "./shots";
 
 // Same seven angles as Theme.poses in the app (ui/theme.slint).
 const POSES = [-2, -1.4, -2.6, -1, -1.8, 1.2, -2.3];
 const pose = (n: number): CSSProperties => ({ ["--a" as string]: `${POSES[Math.abs(n) % 7]}deg` });
+const tilt = (deg: number): CSSProperties => ({ ["--a" as string]: `${deg}deg` });
 
 type Platform = "windows" | "linux" | "mac" | "phone" | "other";
 
@@ -27,28 +28,11 @@ function Btn({ href, tone = "blue", n, children, ...rest }: { href: string; tone
   );
 }
 
-function Title({ as: Tag = "h2", n = 0, children, id }: { as?: "h1" | "h2"; n?: number; children: ReactNode; id?: string }) {
+function Title({ as: Tag = "h2", n = 0, size, children, id }: { as?: "h1" | "h2" | "h3"; n?: number; size?: "s"; children: ReactNode; id?: string }) {
   return (
-    <Tag className="title-tag" id={id} style={{ ["--a" as string]: n % 2 ? "1.2deg" : "-2.5deg" }}>
+    <Tag className={`title-tag${size ? " title-s" : ""}`} id={id} style={tilt(n % 2 ? 1.2 : -2.5)}>
       <span>{children}</span>
     </Tag>
-  );
-}
-
-function Img({ shot, root, sizes, eager, lang }: { shot: Shot; root: string; sizes: string; eager?: boolean; lang: Lang }) {
-  const biggest = Math.max(...shot.widths);
-  const src = (w: number) => `${root}shots/${shot.name}-${w}.webp`;
-  return (
-    <img
-      src={src(biggest)}
-      srcSet={shot.widths.map((w) => `${src(w)} ${w}w`).join(", ")}
-      sizes={sizes}
-      width={shot.width}
-      height={shot.height}
-      alt={shot.alt[lang]}
-      loading={eager ? "eager" : "lazy"}
-      decoding="async"
-    />
   );
 }
 
@@ -65,14 +49,37 @@ function Lines({ x = 500, y = 60 }: { x?: number; y?: number }) {
   );
 }
 
-function Photo({ shot, root, sizes, caption, tilt = -0.8, eager, sampleNote, lang }: { shot: Shot; root: string; sizes: string; caption: string; tilt?: number; eager?: boolean; sampleNote: string; lang: Lang }) {
+const ico = (root: string, id: string): CSSProperties => ({ WebkitMaskImage: `url(${root}brand/kinds/${id}.svg)`, maskImage: `url(${root}brand/kinds/${id}.svg)` });
+const ar = (p: Pic) => `${p.width} / ${p.height}`;
+
+/** A capture, or its tighter phone crop under 640 px. Never scaled up past 1:1 by design. */
+function Cap({ id, root, lang, eager, sizes, box }: { id: ShotId; root: string; lang: Lang; eager?: boolean; sizes?: string; box?: boolean }) {
+  const s: Shot = shots[id];
+  const f = focus[id];
+  const url = (p: Pic) => `${root}shots/${p.file}.webp`;
+  const pct = (b: Box, p: Pic) => ({ left: `${(b.x / p.width) * 100}%`, top: `${(b.y / p.height) * 100}%`, width: `${(b.w / p.width) * 100}%`, height: `${(b.h / p.height) * 100}%` });
   return (
-    <figure className="photo" style={{ ["--a" as string]: `${tilt}deg` }}>
-      <Img shot={shot} root={root} sizes={sizes} eager={eager} lang={lang} />
-      <figcaption>
-        {caption}
-        {shot.sample && <span className="sample"> {sampleNote}</span>}
-      </figcaption>
+    <span className="cap" style={{ ["--ar-d" as string]: ar(s.desktop), ["--ar-m" as string]: ar(s.mobile ?? s.desktop), ["--w-d" as string]: `${s.desktop.width}px` }}>
+      <picture>
+        {s.mobile && <source media="(max-width: 639px)" srcSet={url(s.mobile)} width={s.mobile.width} height={s.mobile.height} />}
+        <img src={url(s.desktop)} width={s.desktop.width} height={s.desktop.height} alt={s.alt[lang]} loading={eager ? "eager" : "lazy"} decoding="async" />
+      </picture>
+      {box && f?.desktop && <span className="focus only-d" style={pct(f.desktop, s.desktop)} />}
+      {box && (f?.mobile ?? f?.desktop) && <span className="focus only-m" style={pct((f?.mobile ?? f?.desktop)!, s.mobile ?? s.desktop)} />}
+    </span>
+  );
+}
+
+function Photo({ id, root, c, caption, a = -0.8, eager, sizes, className = "", sample }: { id: ShotId; root: string; c: Copy; caption?: string; a?: number; eager?: boolean; sizes?: string; className?: string; sample?: boolean }) {
+  return (
+    <figure className={`photo ${className}`} style={tilt(a)}>
+      <Cap id={id} root={root} lang={c.lang} eager={eager} sizes={sizes} />
+      {(caption || (sample && shots[id].sample)) && (
+        <figcaption>
+          {caption}
+          {sample && shots[id].sample && <span className="sample">{caption ? " " : ""}{c.sample}</span>}
+        </figcaption>
+      )}
     </figure>
   );
 }
@@ -91,19 +98,17 @@ function Hero({ c, root, platform }: { c: Copy; root: string; platform: Platform
           {platform === "phone" ? (
             <p className="note" role="note">{c.hero.phone}</p>
           ) : (
-            <div className="dl-row">
-              {order}
-            </div>
+            <div className="dl-row">{order}</div>
           )}
           <p className="small">
-            {platform === "windows" || platform === "linux" ? `${c.hero.suggested}. ` : ""}
+            {platform === "windows" || platform === "linux" ? `${c.hero.suggested} ` : ""}
             {platform === "mac" ? `${c.hero.noMac} ` : ""}
             <a href={RELEASES}>{c.hero.releases}</a>
           </p>
           <p className="small early">{c.hero.early}</p>
         </div>
         <div className="hero-shot">
-          <Photo shot={shots.mymods} root={root} sizes="(min-width: 1000px) 56vw, 92vw" caption={c.hero.caption} sampleNote={c.sample} lang={c.lang} eager />
+          <Photo id="app" root={root} c={c} caption={c.hero.caption} sizes="(min-width: 1180px) 58vw, 92vw" eager sample />
         </div>
       </div>
     </header>
@@ -111,30 +116,112 @@ function Hero({ c, root, platform }: { c: Copy; root: string; platform: Platform
 }
 
 function Features({ c, root }: { c: Copy; root: string }) {
+  const f = c.features;
+  const kind = (k: (typeof KINDS)[number], n: number) => (
+    <li key={k.id} className="kind-chip" style={{ ...pose(n), ["--k" as string]: k.color }}>
+      <span className="kind-sq" aria-hidden="true"><i style={ico(root, k.id)} /></span>
+      <span>{k.name[c.lang]}</span>
+    </li>
+  );
   return (
     <section className="section" id="features" aria-labelledby="h-features">
       <div className="wrap">
-        <Title id="h-features">{c.features.title}</Title>
-        <div className="features-grid">
-        <ul className="feature-list">
-          {c.features.items.map((f, i) => (
-            <li key={f.name}>
-              <h3 className="chip" style={pose(i + 1)}><span>{f.name}</span></h3>
-              <p>{f.text}</p>
-            </li>
+        <Title id="h-features">{f.title}</Title>
+        <p className="small">{c.sample}</p>
+
+        {/* Home: text left, one wide strip right */}
+        <article className="feat feat-home">
+          <div className="feat-text">
+            <h3 className="feat-name">{f.home.name}</h3>
+            <p>{f.home.text}</p>
+            <p className="small">{f.home.extra}</p>
+          </div>
+          <Photo id="loadout" root={root} c={c} caption={f.captions.loadout} a={0.8} sizes="(min-width: 1180px) 60vw, 92vw" />
+        </article>
+
+        {/* My mods: two overlapping crops left, text and colours right */}
+        <article className="feat feat-mods">
+          <div className="pair">
+            <Photo id="list" root={root} c={c} a={-1} className="pair-a" sizes="(min-width: 1180px) 30vw, 92vw" />
+            <Photo id="heroes" root={root} c={c} a={1.4} className="pair-b" sizes="22vw" />
+          </div>
+          <div className="feat-text">
+            <h3 className="feat-name">{f.mods.name}</h3>
+            <p>{f.mods.text}</p>
+            <p className="small">{f.captions.list}</p>
+            <p className="small kinds-line">{f.mods.kinds}</p>
+            <ul className="kind-row" aria-label={f.mods.kinds}>{KINDS.map((k, i) => kind(k, i + 1))}</ul>
+          </div>
+        </article>
+
+        {/* Store: a dark band, the kinds as big coloured tiles */}
+        <article className="feat feat-store">
+          <div className="feat-text">
+            <h3 className="feat-name">{f.store.name}</h3>
+            <p>{f.store.text}</p>
+            <p>{f.store.oneClick}</p>
+          </div>
+          <div className="tiles" role="group" aria-label={f.store.kindsNote}>
+            {KINDS.map((k, i) => (
+              <span key={k.id} className="tile" style={{ ...pose(i + 2), ["--k" as string]: k.color }}>
+                <span className="tile-sq" aria-hidden="true"><i style={ico(root, k.id)} /></span>
+                <span className="tile-name">{k.name[c.lang]}</span>
+              </span>
+            ))}
+          </div>
+        </article>
+
+        {/* FPS: two captures stacked on the right, the six levels under the text */}
+        <article className="feat feat-fps">
+          <div className="feat-text">
+            <h3 className="feat-name">{f.fps.name}</h3>
+            <p>{f.fps.text}</p>
+            <ol className="levels" aria-label={f.fps.name}>
+              {f.fps.levels.map((l, i) => (<li key={l} className="chip" style={pose(i + 3)}><span>{l}</span></li>))}
+            </ol>
+            <p className="small">{f.captions.fps}</p>
+          </div>
+          <div className="stack">
+            <Photo id="fpsSlider" root={root} c={c} a={0.9} className="stack-a" sizes="(min-width: 1180px) 44vw, 92vw" />
+            <Photo id="fpsModal" root={root} c={c} a={-1.2} className="stack-b" sizes="(min-width: 1180px) 34vw, 92vw" />
+          </div>
+        </article>
+
+        {/* Share: text across, one wide crop under it */}
+        <article className="feat feat-share">
+          <div className="feat-text">
+            <h3 className="feat-name">{f.share.name}</h3>
+            <p>{f.share.text}</p>
+          </div>
+          <Photo id="share" root={root} c={c} caption={f.captions.share} a={-0.7} sizes="(min-width: 1180px) 50vw, 92vw" />
+        </article>
+
+        <div className="feat-small">
+          {[f.profiles, f.trash].map((x, i) => (
+            <div key={x.name} className="panel" style={tilt(i ? 0.7 : -0.7)}>
+              <h3 className="bar-title">{x.name}</h3>
+              <p>{x.text}</p>
+            </div>
           ))}
-        </ul>
-        <div className="features-shot">
-          <Photo shot={shots.hero} root={root} sizes="(min-width: 1000px) 36vw, 92vw" caption={c.features.caption} sampleNote={c.sample} lang={c.lang} tilt={1} />
-        </div>
         </div>
       </div>
     </section>
   );
 }
 
-function Panel({ tilt, children }: { tilt: number; children: ReactNode }) {
-  return <div className="panel" style={{ ["--a" as string]: `${tilt}deg` }}>{children}</div>;
+function Notes({ step }: { step: Step }) {
+  return (
+    <div className="notes">
+      <Lines x={0} y={0} />
+      {step.notes!.map((n, i) => (
+        <div key={n.label} className="paper-file" style={tilt(i ? 1.1 : -1.3)}>
+          <span className="paper-label">{n.label}</span>
+          <code className="paper-code">{n.value}</code>
+          <span className="paper-sub">{n.sub}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function Walkthrough({ c, root }: { c: Copy; root: string }) {
@@ -142,11 +229,11 @@ function Walkthrough({ c, root }: { c: Copy; root: string }) {
   const [i, setI] = useState(0);
   const [touched, setTouched] = useState(false);
   const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const go = (n: number, focus = false) => {
+  const go = (n: number, focusTab = false) => {
     const k = (n + steps.length) % steps.length;
     setI(k);
     setTouched(true);
-    if (focus) tabs.current[k]?.focus();
+    if (focusTab) tabs.current[k]?.focus();
   };
   const onKey = (e: KeyboardEvent) => {
     const keys: Record<string, number> = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: steps.length - 1 };
@@ -176,11 +263,29 @@ function Walkthrough({ c, root }: { c: Copy; root: string }) {
               </button>
             ))}
           </div>
-          <div className="stage-col">
-            {steps.map((s, k) => (
-              <StepPanel key={s.id} s={s} k={k} active={i === k} c={c} root={root} onPrev={() => go(k - 1, false)} onNext={() => go(k + 1, false)} total={steps.length} />
-            ))}
-          </div>
+          {steps.map((s, k) => (
+            <div key={s.id} className="step" role="tabpanel" id={`panel-${s.id}`} aria-labelledby={`tab-${s.id}`} data-active={i === k}>
+              <div className={`stage${s.shot ? "" : " stage-notes"}`}>
+                {s.shot ? (
+                  <>
+                    <Cap id={s.shot} root={root} lang={c.lang} sizes="(min-width: 1180px) 56vw, 92vw" box />
+                    {shots[s.shot].sample && <span className="stage-sample">{c.sample}</span>}
+                  </>
+                ) : (
+                  <Notes step={s} />
+                )}
+              </div>
+              <div className="step-text">
+                <p className="step-count">{c.how.stepOf(k + 1, steps.length)}</p>
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
+                <div className="step-nav">
+                  <button type="button" className="btn btn-smoke" style={pose(k + 3)} onClick={() => go(k - 1)} disabled={k === 0}><span>{c.how.prev}</span></button>
+                  <button type="button" className="btn btn-blue" style={pose(k + 5)} onClick={() => go(k + 1)} disabled={k === steps.length - 1}><span>{c.how.next}</span></button>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
         {walkthroughRecording && (
           <figure className="recording">
@@ -195,72 +300,35 @@ function Walkthrough({ c, root }: { c: Copy; root: string }) {
   );
 }
 
-function StepPanel({ s, k, active, c, root, onPrev, onNext, total }: { s: Step; k: number; active: boolean; c: Copy; root: string; onPrev: () => void; onNext: () => void; total: number }) {
-  const shot = s.shot ? shots[s.shot] : null;
-  return (
-    <div className="step" role="tabpanel" id={`panel-${s.id}`} aria-labelledby={`tab-${s.id}`} data-active={active}>
-      <div className="stage" data-kind={shot ? "shot" : "note"}>
-        {shot ? (
-          <div className="stage-pic" style={{ aspectRatio: `${shot.width} / ${shot.height}` }}>
-            <Img shot={shot} root={root} sizes="(min-width: 1000px) 60vw, 92vw" lang={c.lang} />
-            {s.focus && (
-              <span className="focus" style={{ left: `${s.focus.x}%`, top: `${s.focus.y}%`, width: `${s.focus.w}%`, height: `${s.focus.h}%` }} />
-            )}
-            {shot.sample && <span className="stage-sample">{c.sample}</span>}
-          </div>
-        ) : (
-          <>
-          <Lines x={0} y={0} />
-          <div className="note-card">
-            {s.note!.map((n) => (
-              <div key={n.value} className="paper-file">
-                {n.label && <span className="paper-label">{n.label}</span>}
-                <code className="paper-code">{n.value}</code>
-              </div>
-            ))}
-          </div>
-          </>
-        )}
-      </div>
-      <div className="step-text">
-        <p className="step-count">{c.how.stepOf(k + 1, total)}</p>
-        <h3>{s.title}</h3>
-        <p>{s.text}</p>
-        <div className="step-nav">
-          <button type="button" className="btn btn-smoke" style={pose(k + 3)} onClick={onPrev} disabled={k === 0}><span>{c.how.prev}</span></button>
-          <button type="button" className="btn btn-blue" style={pose(k + 5)} onClick={onNext} disabled={k === total - 1}><span>{c.how.next}</span></button>
-        </div>
-      </div>
-    </div>
-  );
+function Panel({ tilt: a, children }: { tilt: number; children: ReactNode }) {
+  return <div className="panel" style={tilt(a)}>{children}</div>;
 }
 
-function Twin({ c, root }: { c: Copy; root: string }) {
+function CopyButton({ text, label, done }: { text: string; label: string; done: string }) {
+  const [ok, setOk] = useState(false);
+  const t = useRef<number | undefined>(undefined);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Clipboard API blocked (insecure origin, permissions): fall back to a selected textarea.
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      if (!ok) return;
+    }
+    setOk(true);
+    window.clearTimeout(t.current);
+    t.current = window.setTimeout(() => setOk(false), 2500);
+  };
   return (
-    <section className="section" id="tune" aria-labelledby="h-twin">
-      <div className="wrap">
-        <Title id="h-twin" n={0}>{c.twin.title}</Title>
-        <div className="twin">
-          <Panel tilt={-0.7}>
-            <h3 className="bar-title">{c.twin.fps.name}</h3>
-            <div className="twin-pic"><Img shot={shots.fps} root={root} sizes="(min-width: 900px) 40vw, 86vw" lang={c.lang} /></div>
-            <p>{c.twin.fps.text}</p>
-            {shots.fps.sample && <p className="small">{c.sample}</p>}
-          </Panel>
-          <Panel tilt={0.7}>
-            <h3 className="bar-title">{c.twin.share.name}</h3>
-            <div className="twin-pic"><Img shot={shots.share} root={root} sizes="(min-width: 900px) 40vw, 86vw" lang={c.lang} /></div>
-            <p>{c.twin.share.text}</p>
-            {shots.share.sample && <p className="small">{c.sample}</p>}
-          </Panel>
-        </div>
-      </div>
-    </section>
+    <>
+      <button type="button" className="btn btn-smoke js-only" style={pose(5)} onClick={copy}><span>{ok ? done : label}</span></button>
+      <span className="sr-only" role="status" aria-live="polite">{ok ? done : ""}</span>
+    </>
   );
-}
-
-function Message({ children }: { children: ReactNode }) {
-  return <p className="message" style={{ ["--a" as string]: "-0.7deg" }}><span>{children}</span></p>;
 }
 
 function Install({ c }: { c: Copy }) {
@@ -269,7 +337,7 @@ function Install({ c }: { c: Copy }) {
     <section className="section" id="install" aria-labelledby="h-install">
       <div className="wrap">
         <Title id="h-install" n={1}>{i.title}</Title>
-        <Message>{i.early}</Message>
+        <p className="message" style={tilt(-0.7)}><span>{i.early}</span></p>
         <div className="os-grid">
           <Panel tilt={-0.7}>
             <h3 className="bar-title">{i.win.name}</h3>
@@ -283,15 +351,16 @@ function Install({ c }: { c: Copy }) {
           <Panel tilt={0.7}>
             <h3 className="bar-title">{i.linux.name}</h3>
             {i.linux.lines.map((l) => <p key={l}>{l}</p>)}
-            <pre className="code" tabIndex={0}><code>{i.linux.code}</code></pre>
+            <pre className="code" aria-label={i.linux.codeLabel}><code>{i.linux.code}</code></pre>
             <div className="dl-row">
               <Btn href={dl(FILES.linux.installer)} n={4}>{i.linux.get}</Btn>
+              <CopyButton text={i.linux.code} label={i.linux.copy} done={i.linux.copied} />
               <Btn href={dl(FILES.linux.raw)} tone="smoke" n={1}>{i.linux.raw}</Btn>
             </div>
             <p className="file">{FILES.linux.installer}</p>
           </Panel>
         </div>
-        <p className="small">{i.mdm}</p>
+        <p className="small">{i.link}</p>
       </div>
     </section>
   );
@@ -301,9 +370,11 @@ function Touches({ c }: { c: Copy }) {
   const t = c.touches;
   return (
     <section className="section" id="privacy" aria-labelledby="h-touch">
-      <div className="wrap">
-        <Title id="h-touch" n={0}>{t.title}</Title>
-        <p className="lede">{t.lede}</p>
+      <div className="wrap touch-grid">
+        <div>
+          <Title id="h-touch" n={0}>{t.title}</Title>
+          <p className="lede">{t.lede}</p>
+        </div>
         <dl className="touch-list">
           {t.items.map((x) => (
             <div key={x.name}>
@@ -312,7 +383,7 @@ function Touches({ c }: { c: Copy }) {
             </div>
           ))}
         </dl>
-        <div className="paper-note" style={{ ["--a" as string]: "-0.7deg" }}>
+        <div className="paper-note" style={tilt(-0.9)}>
           <h3>{t.undoName}</h3>
           <p>{t.undo}</p>
         </div>
@@ -340,13 +411,12 @@ function Faq({ c }: { c: Copy }) {
 }
 
 function Nav({ c, root }: { c: Copy; root: string }) {
-  const other = c.lang === "en" ? "fr" : "en";
-  const href = (l: "en" | "fr") => (l === "en" ? (c.lang === "en" ? "#top" : root) : c.lang === "fr" ? "#top" : `${root}fr/`);
+  const href = (l: Lang) => (l === c.lang ? "#top" : l === "en" ? root : `${root}fr/`);
   const remember = (l: string) => () => { try { localStorage.setItem("lang", l); } catch { /* storage may be blocked */ } };
   return (
     <div className="nav">
       <div className="wrap nav-in">
-        <a className="brand" href="#top" aria-label="Cursed Apple's Mods">
+        <a className="brand" href="#top" aria-label="Cursed Apple’s Mods">
           <span className="brand-sym" aria-hidden="true" />
           <span className="brand-word" aria-hidden="true" />
         </a>
@@ -377,7 +447,7 @@ function Footer({ c, root }: { c: Copy; root: string }) {
     <footer className="footer">
       <Lines />
       <div className="wrap footer-in">
-        <div className="brand brand-foot" aria-label="Cursed Apple's Mods" role="img">
+        <div className="brand brand-foot" aria-label="Cursed Apple’s Mods" role="img">
           <span className="brand-sym" aria-hidden="true" />
           <span className="brand-word" aria-hidden="true" />
         </div>
@@ -406,7 +476,6 @@ export function App({ copy: c, root }: { copy: Copy; root: string }) {
         <Hero c={c} root={root} platform={platform} />
         <Features c={c} root={root} />
         <Walkthrough c={c} root={root} />
-        <Twin c={c} root={root} />
         <Install c={c} />
         <Touches c={c} />
         <Faq c={c} />

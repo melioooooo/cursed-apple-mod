@@ -11,12 +11,12 @@ One-page site for Cursed Apple's Mods. Vite + React + TypeScript, prerendered to
 
 ## Swapping captures and recordings
 
-Everything is declared in `src/shots.ts`. Overwrite the files in `public/shots/` (`<name>-<width>.webp`, one per entry of `widths`), fix `width`/`height`, and set `sample: false` once a capture shows real data (this removes the "sample data" note). The alt texts, in both languages, are in the same file. A screen recording goes in `walkthroughRecording` (file and poster in `public/shots/`); while it is `null` nothing is shown. `public/brand/og.png` (1200x630) is the social picture and also uses a capture.
+Every picture is a real capture or a 1:1 crop of one. They are declared in `src/shots.ts` (file, size, alt text in both languages, optional phone crop, `focus` boxes that outline a control). `scripts/make-crops.py` documents how each file in `public/shots/` was cut from the temporary captures: point its paths at real captures and re-run it, then fix sizes and `focus` boxes in `src/shots.ts`. Set `sample: false` once a capture shows real data (this removes the "sample data" notes). A screen recording goes in `walkthroughRecording`; while it is `null` nothing is shown. `public/brand/og.png` (1200x630) is the social picture and uses a capture.
 
 ## Copy
 
-All text, English and French, is in `src/content.ts`. Download file names are in `FILES`.
+All text, English and French, is in `src/content.ts` (mod-kind colours come from `Kinds` in `ui/theme.slint`). Download file names are in `FILES`.
 
 ## Fonts
 
-Inter and Archivo, self-hosted from `@fontsource-variable/*` (SIL Open Font License 1.1, see `public/fonts-licence.txt`). The game's fonts are not used.
+Inter and Chivo, self-hosted from `@fontsource-variable/*` (SIL Open Font License 1.1, see `public/fonts-licence.txt`). The game's fonts are not used.

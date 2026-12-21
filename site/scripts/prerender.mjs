@@ -41,7 +41,7 @@ for (const lang of ["en", "fr"]) {
     ...preload.map((f) => `<link rel="preload" href="${rel("assets/" + f)}" as="font" type="font/woff2" crossorigin />`),
   ].filter(Boolean).join("\n    ");
   html = html
-    .replace("%LANG%", c.htmlLang)
+    .replace("%LANG%", c.lang)
     .replace("<!--page-head-->", head)
     .replace("%LANGSCRIPT%", "document.documentElement.className='js';" + (fr ? "" : REDIRECT))
     .replace("<!--app-->", render(lang));
