@@ -351,6 +351,9 @@ export component ModSheet inherits Rectangle {
                 }
 
                 if root.mod-id != "": VerticalLayout {
+                    // Its own height, whatever the scroll above needs.
+                    alignment: start;
+                    vertical-stretch: 0;
                     spacing: Theme.space-s;
                     Text {
                         text: @tr("Type of mod").to-uppercase();

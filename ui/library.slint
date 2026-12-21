@@ -41,7 +41,7 @@ component HeroPortrait inherits Rectangle {
     in property <HeroTile> tile;
     in property <bool> current;
     callback clicked;
-    width: 48px;
+    width: 68px;
     height: 48px;
     background: Theme.ash;
     clip: true;
@@ -49,20 +49,23 @@ component HeroPortrait inherits Rectangle {
     animate opacity { duration: Theme.fast; easing: Theme.ease; }
 
     if root.tile.mini.width > 0: Image {
-        width: parent.width;
+        x: (parent.width - self.width) / 2;
+        width: parent.height;
         height: parent.height;
         source: root.tile.mini;
     }
     if root.tile.mini.width == 0: Text {
-        width: parent.width;
-        height: parent.height;
+        x: 2px;
+        y: 1px;
+        width: parent.width - 4px;
+        height: parent.height - 15px;
         text: root.tile.name.to-uppercase();
         color: Theme.mute;
         font-size: Theme.text-label;
         font-weight: 800;
         font-family: Theme.font-family;
-        wrap: no-wrap;
-        overflow: elide;
+        // Whole names, broken at the space: never cut, never mid-word.
+        wrap: word-wrap;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
@@ -263,19 +266,19 @@ export component LibraryPage inherits Rectangle {
         : root.hero == "misc" ? @tr("No hero")
         : root.hero-label;
     // The list gets the room first; portraits grow only once it has plenty.
-    property <length> panel: clamp(root.width - 700px, 248px, min(452px, root.width * 0.36));
-    property <int> cols: clamp(floor((root.panel - 40px + 4px) / 52px), 4, 8);
+    property <length> panel: clamp(root.width - 700px, 260px, min(560px, root.width * 0.36));
+    property <int> cols: clamp(floor((root.panel - 40px + 4px) / 72px), 3, 8);
     // Short window: the page spends its height on the list.
     property <bool> short: root.height < 600px;
     // Type chips drop their names (the tooltip keeps them) when the list column
     // is narrow or the window short, so the filters take one row.
     property <length> list-room: root.width - root.panel - 64px;
     property <bool> compact: root.list-room < 470px || root.short;
-    property <bool> split-kinds: !root.compact && root.list-room < 780px;
+    property <bool> split-kinds: !root.compact && root.list-room < 900px;
     // Header: card and lettering shrink with the window.
     property <length> header-h: root.picked-hero && root.card.width > 0
         ? (root.height < 600px ? 0px : root.height < 760px ? 150px : 220px)
-        : root.short ? 40px : 56px;
+        : 64px;
     // Rows need more room than the chips: square picture, arrow-only button.
     property <bool> compact-rows: root.list-room < 600px;
 
@@ -302,7 +305,7 @@ export component LibraryPage inherits Rectangle {
                 Rectangle {
                     height: ceil(root.heroes.length / root.cols) * 52px + 4px;
                     for h[i] in root.heroes: HeroPortrait {
-                        x: mod(i, root.cols) * 52px;
+                        x: mod(i, root.cols) * 72px;
                         y: 4px + floor(i / root.cols) * 52px;
                         tile: h;
                         current: root.hero == h.key;
@@ -544,7 +547,15 @@ export component LibraryPage inherits Rectangle {
                 list := VerticalLayout {
                     alignment: start;
                     spacing: Theme.space-s;
+                    // Two columns of rows on a wide list, one otherwise.
+                    Rectangle {
+                        property <int> cols: root.list-room >= 1000px ? 2 : 1;
+                        property <length> row-h: root.short ? 62px : 74px;
+                        height: ceil(root.rows.length / self.cols) * (self.row-h + Theme.space-s);
                     for row[i] in root.rows: ModLine {
+                        x: mod(i, parent.cols) * (parent.width + Theme.space-s) / parent.cols;
+                        y: floor(i / parent.cols) * (parent.row-h + Theme.space-s);
+                        width: (parent.width - (parent.cols - 1) * Theme.space-s) / parent.cols;
                         entry: row;
                         index: i;
                         show-hero: !root.picked-hero;
@@ -554,6 +565,7 @@ export component LibraryPage inherits Rectangle {
                         update => { root.update(row.id); }
                         put-first => { root.put-first(row.id); }
                         open => { root.open(row.id); }
+                    }
                     }
                     if root.rows.length == 0: Rectangle {
                         height: 64px;

@@ -157,15 +157,16 @@ export component CfgPage inherits Rectangle {
             vertical-stretch: 1;
             content-height: body.preferred-height;
             body := VerticalLayout {
-            padding: Theme.space-xl;
-            spacing: Theme.space-m;
+            padding: root.height < 600px ? Theme.space-m : Theme.space-xl;
+            spacing: root.height < 600px ? Theme.space-s : Theme.space-m;
             alignment: start;
 
             PageTitle {
                 text: @tr("FPS");
             }
 
-            Text {
+            // Short window: the level's own panel matters more than the intro.
+            if root.height >= 600px: Text {
                 text: @tr("Pick a point on the line to see what it changes, then apply it. Our levels are above, community configs below. Settings are written into the game's files and survive game updates.");
                 color: Theme.mute;
                 font-size: Theme.text-body;

@@ -137,28 +137,40 @@ capture() {
     home) page=0 ;; mymods) page=1 ;; store) page=2; wait=9 ;; fps) page=3 ;;
     share) page=4 ;; settings) page=5 ;;
     sheet) page=1; extra=(CURSED_OPEN=mod:m001) ;;
-    sheet-many) page=1; extra=(CURSED_OPEN=mod:m002) ;;
+    sheet-many) page=1; extra=(CURSED_OPEN=files:m002) ;;
     trash) page=1; extra=(CURSED_OPEN=trash) ;;
     updates) extra=(CURSED_OPEN=updates) ;;
     whatsnew) extra=(CURSED_OPEN=whatsnew) ;;
     share-import) page=4; extra=(CURSED_IMPORT="$run/share.cursed") ;;
     onboard*) extra=(CURSED_ONBOARD="${view#onboard}") ;;
+    # Starts big, shrinks to the size asked: compare with a fresh start at that size.
+    resize-*) page=${view#resize-}; case $page in home) page=0 ;; mymods) page=1 ;; store) page=2; wait=12 ;; fps) page=3 ;; share) page=4 ;; settings) page=5 ;; esac
+              extra=(CURSED_INPUT="1:r:${size%x*},${size#*x}") ;;
   esac
   # Guard: nothing below may point outside this run folder.
   for v in "$run/home" "$run/data" "$run/cache" "$run/config" "$run/game"; do
     case $v in "$OUT"/run.*) ;; *) echo "unsafe path $v" >&2; exit 1 ;; esac
   done
   mkdir -p "$(dirname "$png")"
-  env HOME="$run/home" XDG_DATA_HOME="$run/data" XDG_CACHE_HOME="$run/cache" \
+  # Bigger than the screen: render at 0.75 so the logical size is really reached.
+  local scale=1 start=$size; [ "${size%x*}" -gt 1920 ] && scale=0.75
+  case $view in resize-*) start=1920x1040 ;; esac
+  env SLINT_SCALE_FACTOR=$scale HOME="$run/home" XDG_DATA_HOME="$run/data" XDG_CACHE_HOME="$run/cache" \
       XDG_CONFIG_HOME="$run/config" CURSED_GAME_DIR="$run/game" \
-      CURSED_PAGE=$page CURSED_SIZE=$size CURSED_WAIT=$wait CURSED_SNAPSHOT="$png" \
+      CURSED_PAGE=$page CURSED_SIZE=${start:-$size} CURSED_WAIT=$wait CURSED_SNAPSHOT="$png" \
       "${extra[@]}" timeout 90 nice -n 19 "$BIN" >"$run/out.log" 2>&1 \
     || echo "  (exit $? : see $png.log)" >&2
   [ -f "$png" ] || cp "$run/out.log" "$png.log"
+  if [ -f "$png" ]; then
+    local got want
+    got=$(python3 -I -c 'import struct,sys;d=open(sys.argv[1],"rb").read(24);print("%dx%d"%struct.unpack(">II",d[16:24]))' "$png")
+    want=$(python3 -I -c 'import sys;w,h=sys.argv[1].split("x");k=float(sys.argv[2]);print("%dx%d"%(round(int(w)*k),round(int(h)*k)))' "$size" "$scale")
+    if [ "$got" != "$want" ]; then echo "  SIZE MISMATCH $png: got $got, wanted $want" >&2; mv "$png" "$png.wrongsize"; MISMATCH=$((MISMATCH + 1)); fi
+  fi
   rm -rf "$run"
 }
 
-n=0
+n=0; MISMATCH=0
 IFS=, read -ra A_SIZES <<<"$SIZES"; IFS=, read -ra A_LANGS <<<"$LANGS"
 IFS=, read -ra A_SIDES <<<"$SIDES"; IFS=, read -ra A_MODS <<<"$MODS"; IFS=, read -ra A_VIEWS <<<"$VIEWS"
 for count in "${A_MODS[@]}"; do
@@ -189,4 +201,5 @@ for count in "${A_MODS[@]}"; do
   done
  done
 done
-echo "done: $n captures under $OUT/shots"
+echo "done: $n captures under $OUT/shots, $MISMATCH with a wrong size"
+[ "$MISMATCH" = 0 ]

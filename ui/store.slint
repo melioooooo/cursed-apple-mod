@@ -292,6 +292,8 @@ export component StorePage inherits Rectangle {
     callback cancel(string);
 
     property <bool> picker: false;
+    // Short window: a tighter heading, so cards get the height.
+    property <bool> short: root.height < 600px;
     property <bool> filtered: root.query != "" || root.hero > 0 || root.hide-installed;
     // Rail scraps shrink with a short window (8 scraps, the open one 2.33x
     // as tall) so the rail never sets the window's minimum height.
@@ -356,9 +358,9 @@ export component StorePage inherits Rectangle {
             VerticalLayout {
                 padding-left: Theme.space-xl;
                 padding-right: Theme.space-xl;
-                padding-top: Theme.space-l;
-                padding-bottom: Theme.space-l;
-                spacing: Theme.space-m;
+                padding-top: root.short ? Theme.space-s : Theme.space-l;
+                padding-bottom: root.short ? Theme.space-s : Theme.space-l;
+                spacing: root.short ? Theme.space-s : Theme.space-m;
 
                 HorizontalLayout {
                     spacing: Theme.space-l;
@@ -367,12 +369,13 @@ export component StorePage inherits Rectangle {
                         HorizontalLayout {
                             alignment: start;
                             TitleTag {
+                                font-size: root.short ? Theme.text-section : Theme.text-title;
                                 text: @tr("The counter");
                                 paint: Theme.char;
                                 ink: Theme.cream;
                             }
                         }
-                        Text {
+                        if !root.short: Text {
                             text: @tr("Mods from GameBanana").to-uppercase();
                             color: Theme.smoke;
                             font-size: Theme.text-label;

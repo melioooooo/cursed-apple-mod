@@ -727,12 +727,29 @@ fn main() -> Result<(), slint::PlatformError> {
         // CURSED_OPEN=mod:<id> | trash | updates | whatsnew: a panel or sheet open.
         if let Ok(what) = std::env::var("CURSED_OPEN") {
             match what.split_once(':') {
-                Some(("mod", id)) => {
-                    // After start-up, when nothing holds the app state.
-                    let (weak, id) = (ui.as_weak(), id.to_string());
+                Some((kind @ ("mod" | "files"), id)) => {
+                    // After start-up, when nothing holds the app state. "files": an
+                    // installed mod with an update that offers 24 files.
+                    let (weak, id, files) = (ui.as_weak(), id.to_string(), kind == "files");
                     slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
-                        if let Some(ui) = weak.upgrade() {
-                            ui.invoke_open_mod(id.as_str().into());
+                        let Some(ui) = weak.upgrade() else { return };
+                        ui.invoke_open_mod(id.as_str().into());
+                        if files {
+                            let rows: Vec<FileRow> = (0..24)
+                                .map(|i| FileRow {
+                                    id: i,
+                                    name: format!("A_rather_long_file_name_{i}.vpk").into(),
+                                    size_kb: 300.0 * (i + 1) as f32,
+                                    checked: i % 3 == 0,
+                                })
+                                .collect();
+                            ui.set_detail_files(ModelRc::new(VecModel::from(rows)));
+                            ui.set_detail_updatable(true);
+                            ui.set_detail_author("Somebody".into());
+                            ui.set_detail_downloads("12 345".into());
+                            ui.set_detail_likes("678".into());
+                            ui.set_detail_updated("3 days ago".into());
+                            ui.set_detail_text("A long description. ".repeat(40).into());
                         }
                     });
                 }
@@ -766,7 +783,8 @@ fn main() -> Result<(), slint::PlatformError> {
                 ui.window().set_size(slint::LogicalSize::new(1500.0, 900.0));
             }
             // CURSED_INPUT="2:c:300,200;4:s:400,300,-900": at 2 s click, at 4 s scroll.
-            for step in std::env::var("CURSED_INPUT").unwrap_or_default().split(';') {
+            let input = std::env::var("CURSED_INPUT").unwrap_or_default();
+            for step in input.split(';') {
                 let mut parts = step.splitn(3, ':');
                 let (Some(at), Some(kind), Some(args)) = (parts.next(), parts.next(), parts.next())
                 else {
@@ -775,7 +793,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let at = std::time::Duration::from_secs_f32(at.parse().unwrap_or(1.0));
                 let n: Vec<f32> = args.split(',').filter_map(|v| v.parse().ok()).collect();
                 let (weak, click) = (ui.as_weak(), kind == "c");
-                let text = kind == "t";
+                let (text, resize) = (kind == "t", kind == "r");
                 let (key, combo, words) = (kind == "k", args.to_string(), args.to_string());
                 slint::Timer::single_shot(at, move || {
                     use slint::platform::{Key, PointerEventButton, WindowEvent};
@@ -783,6 +801,11 @@ fn main() -> Result<(), slint::PlatformError> {
                     let at = |i: usize| n.get(i).copied().unwrap_or_default();
                     let position = slint::LogicalPosition::new(at(0), at(1));
                     let send = |e| ui.window().dispatch_event(e);
+                    if resize {
+                        // "1:r:910,512": resize the window.
+                        ui.window().set_size(slint::LogicalSize::new(at(0), at(1)));
+                        return;
+                    }
                     if text {
                         for c in words.chars() {
                             let text = slint::SharedString::from(c);
