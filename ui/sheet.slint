@@ -218,7 +218,7 @@ export component ModSheet inherits Rectangle {
                     }
                     // The whole picture opens it big; 4 px in so the focus ring is not clipped.
                     Rectangle {
-                        visible: root.images.length > 0;
+                        visible: root.images.length > 0 && !root.veiled;
                         accessible-role: button;
                         accessible-label: @tr("Enlarge picture");
                         accessible-action-default => {
@@ -229,7 +229,7 @@ export component ModSheet inherits Rectangle {
                         width: parent.width - 8px;
                         height: parent.height - 8px;
                         enlarge := Hit {
-                            enabled: root.images.length > 0;
+                            enabled: root.images.length > 0 && !root.veiled;
                             activated => {
                                 root.viewing = true;
                             }
@@ -602,7 +602,8 @@ export component ModSheet inherits Rectangle {
             }
         }
     }
-    if root.viewing && root.images.length > 0: PictureViewer {
+    // Never big while veiled: the viewer loads the real pictures.
+    if root.viewing && !root.veiled && root.images.length > 0: PictureViewer {
         width: parent.width;
         height: parent.height;
         source: root.big.width > 0 ? root.big : root.images[root.current];
