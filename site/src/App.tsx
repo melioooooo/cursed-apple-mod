@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, ty
 import { FILES, KINDS, RELEASES, REPO, dl, type Copy, type Step } from "./content";
 import { focus, shots, walkthroughRecording, type Box, type Lang, type Pic, type Shot, type ShotId } from "./shots";
 
+// Which design proposal this build is (a, b or c), set by SITE_VARIANT in vite.config.ts.
+declare const __V__: "a" | "b" | "c";
+
 // Same seven angles as Theme.poses in the app (ui/theme.slint).
 const POSES = [-2, -1.4, -2.6, -1, -1.8, 1.2, -2.3];
 const pose = (n: number): CSSProperties => ({ ["--a" as string]: `${POSES[Math.abs(n) % 7]}deg` });
@@ -88,15 +91,14 @@ function Hero({ c, root, platform }: { c: Copy; root: string; platform: Platform
   const win = <Btn key="w" href={dl(FILES.windows.installer)} tone={platform === "linux" ? "smoke" : "blue"} n={0}>{c.dlWindows}</Btn>;
   const lin = <Btn key="l" href={dl(FILES.linux.installer)} tone={platform === "windows" ? "smoke" : "blue"} n={4}>{c.dlLinux}</Btn>;
   const order = platform === "linux" ? [lin, win] : [win, lin];
-  // Each line of the title is its own strip of paper, at its own angle, like the app's title tags.
-  const strips = [-2.4, 1.3, -1.2];
   return (
     <header className="hero" id="top">
-      <Lines x={620} y={-80} />
+      {__V__ === "b" && <Lines x={620} y={-80} />}
       <div className="wrap hero-grid">
-        <h1 className="strips" aria-label={c.hero.title.join(" ")}>
+        {__V__ !== "b" && <span className="hero-mark" aria-hidden="true" />}
+        <h1 className="h1">
           {c.hero.title.map((l, k) => (
-            <span key={l} className={`strip strip-${k}`} style={tilt(strips[k])} aria-hidden="true"><span>{l}</span></span>
+            <span key={l} className={`h1-line h1-line-${k}`}>{l}{k < c.hero.title.length - 1 ? " " : ""}</span>
           ))}
         </h1>
         <div className="hero-copy">
@@ -231,7 +233,7 @@ function Features({ c, root }: { c: Copy; root: string }) {
 function Notes({ step }: { step: Step }) {
   return (
     <div className="notes">
-      <Lines x={0} y={0} />
+      {__V__ === "b" && <Lines x={0} y={0} />}
       {step.notes!.map((n, i) => (
         <div key={n.label} className="paper-file" style={tilt(i ? 1.1 : -1.3)}>
           <span className="paper-label">{n.label}</span>
@@ -469,7 +471,7 @@ function Footer({ c, root }: { c: Copy; root: string }) {
   const f = c.footer;
   return (
     <footer className="footer">
-      <Lines />
+      {__V__ === "b" && <Lines />}
       <div className="wrap footer-in">
         <div className="brand brand-foot" aria-label="Cursed Apple’s Mods" role="img">
           <span className="brand-sym" aria-hidden="true" />
@@ -493,7 +495,7 @@ export function App({ copy: c, root }: { copy: Copy; root: string }) {
   const [platform, setPlatform] = useState<Platform | null>(null);
   useEffect(() => setPlatform(detectPlatform()), []);
   return (
-    <>
+    <div className={`site v-${__V__}`}>
       <a className="skip" href="#main">{c.skip}</a>
       <Nav c={c} root={root} />
       <main id="main">
@@ -505,6 +507,6 @@ export function App({ copy: c, root }: { copy: Copy; root: string }) {
         <Faq c={c} />
       </main>
       <Footer c={c} root={root} />
-    </>
+    </div>
   );
 }

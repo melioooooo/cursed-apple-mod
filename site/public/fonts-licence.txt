@@ -1,4 +1,6 @@
-Font used by this site (self-hosted): Archivo, SIL Open Font License 1.1.
+Fonts used by this site (self-hosted), both under the SIL Open Font License 1.1:
+- Archivo: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+- Purple Purse (titles and the logo): Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI), with Reserved Font Name "Purple Purse"
 The game's fonts (Reaver, VALVE Pulp) are not used or shipped.
 
 Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo) Archivo-Italic[wdth,wght].ttf: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)

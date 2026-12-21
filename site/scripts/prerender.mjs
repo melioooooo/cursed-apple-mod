@@ -42,6 +42,7 @@ for (const lang of ["en", "fr"]) {
   ].filter(Boolean).join("\n    ");
   html = html
     .replace("%LANG%", c.lang)
+    .replace("%THEME%", process.env.SITE_VARIANT === "c" ? "#f3e7cf" : "#100e0e")
     .replace("<!--page-head-->", head)
     .replace("%LANGSCRIPT%", "document.documentElement.className='js';" + (fr ? "" : REDIRECT))
     .replace("<!--app-->", render(lang));

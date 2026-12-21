@@ -1,0 +1,35 @@
+{
+  "name": "Cursed Apple's Mods",
+  "descriptor": { "en": "Mods for Deadlock", "fr": "Mods pour Deadlock" },
+  "evolvedFrom": "/home/elio/Documents/cursed-apple-brand (2026-12-10: green-black and brass, hanging city). This refresh keeps the name, the wordmark face and the brass, and takes the rest from the app as it is now (ui/theme.slint, docs/DESIGN.md).",
+  "idea": "The city is the top of the apple: a skyline grows out of the fruit.",
+  "logo": {
+    "symbol": "ui/brand/symbol.svg, unchanged: apple whose top half is a skyline with square windows, leaf on a stem. logo/symbol.svg is the same drawing on a 0 0 viewBox.",
+    "wordmark": "Cursed Apple in Purple Purse 400, outlined (logo/wordmark.svg). Not altered by hand: it already matches the app's wordmark.png.",
+    "descriptor": "MODS FOR DEADLOCK / MODS POUR DEADLOCK, Archivo 800 at width 125, tracking 120, 94% of the wordmark width, outlined.",
+    "files": ["logo/lockup-{en,fr}-{dark,light,mono}.svg", "logo/stacked-{en,fr}-{dark,light}.svg", "logo/symbol.svg", "logo/symbol-mono.svg", "logo/symbol-solid.svg", "logo/favicon.svg", "logo/icon.svg", "logo/wordmark.svg"],
+    "colours": { "onDark": "symbol brass, name cream, descriptor blue", "onPaper": "symbol brass-deep, name coal, descriptor blue-deep" },
+    "rules": ["Under 48 px use favicon.svg / symbol-solid.svg (no windows).", "Brass is only for the logo and thin rules, blue only for action: never swap them.", "Never stretch, never recolour one tower, never turn the symbol."],
+    "build": "node brand/scripts/lockups.mjs"
+  },
+  "colour": [
+    { "name": "Coal", "hex": "#100e0e", "share": 55, "use": "ground" },
+    { "name": "Char", "hex": "#1a1715", "share": 15, "use": "panels, bands" },
+    { "name": "Cream", "hex": "#f7e9d5", "share": 12, "use": "text on dark, paper tags" },
+    { "name": "Brass", "hex": "#c9a45c", "deep": "#86662a", "share": 5, "use": "the logo, thin rules" },
+    { "name": "Blue", "hex": "#4d9de0", "deep": "#1f5f9e", "share": 8, "use": "action" },
+    { "name": "Yellow", "hex": "#ffe14d", "use": "look here" },
+    { "name": "Ember", "hex": "#fb6c34", "use": "broken" },
+    { "name": "Paper", "hex": "#f3e7cf", "use": "light ground" }
+  ],
+  "pairs": { "cream/coal": 16.1, "mute/coal": 8.05, "brass/coal": 8.2, "coal/blue": 6.61, "blue-deep/paper": 5.38, "#6b5f4f/paper": 5.08, "brass-deep/paper (logo only)": 4.34 },
+  "type": {
+    "display": { "family": "Purple Purse", "weight": 400, "licence": "OFL-1.1", "use": "the name, page and section titles, never under 20 px" },
+    "text": { "family": "Archivo (variable, wdth + wght)", "licence": "OFL-1.1", "use": "body 400; labels and buttons 800 at width 118%, uppercase, as in the app" },
+    "dropped": "Faustina (2026-12-10 text face): the app is sans everywhere now."
+  },
+  "element": { "name": "The lean", "rule": "Every button, chip and tag has its own small angle from 7 (-2, -1.4, -2.6, -1, -1.8, +1.2, -2.3 deg) and lies flat on hover. Text never leans; nothing moves at rest.", "note": "This breaks the brand skill's 'nothing tilted' rule on purpose: it is the app's own device and the user's explicit preference." },
+  "voice": { "from": "site/src/content.ts", "tone": "plain, concrete, tutoiement in French", "lines": { "en": "Deadlock mod manager, under 40 MB", "fr": "Tes mods Deadlock, en moins de 40 Mo" } },
+  "appBackground": { "options": ["app-background/1-toits-skyline.png", "app-background/2-grain-tile.png", "app-background/3-plan-tile.png"], "build": "python3 brand/scripts/app-backgrounds.py <mockup-dir>" },
+  "imagery": { "model": "none", "why": "No image model was chosen by the user in this run; no AI pictures, no game art." }
+}

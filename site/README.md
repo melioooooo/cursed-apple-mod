@@ -7,6 +7,15 @@ One-page site for Cursed Apple's Mods. Vite + React + TypeScript, prerendered to
     npm run build      # type check, build, prerender into dist/
     npm run preview    # serve dist/ on 5199
 
+## Three design proposals
+
+The markup is shared; the look comes from one stylesheet per proposal: `src/styles-a.css` (A, "Nuit": calm editorial dark), `src/styles-b.css` (B, "La planque, en sourdine": paper tags and tilted controls, like the app), `src/styles-c.css` (C, "Papier": light paper). `SITE_VARIANT=a|b|c npm run build` builds one; plain `npm run build` builds A. To see all three:
+
+    npm run build:proposals                       # proposals/a, proposals/b, proposals/c (+ fr/)
+    npx vite preview --outDir proposals --port 5199   # then /a/, /b/, /c/ and /a/fr/ ...
+
+Brand files (logo, colours, fonts, board, app backgrounds) are in `brand/`.
+
 `dist/` is plain static files with relative paths: copy it to any host or sub-folder. `SITE_BASE=/path/ npm run build` forces an absolute base. `SITE_URL=https://example.org/ npm run build` also writes canonical, hreflang and absolute og:image URLs.
 
 ## Swapping captures and recordings
@@ -19,4 +28,4 @@ All text, English and French, is in `src/content.ts` (mod-kind colours come from
 
 ## Fonts
 
-Archivo (one variable family, weight and width axes), self-hosted from `@fontsource-variable/archivo` (SIL Open Font License 1.1, see `public/fonts-licence.txt`). The game's fonts are not used.
+Archivo (one variable family, weight and width axes), self-hosted from `@fontsource-variable/archivo`, and Purple Purse for titles in A and C (`src/fonts/`, the wordmark's face). Both SIL Open Font License 1.1, see `public/fonts-licence.txt`. The game's fonts are not used.

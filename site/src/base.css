@@ -1,0 +1,74 @@
+/* Shared by the three proposals: fonts, reset, captures, the walkthrough's show/hide, motion off. */
+@font-face {
+  font-family: "Archivo Variable"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%;
+  src: url("../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Archivo Variable"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%;
+  src: url("../node_modules/@fontsource-variable/archivo/files/archivo-latin-ext-wdth-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* The wordmark's face (brand/), for display titles only. */
+@font-face { font-family: "Purple Purse"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/purple-purse-400.woff2") format("woff2"); }
+
+:root {
+  /* Brand palette (site/brand/brand.json), the same values as ui/theme.slint */
+  --coal: #100e0e; --char: #1a1715; --ash: #2c2926; --smoke: #3d3833; --smoke-lit: #46403a;
+  --cream: #f7e9d5; --mute: #b3a692; --black: #070707; --paper: #e8d9bb; --paper-tile: #f3e7cf; --paper-rule: #b9a983;
+  --brass: #c9a45c; --brass-deep: #86662a; --blue: #4d9de0; --blue-lit: #6fb2e8; --link: #6db3ee; --blue-deep: #1f5f9e;
+  --yellow: #ffe14d; --ember: #fb6c34;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --fast: 140ms; --base: 220ms;
+  --font: "Archivo Variable", "Arial", system-ui, sans-serif;
+  --display: "Purple Purse", Georgia, serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  --wide: 118%;
+  --nav-h: 3.75rem;
+}
+
+* { box-sizing: border-box; }
+html { font-size: clamp(16px, 0.6vw + 7.4px, 22px); scroll-padding-top: calc(var(--nav-h) + 1rem); -webkit-text-size-adjust: 100%; overflow-x: clip; }
+body { margin: 0; font: 400 1.0625rem/1.6 var(--font); font-stretch: 100%; overflow-x: clip; -webkit-font-smoothing: antialiased; text-wrap: pretty; }
+img { display: block; max-width: 100%; height: auto; }
+h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
+h1, h2, h3 { text-wrap: balance; }
+ul, ol { padding: 0; list-style: none; }
+button, a { touch-action: manipulation; }
+:focus { outline: none; }
+.skip { position: absolute; left: 1rem; top: -4rem; z-index: 50; padding: 0.75rem 1rem; font-weight: 700; }
+.skip:focus { top: 1rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.js-only { display: none; }
+.js .js-only { display: inline-flex; }
+.wrap { width: min(100% - 3rem, 80rem); margin-inline: auto; min-width: 0; }
+@media (max-width: 480px) { .wrap { width: min(100% - 2rem, 80rem); } }
+
+/* Logo: symbol and outlined wordmark as masks, so each proposal colours them. */
+.brand { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; min-width: 2.75rem; text-decoration: none; }
+.brand-sym { width: 1.9rem; height: 2.2rem; background: var(--brass); -webkit-mask: url("/brand/symbol.svg") center/contain no-repeat; mask: url("/brand/symbol.svg") center/contain no-repeat; }
+.brand-word { width: 8.4rem; height: 1.32rem; -webkit-mask: url("/brand/wordmark.svg") center/contain no-repeat; mask: url("/brand/wordmark.svg") center/contain no-repeat; }
+
+/* Captures: real pixels, at most 1:1 */
+.cap { position: relative; display: block; width: 100%; max-width: var(--w-d, 100%); aspect-ratio: var(--ar-d); }
+.cap picture, .cap img { display: block; width: 100%; height: 100%; }
+@media (max-width: 639px) { .cap { aspect-ratio: var(--ar-m); } }
+.focus { position: absolute; outline: 2px solid var(--yellow); outline-offset: 3px; pointer-events: none; }
+.only-m { display: none; }
+@media (max-width: 639px) { .only-d { display: none; } .only-m { display: block; } }
+
+/* Walkthrough without JS: every step shows; with JS: tabs, one step at a time */
+.tabs { display: none; }
+.js .tabs { display: flex; }
+.js .step[data-active="false"] { display: none; }
+.step-nav { display: none; }
+.js .step-nav { display: flex; }
+.js [data-touched="true"] .step[data-active="true"] { animation: step-in var(--base) var(--ease); }
+@keyframes step-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* The hero's one entrance, on load */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+.lines { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
