@@ -704,6 +704,7 @@ mod tests {
                 likes: 0,
                 updated: 0,
                 author: String::new(),
+                sensitive: false,
             },
             text: String::new(),
             images: Vec::new(),
