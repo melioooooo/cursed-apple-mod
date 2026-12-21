@@ -19,4 +19,4 @@ All text, English and French, is in `src/content.ts` (mod-kind colours come from
 
 ## Fonts
 
-Inter and Chivo, self-hosted from `@fontsource-variable/*` (SIL Open Font License 1.1, see `public/fonts-licence.txt`). The game's fonts are not used.
+Archivo (one variable family, weight and width axes), self-hosted from `@fontsource-variable/archivo` (SIL Open Font License 1.1, see `public/fonts-licence.txt`). The game's fonts are not used.

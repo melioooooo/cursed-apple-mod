@@ -29,17 +29,17 @@ export interface Copy {
   skip: string;
   nav: { download: string; features: string; how: string; install: string; faq: string; label: string; langLabel: string };
   dlWindows: string; dlLinux: string;
-  hero: { title: string; lede: string; suggested: string; phone: string; noMac: string; releases: string; early: string; caption: string };
+  hero: { title: string[]; lede: string; suggested: string; phone: string; noMac: string; releases: string; early: string; issues: string; caption: string };
   sample: string;
   features: {
-    title: string;
+    title: string; intro: string;
     home: Feature; mods: Feature & { kinds: string }; store: Feature & { kindsNote: string; oneClick: string };
-    fps: Feature & { levels: string[] }; share: Feature; profiles: Feature; trash: Feature;
+    fps: Feature & { levels: string[]; ends: [string, string] }; share: Feature; profiles: Feature; trash: Feature;
     captions: { loadout: string; list: string; fps: string; share: string };
   };
   how: { title: string; lede: string; label: string; prev: string; next: string; stepOf: (n: number, t: number) => string; steps: Step[] };
   install: {
-    title: string; early: string;
+    title: string; lede: string; early: string;
     win: { name: string; lines: string[]; get: string; raw: string };
     linux: { name: string; lines: string[]; code: string; get: string; raw: string; copy: string; copied: string; codeLabel: string };
     link: string;
@@ -55,62 +55,65 @@ const en: Copy = {
   lang: "en",
   meta: {
     title: "Cursed Apple's Mods: a light mod manager for Deadlock",
-    description: "A native mod manager for Deadlock on Windows and Linux. One-click installs from GameBanana, FPS levels, shareable setups. Free, MIT, no account. Early version.",
+    description: "A native mod manager for Deadlock on Windows and Linux. About 39 MB of RAM, 1-click installs from GameBanana, FPS presets, setups you can send to a friend. Free, MIT, no account. Early version.",
   },
   skip: "Skip to the content",
-  nav: { download: "Download", features: "What it does", how: "How it works", install: "Install", faq: "FAQ", label: "Main", langLabel: "Language" },
+  nav: { download: "Download", features: "Features", how: "How it works", install: "Install", faq: "FAQ", label: "Main", langLabel: "Language" },
   dlWindows: "Download for Windows",
   dlLinux: "Download for Linux",
   hero: {
-    title: "Deadlock mods, without the weight",
-    lede: "A native mod manager for Windows and Linux, with no embedded browser. Free, MIT licence, no account.",
-    suggested: "Suggested for your system.",
+    title: ["Deadlock", "mod manager,", "under 40 MB"],
+    lede: "A native app for Windows and Linux, written in Rust. No embedded browser, so with its window open it sits at about 39 MB of RAM. Free, MIT licence, no account.",
+    suggested: "Picked for your system.",
     phone: "This is a PC app. Open this page on your Windows or Linux computer to download it.",
-    noMac: "There is no macOS version.",
-    releases: "All files on GitHub",
-    early: "Early version. If something snags, tell us.",
-    caption: "My mods: pick a hero, switch each mod on or off.",
+    noMac: "No macOS version.",
+    releases: "Every file on GitHub",
+    early: "Early version. Something breaks?",
+    issues: "Open an issue",
+    caption: "My mods: pick a hero, flip its mods on or off.",
   },
   sample: "Sample data: a test game and made-up mods.",
   features: {
-    title: "What it does",
+    title: "What's in the window",
+    intro: "Every picture on this page is a real capture of the app, running on a test game with made-up mods.",
     home: {
       name: "Home",
-      text: "Are you ready to play? Home answers first. It checks your mods, repairs what broke and starts the game. Your loadout sits right under it, one card for each mod that is on.",
+      text: "It opens on one question: ready to play? The app checks your mods, repairs what broke and starts the game. Your loadout sits underneath, one card per mod that's on.",
       extra: "Repair never deletes your files.",
     },
     mods: {
       name: "My mods",
-      text: "Pick a hero, see that hero's mods. Large cards, a search field, one switch per mod and one skin per hero. Update a mod with one button, or add a .vpk or an archive from your disk.",
-      kinds: "Seven kinds of mod, each with its own colour.",
+      text: "Pick a hero, see their mods. One switch per mod, one skin per hero, a search field, and an update button when a new version is out. Got a .vpk or an archive on your disk? Add it from there.",
+      kinds: "Seven kinds of mod, one colour each, the same everywhere in the app.",
     },
     store: {
       name: "Store",
-      text: "Browse GameBanana skins, interfaces and sounds, listen to a preview, install in one click.",
-      kindsNote: "Filter by kind, with the same colours everywhere.",
-      oneClick: "Press 1-click on a GameBanana page: the app opens the mod and installs that file, in the window you already have open.",
+      text: "Browse GameBanana's skins, interfaces and sounds without leaving the app. Listen to a sound mod before you install it.",
+      kindsNote: "Filter the Store by kind",
+      oneClick: "GameBanana's 1-click button works too: it opens the mod in the window you already have and installs that file.",
     },
     fps: {
       name: "FPS",
-      text: "Prettier or smoother? Six steps from Off to Potato: five levels of our own, plus community configs from OptimizationLock on GameBanana. Each one is explained before you apply it, and active from the next launch.",
+      text: "Six steps from Off to Potato: five presets of ours, plus the community configs from OptimizationLock. Each one tells you what it changes before you apply it, and kicks in on the next launch.",
       levels: ["Off", "Pretty", "Balanced", "Light", "Competitive", "Potato"],
+      ends: ["Prettier", "Smoother"],
     },
     share: {
       name: "Share",
-      text: "Save your setup and FPS setting to a small .cursed file. Send it to a friend: their app downloads the mods and adds your setup as a new profile. Mods from your own PC stay on your disk and are not included.",
+      text: "Your setup and FPS level fit in a small .cursed file. Send it to a friend: their app downloads the mods and adds your setup as a new profile, without touching theirs. Mods you added from your own disk stay with you.",
     },
-    profiles: { name: "Profiles", text: "Keep several setups: the mods that are on, and their order. Switch from the sidebar; it is refused while Deadlock is running." },
-    trash: { name: "Trash", text: "A removed mod waits 7 days in the trash. Undo right after, or restore it from My mods." },
+    profiles: { name: "Profiles", text: "Keep several setups, each with its own mods and order, and switch from the sidebar. Not while Deadlock is running, though." },
+    trash: { name: "Trash", text: "Removing a mod sends it to the trash for 7 days. Undo straight away, or bring it back later from My mods." },
     captions: {
-      loadout: "Your loadout: the mods that are on.",
+      loadout: "Home: your loadout, one card per mod that's on.",
       list: "Counts per kind, filters, one switch per mod.",
-      fps: "The FPS page, and the question asked on first launch.",
+      fps: "The FPS page, and the same question on first launch.",
       share: "Send your setup, or load a friend's.",
     },
   },
   how: {
-    title: "How it works",
-    lede: "From the installer to the game, in five steps.",
+    title: "From download to match",
+    lede: "Five steps. The first two happen once.",
     label: "Steps",
     prev: "Previous step",
     next: "Next step",
@@ -118,73 +121,74 @@ const en: Copy = {
     steps: [
       {
         id: "install", name: "Install", title: "Run the installer",
-        text: "It installs for your user only, with no admin rights. Quit Deadlock Mod Manager first.",
+        text: "It installs for your user only, no admin rights. Quit Deadlock Mod Manager first.",
         notes: [
-          { label: "Windows", value: FILES.windows.installer, sub: "Double-click it. Adds a Start Menu entry." },
-          { label: "Linux", value: `chmod +x ${FILES.linux.installer}\n./${FILES.linux.installer}`, sub: "Adds a menu entry and the app in ~/.local/bin." },
+          { label: "Windows", value: FILES.windows.installer, sub: "Double-click it. It adds a Start Menu entry." },
+          { label: "Linux", value: linuxCode, sub: "Adds a menu entry and puts the app in ~/.local/bin." },
         ],
       },
       {
-        id: "first", name: "Open it once", title: "Open it once",
-        text: "The app asks Steam where Deadlock is. If Steam does not say, you pick the folder that has the game folder inside. A short welcome follows; its last question is whether you want the game prettier or smoother.",
+        id: "first", name: "First launch", title: "Open it once",
+        text: "The app asks Steam where Deadlock is. If Steam doesn't know, you point it at the folder that holds the game folder. A short welcome follows, and its last question is the one that matters: prettier or smoother?",
         shot: "first",
       },
-      { id: "pick", name: "Pick a hero", title: "Pick a hero", text: "Open My mods and click a hero. A coloured mark shows each kind of mod a hero has, and its mods are listed on the right.", shot: "pick" },
-      { id: "switch", name: "Switch it on", title: "Switch it on", text: "Each mod has its own switch. Blue is on. Add more from the Store or from your PC whenever you like.", shot: "switch" },
-      { id: "play", name: "Play", title: "Play", text: "Press Play in the sidebar to start Deadlock with your mods. The button under it starts the game without them.", shot: "play" },
+      { id: "pick", name: "Pick a hero", title: "Pick a hero", text: "Open My mods and click a hero. Coloured marks show which kinds of mod that hero has, and the list on the right fills with them.", shot: "pick" },
+      { id: "switch", name: "Switch it on", title: "Switch it on", text: "Every mod has its own switch. Blue means on. Grab more from the Store or from your disk whenever you like.", shot: "switch" },
+      { id: "play", name: "Play", title: "Press Play", text: "Play, in the sidebar, starts Deadlock with your mods. The button under it starts the game without them.", shot: "play" },
     ],
   },
   install: {
     title: "Install",
-    early: "Early version. Quit Deadlock Mod Manager before the first launch. This app can take over its mods; after that, do not use both on the same game.",
+    lede: "One installer per system, no admin rights, nothing outside your user account.",
+    early: "Early version. Quit Deadlock Mod Manager before the first launch: Cursed Apple can take over its mods, but don't run both on the same game after that.",
     win: {
       name: "Windows",
       lines: [
-        "Installs for your user only, no admin rights. Adds Start Menu and optional desktop shortcuts, and appears in Settings, Apps for uninstalling. Your mods and settings are kept if you uninstall or update.",
-        "The app is not signed, so SmartScreen warns you. Click More info, then Run anyway.",
-        "This version has been built and tested automatically on Windows, but nobody has used it there yet. Tell us what looks wrong.",
+        "Installs for your user only. You get a Start Menu entry, an optional desktop shortcut, and an uninstaller in Settings, Apps. Updating or uninstalling keeps your mods and settings.",
+        "The app isn't signed, so SmartScreen will warn you. Click More info, then Run anyway.",
+        "It's built and tested automatically on Windows, but no person has used it there yet. If something looks off, tell us.",
       ],
       get: "Download the installer", raw: "Raw binary",
     },
     linux: {
       name: "Linux",
       lines: [
-        "Installs for your user only, no root: the app, a menu entry, the icon and an uninstaller, cursed-apple-mod-uninstall. Runs on any x86_64 distribution with glibc 2.35 or newer, on X11 or Wayland. Steam can be native, Flatpak or Snap.",
+        "Installs for your user only, no root: the app, a menu entry, the icon and an uninstaller, cursed-apple-mod-uninstall. Any x86_64 distribution with glibc 2.35 or newer, X11 or Wayland. Steam can be native, Flatpak or Snap.",
         "Sound previews need ffplay, mpv or pw-play. The file picker uses kdialog or zenity.",
       ],
       code: linuxCode,
       get: "Download the installer", raw: "Raw binary", copy: "Copy the commands", copied: "Commands copied", codeLabel: "Commands to run after downloading",
     },
-    link: "Both also register the cursed-apple-mod: link, so GameBanana's 1-click button can open the app.",
+    link: "Both installers also register the cursed-apple-mod: link, which is what GameBanana's 1-click button opens.",
   },
   touches: {
     title: "What it touches",
-    lede: "No account, no telemetry. It only talks to GameBanana, and to GitHub: once per launch to see whether a newer version is out, to read release notes after an update, and to download an update when you ask.",
+    lede: "No account, no telemetry. The app talks to GameBanana, and to GitHub: once per launch to see whether a new version is out, after an update to fetch its release notes, and when you ask it to download that update.",
     items: [
-      { name: "Your mods", text: "game/citadel/addons/pakNN_dir.vpk. Files the app did not place are left alone." },
-      { name: "Game configuration", text: "game/citadel/gameinfo.gi, for mod loading and your FPS settings. A copy is kept as gameinfo.gi.cursed-backup." },
-      { name: "Its own data", text: "A data folder and a cache folder for your user. Removed mods wait in a trash folder there for 7 days. A log of what it did stays under about 1 MB." },
+      { name: "Your mods", text: "game/citadel/addons/pakNN_dir.vpk. Files the app didn't put there are left alone." },
+      { name: "The game's config", text: "game/citadel/gameinfo.gi, for mod loading and your FPS level. A copy is kept as gameinfo.gi.cursed-backup." },
+      { name: "Its own folders", text: "One data folder and one cache folder for your user. The trash lives there for 7 days, and a log of what the app did stays under about 1 MB." },
     ],
     undoName: "Undo everything",
-    undo: "Disable your mods in the app. In Steam, use Verify integrity of game files to get a clean gameinfo.gi. Then uninstall the app. Uninstalling keeps your mods and settings: delete its two folders yourself to remove them too.",
+    undo: "Turn your mods off in the app. In Steam, run Verify integrity of game files to get a clean gameinfo.gi. Then uninstall the app. Uninstalling keeps your mods and settings: delete its two folders yourself if you want those gone too.",
   },
   faq: {
     title: "Questions",
     items: [
-      { q: "Is it free?", a: "Yes. It is free and MIT licensed. The source is on GitHub." },
-      { q: "Is it official?", a: "No. It is an unofficial fan project, not affiliated with Valve or GameBanana." },
-      { q: "I use Deadlock Mod Manager. Can I switch?", a: "Yes. Quit Deadlock Mod Manager before the first launch: the app can take over its mods. After that, do not use both on the same game." },
+      { q: "Is it free?", a: "Yes. Free, MIT licence, and the source is on GitHub." },
+      { q: "Is it official?", a: "No. It's an unofficial fan project, not affiliated with Valve or GameBanana." },
+      { q: "I use Deadlock Mod Manager. Can I switch?", a: "Yes. Quit Deadlock Mod Manager before the first launch and Cursed Apple can take over its mods. After that, don't use both on the same game." },
       { q: "Can it break my game?", a: "It only writes the files listed under What it touches, and keeps a backup of gameinfo.gi. Repair never deletes your files. For a clean slate, Steam's Verify integrity of game files restores gameinfo.gi." },
       { q: "What happens after a Deadlock update?", a: "The app compares your game build with the last build someone checked, and warns you if yours is newer." },
-      { q: "How does 1-click install work?", a: "The app registers the cursed-apple-mod: link on its first launch. A GameBanana 1-click link opens the mod in the Store and installs that file." },
+      { q: "How does 1-click install work?", a: "On its first launch the app registers the cursed-apple-mod: link. GameBanana's 1-click link then opens the mod in the Store and installs that file." },
       { q: "Is there a Mac version?", a: "No. Windows and Linux only." },
       { q: "Which languages?", a: "English and French." },
     ],
   },
   footer: {
-    github: "Source on GitHub", releases: "Releases", license: "MIT licence", issues: "Report a problem", fonts: "Font licences",
+    github: "Source on GitHub", releases: "Releases", license: "MIT licence", issues: "Report a problem", fonts: "Font licence",
     unofficial: "Cursed Apple's Mods is an unofficial fan project. It is not affiliated with or endorsed by Valve or GameBanana. Deadlock is a trademark of Valve Corporation.",
-    made: "Free, no ads, no tracking.",
+    made: "Free and open source. This site loads no trackers.",
   },
 };
 
@@ -192,62 +196,65 @@ const fr: Copy = {
   lang: "fr",
   meta: {
     title: "Cursed Apple's Mods : un gestionnaire de mods léger pour Deadlock",
-    description: "Un gestionnaire de mods natif pour Deadlock, sur Windows et Linux. Installation en un clic depuis GameBanana, niveaux de FPS, configs à partager. Gratuit, MIT, sans compte. Version précoce.",
+    description: "Un gestionnaire de mods natif pour Deadlock, sur Windows et Linux. Environ 39 Mo de RAM, installation en un clic depuis GameBanana, réglages FPS, configs à envoyer à tes potes. Gratuit, MIT, sans compte. Version jeune.",
   },
   skip: "Aller au contenu",
-  nav: { download: "Télécharger", features: "Ce qu'elle fait", how: "Comment ça marche", install: "Installer", faq: "FAQ", label: "Principal", langLabel: "Langue" },
+  nav: { download: "Télécharger", features: "Fonctions", how: "Comment ça marche", install: "Installer", faq: "FAQ", label: "Principal", langLabel: "Langue" },
   dlWindows: "Télécharger pour Windows",
   dlLinux: "Télécharger pour Linux",
   hero: {
-    title: "Tes mods Deadlock, sans lourdeur",
-    lede: "Un gestionnaire de mods natif pour Windows et Linux, sans navigateur embarqué. Gratuit, licence MIT, sans compte.",
-    suggested: "Conseillé pour ton système.",
+    title: ["Tes mods", "Deadlock, en", "moins de 40 Mo"],
+    lede: "Une appli native pour Windows et Linux, écrite en Rust. Pas de navigateur embarqué : fenêtre ouverte, elle tient dans 39 Mo de RAM environ. Gratuite, licence MIT, sans compte.",
+    suggested: "Choisi pour ton système.",
     phone: "C'est une appli de PC. Ouvre cette page sur ton ordinateur Windows ou Linux pour la télécharger.",
-    noMac: "Il n'y a pas de version macOS.",
+    noMac: "Pas de version macOS.",
     releases: "Tous les fichiers sur GitHub",
-    early: "Version précoce. Si ça coince, dis-le-nous.",
-    caption: "Mes mods : choisis un héros, active ou coupe chaque mod.",
+    early: "Version jeune. Un truc casse ?",
+    issues: "Ouvre une issue",
+    caption: "Mes mods : choisis un héros, active ou coupe ses mods.",
   },
   sample: "Données d'exemple : un jeu de test et des mods inventés.",
   features: {
-    title: "Ce qu'elle fait",
+    title: "Ce qu'il y a dans la fenêtre",
+    intro: "Toutes les images de cette page sont de vraies captures de l'appli, sur un jeu de test avec des mods inventés.",
     home: {
       name: "Accueil",
-      text: "Prêt à jouer ? L'accueil répond en premier. Il vérifie tes mods, répare ce qui a cassé et lance le jeu. Ton loadout est juste dessous, une carte par mod activé.",
+      text: "Elle s'ouvre sur une question : prêt à jouer ? L'appli vérifie tes mods, répare ce qui a cassé et lance le jeu. Ton loadout est juste en dessous, une carte par mod activé.",
       extra: "Réparer ne supprime jamais tes fichiers.",
     },
     mods: {
       name: "Mes mods",
-      text: "Choisis un héros, vois ses mods. De grandes cartes, une recherche, un interrupteur par mod et un skin par héros. Mets un mod à jour d'un bouton, ou ajoute un .vpk ou une archive depuis ton disque.",
-      kinds: "Sept types de mods, chacun sa couleur.",
+      text: "Choisis un héros, tu vois ses mods. Un interrupteur par mod, un skin par héros, une recherche, et un bouton quand une mise à jour sort. Un .vpk ou une archive sur ton disque ? Ajoute-le depuis là.",
+      kinds: "Sept types de mods, une couleur chacun, la même partout dans l'appli.",
     },
     store: {
       name: "Boutique",
-      text: "Parcours les skins, interfaces et sons de GameBanana, écoute un aperçu, installe en un clic.",
-      kindsNote: "Filtre par type, avec les mêmes couleurs partout.",
-      oneClick: "Appuie sur 1-clic sur une page GameBanana : l'appli ouvre le mod et installe ce fichier, dans la fenêtre déjà ouverte.",
+      text: "Parcours les skins, interfaces et sons de GameBanana sans quitter l'appli. Écoute un mod audio avant de l'installer.",
+      kindsNote: "Filtrer la Boutique par type",
+      oneClick: "Le bouton 1-clic de GameBanana marche aussi : il ouvre le mod dans ta fenêtre déjà ouverte et installe ce fichier.",
     },
     fps: {
       name: "FPS",
-      text: "Plus beau ou plus fluide ? Six crans, de Désactivé à Patate : cinq niveaux à nous, et des configs de la communauté (OptimizationLock, sur GameBanana). Chacun est expliqué avant de l'appliquer, et actif au prochain lancement.",
+      text: "Six crans, de Désactivé à Patate : cinq réglages à nous, plus les configs de la communauté OptimizationLock. Chacun te dit ce qu'il change avant que tu l'appliques, et s'active au prochain lancement.",
       levels: ["Désactivé", "Joli", "Équilibré", "Léger", "Compétitif", "Patate"],
+      ends: ["Plus beau", "Plus fluide"],
     },
     share: {
       name: "Partage",
-      text: "Enregistre ta config et ton réglage FPS dans un petit fichier .cursed. Envoie-le à un pote : son appli télécharge les mods et ajoute ta config comme nouveau profil. Les mods de ton PC restent sur ton disque et ne sont pas inclus.",
+      text: "Ta config et ton réglage FPS tiennent dans un petit fichier .cursed. Envoie-le à un pote : son appli télécharge les mods et ajoute ta config comme nouveau profil, sans toucher aux siens. Les mods ajoutés depuis ton disque restent chez toi.",
     },
-    profiles: { name: "Profils", text: "Garde plusieurs configs : les mods activés et leur ordre. Change depuis la barre latérale ; c'est refusé tant que Deadlock tourne." },
-    trash: { name: "Corbeille", text: "Un mod retiré attend 7 jours à la corbeille. Annule juste après, ou remets-le depuis Mes mods." },
+    profiles: { name: "Profils", text: "Garde plusieurs configs, chacune avec ses mods et leur ordre, et passe de l'une à l'autre depuis la barre latérale. Pas pendant que Deadlock tourne, par contre." },
+    trash: { name: "Corbeille", text: "Retirer un mod l'envoie à la corbeille pour 7 jours. Annule tout de suite, ou récupère-le plus tard depuis Mes mods." },
     captions: {
-      loadout: "Ton loadout : les mods activés.",
+      loadout: "Accueil : ton loadout, une carte par mod activé.",
       list: "Le compte par type, les filtres, un interrupteur par mod.",
-      fps: "La page FPS, et la question posée au premier lancement.",
+      fps: "La page FPS, et la même question au premier lancement.",
       share: "Envoie ta config, ou charge celle d'un pote.",
     },
   },
   how: {
-    title: "Comment ça marche",
-    lede: "De l'installeur au jeu, en cinq étapes.",
+    title: "Du téléchargement à la partie",
+    lede: "Cinq étapes. Les deux premières, une seule fois.",
     label: "Étapes",
     prev: "Étape précédente",
     next: "Étape suivante",
@@ -257,71 +264,72 @@ const fr: Copy = {
         id: "install", name: "Installer", title: "Lance l'installeur",
         text: "Il installe pour ton utilisateur seulement, sans droits d'administrateur. Ferme d'abord Deadlock Mod Manager.",
         notes: [
-          { label: "Windows", value: FILES.windows.installer, sub: "Double-clique dessus. Ajoute une entrée au menu Démarrer." },
-          { label: "Linux", value: `chmod +x ${FILES.linux.installer}\n./${FILES.linux.installer}`, sub: "Ajoute une entrée de menu et l'appli dans ~/.local/bin." },
+          { label: "Windows", value: FILES.windows.installer, sub: "Double-clique dessus. Il ajoute une entrée au menu Démarrer." },
+          { label: "Linux", value: linuxCode, sub: "Ajoute une entrée de menu et met l'appli dans ~/.local/bin." },
         ],
       },
       {
-        id: "first", name: "Ouvre-la une fois", title: "Ouvre-la une fois",
-        text: "L'appli demande à Steam où est Deadlock. Si Steam ne le dit pas, tu choisis le dossier qui contient le dossier game. Une courte bienvenue suit ; sa dernière question : le jeu plus beau ou plus fluide ?",
+        id: "first", name: "Premier lancement", title: "Ouvre-la une fois",
+        text: "L'appli demande à Steam où est Deadlock. Si Steam ne sait pas, tu lui montres le dossier qui contient le dossier game. Un court accueil suit, et sa dernière question est celle qui compte : plus beau ou plus fluide ?",
         shot: "first",
       },
-      { id: "pick", name: "Choisis un héros", title: "Choisis un héros", text: "Ouvre Mes mods et clique sur un héros. Une marque de couleur montre chaque type de mod qu'il a, et ses mods sont listés à droite.", shot: "pick" },
-      { id: "switch", name: "Active-le", title: "Active-le", text: "Chaque mod a son interrupteur. Bleu, c'est activé. Ajoutes-en depuis la Boutique ou depuis ton PC quand tu veux.", shot: "switch" },
-      { id: "play", name: "Joue", title: "Joue", text: "Appuie sur Jouer dans la barre latérale pour lancer Deadlock avec tes mods. Le bouton dessous le lance sans eux.", shot: "play" },
+      { id: "pick", name: "Choisis un héros", title: "Choisis un héros", text: "Ouvre Mes mods et clique sur un héros. Des marques de couleur montrent les types de mods qu'il a, et la liste de droite se remplit.", shot: "pick" },
+      { id: "switch", name: "Active-le", title: "Active-le", text: "Chaque mod a son interrupteur. Bleu, c'est activé. Prends-en d'autres dans la Boutique ou sur ton disque quand tu veux.", shot: "switch" },
+      { id: "play", name: "Joue", title: "Appuie sur Jouer", text: "Jouer, dans la barre latérale, lance Deadlock avec tes mods. Le bouton juste dessous le lance sans eux.", shot: "play" },
     ],
   },
   install: {
     title: "Installer",
-    early: "Version précoce. Ferme Deadlock Mod Manager avant le premier lancement. Cette appli peut reprendre ses mods ; ensuite, ne les utilise pas tous les deux sur le même jeu.",
+    lede: "Un installeur par système, sans droits d'administrateur, rien en dehors de ton compte.",
+    early: "Version jeune. Ferme Deadlock Mod Manager avant le premier lancement : Cursed Apple peut reprendre ses mods, mais ne fais plus tourner les deux sur le même jeu ensuite.",
     win: {
       name: "Windows",
       lines: [
-        "Installe pour ton utilisateur seulement, sans droits d'administrateur. Ajoute le menu Démarrer et des raccourcis bureau en option, et apparaît dans Paramètres, Applications pour la désinstaller. Tes mods et réglages sont gardés si tu désinstalles ou mets à jour.",
-        "L'appli n'est pas signée, donc SmartScreen te prévient. Clique sur Informations complémentaires, puis Exécuter quand même.",
-        "Cette version a été construite et testée automatiquement sur Windows, mais personne ne s'en est encore servi là-bas. Dis-nous ce qui cloche.",
+        "Installe pour ton utilisateur seulement. Tu as une entrée dans le menu Démarrer, un raccourci bureau si tu veux, et un désinstalleur dans Paramètres, Applications. Mettre à jour ou désinstaller garde tes mods et tes réglages.",
+        "L'appli n'est pas signée, donc SmartScreen va râler. Clique sur Informations complémentaires, puis Exécuter quand même.",
+        "Elle est compilée et testée automatiquement sur Windows, mais personne ne s'en est encore servi là-dessus. Si un truc cloche, dis-le-nous.",
       ],
       get: "Télécharger l'installeur", raw: "Binaire seul",
     },
     linux: {
       name: "Linux",
       lines: [
-        "Installe pour ton utilisateur seulement, sans root : l'appli, une entrée de menu, l'icône et un désinstalleur, cursed-apple-mod-uninstall. Fonctionne sur toute distribution x86_64 avec glibc 2.35 ou plus récente, en X11 ou Wayland. Steam peut être natif, Flatpak ou Snap.",
-        "Écouter les sons demande ffplay, mpv ou pw-play. Le sélecteur de fichiers utilise kdialog ou zenity.",
+        "Installe pour ton utilisateur seulement, sans root : l'appli, une entrée de menu, l'icône et un désinstalleur, cursed-apple-mod-uninstall. Toute distribution x86_64 avec glibc 2.35 ou plus récente, en X11 ou Wayland. Steam peut être natif, Flatpak ou Snap.",
+        "Pour écouter les sons, il faut ffplay, mpv ou pw-play. Le sélecteur de fichiers passe par kdialog ou zenity.",
       ],
       code: linuxCode,
       get: "Télécharger l'installeur", raw: "Binaire seul", copy: "Copier les commandes", copied: "Commandes copiées", codeLabel: "Commandes à lancer après le téléchargement",
     },
-    link: "Les deux enregistrent aussi le lien cursed-apple-mod:, pour que le bouton 1-clic de GameBanana ouvre l'appli.",
+    link: "Les deux installeurs enregistrent aussi le lien cursed-apple-mod:, celui qu'ouvre le bouton 1-clic de GameBanana.",
   },
   touches: {
     title: "Ce qu'elle touche",
-    lede: "Pas de compte, pas de télémétrie. Elle ne parle qu'à GameBanana, et à GitHub : une fois par lancement pour voir si une version plus récente existe, pour lire les notes après une mise à jour, et pour télécharger une mise à jour quand tu le demandes.",
+    lede: "Pas de compte, pas de télémétrie. L'appli parle à GameBanana, et à GitHub : une fois par lancement pour voir si une nouvelle version est sortie, après une mise à jour pour en récupérer les notes, et quand tu lui demandes de la télécharger.",
     items: [
-      { name: "Tes mods", text: "game/citadel/addons/pakNN_dir.vpk. Les fichiers que l'appli n'a pas posés sont laissés tranquilles." },
-      { name: "La config du jeu", text: "game/citadel/gameinfo.gi, pour le chargement des mods et tes réglages FPS. Une copie est gardée sous le nom gameinfo.gi.cursed-backup." },
-      { name: "Ses propres données", text: "Un dossier de données et un dossier de cache pour ton utilisateur. Les mods retirés y attendent 7 jours dans une corbeille. Un journal de ce qu'elle a fait reste sous 1 Mo environ." },
+      { name: "Tes mods", text: "game/citadel/addons/pakNN_dir.vpk. Les fichiers que l'appli n'a pas posés là, elle n'y touche pas." },
+      { name: "La config du jeu", text: "game/citadel/gameinfo.gi, pour charger les mods et appliquer ton réglage FPS. Une copie est gardée sous le nom gameinfo.gi.cursed-backup." },
+      { name: "Ses propres dossiers", text: "Un dossier de données et un dossier de cache pour ton utilisateur. La corbeille y garde les mods 7 jours, et le journal de ce que fait l'appli reste sous 1 Mo environ." },
     ],
     undoName: "Tout défaire",
-    undo: "Désactive tes mods dans l'appli. Dans Steam, utilise Vérifier l'intégrité des fichiers du jeu pour retrouver un gameinfo.gi propre. Puis désinstalle l'appli. Désinstaller garde tes mods et réglages : supprime toi-même ses deux dossiers pour les enlever aussi.",
+    undo: "Désactive tes mods dans l'appli. Dans Steam, lance Vérifier l'intégrité des fichiers du jeu pour retrouver un gameinfo.gi propre. Puis désinstalle l'appli. La désinstallation garde tes mods et tes réglages : supprime toi-même ses deux dossiers si tu veux aussi t'en débarrasser.",
   },
   faq: {
     title: "Questions",
     items: [
-      { q: "C'est gratuit ?", a: "Oui. C'est gratuit et sous licence MIT. Le code est sur GitHub." },
-      { q: "C'est officiel ?", a: "Non. C'est un projet de fan non officiel, sans lien avec Valve ni GameBanana." },
-      { q: "J'utilise Deadlock Mod Manager. Je peux changer ?", a: "Oui. Ferme Deadlock Mod Manager avant le premier lancement : l'appli peut reprendre ses mods. Ensuite, ne les utilise pas tous les deux sur le même jeu." },
-      { q: "Ça peut casser mon jeu ?", a: "Elle n'écrit que les fichiers listés dans « Ce qu'elle touche » et garde une copie de gameinfo.gi. Réparer ne supprime jamais tes fichiers. Pour repartir de zéro, « Vérifier l'intégrité des fichiers du jeu » dans Steam remet gameinfo.gi." },
-      { q: "Et après une mise à jour de Deadlock ?", a: "L'appli compare la version de ton jeu à la dernière version vérifiée, et te prévient si la tienne est plus récente." },
-      { q: "Comment marche l'installation en 1 clic ?", a: "L'appli enregistre le lien cursed-apple-mod: à son premier lancement. Un lien 1-clic de GameBanana ouvre le mod dans la Boutique et installe ce fichier." },
+      { q: "C'est gratuit ?", a: "Oui. Gratuit, sous licence MIT, et le code est sur GitHub." },
+      { q: "C'est officiel ?", a: "Non. C'est un projet de fan, sans lien avec Valve ni GameBanana." },
+      { q: "J'utilise Deadlock Mod Manager. Je peux changer ?", a: "Oui. Ferme Deadlock Mod Manager avant le premier lancement et Cursed Apple peut reprendre ses mods. Ensuite, n'utilise plus les deux sur le même jeu." },
+      { q: "Ça peut casser mon jeu ?", a: "Elle n'écrit que les fichiers listés dans « Ce qu'elle touche » et garde une copie de gameinfo.gi. Réparer ne supprime jamais tes fichiers. Pour repartir propre, « Vérifier l'intégrité des fichiers du jeu » dans Steam remet gameinfo.gi d'origine." },
+      { q: "Et après une mise à jour de Deadlock ?", a: "L'appli compare la version de ton jeu à la dernière version que quelqu'un a vérifiée, et te prévient si la tienne est plus récente." },
+      { q: "Comment marche l'installation en un clic ?", a: "Au premier lancement, l'appli enregistre le lien cursed-apple-mod:. Le lien 1-clic de GameBanana ouvre alors le mod dans la Boutique et installe ce fichier." },
       { q: "Il y a une version Mac ?", a: "Non. Windows et Linux seulement." },
-      { q: "Quelles langues ?", a: "Anglais et français." },
+      { q: "En quelles langues ?", a: "Anglais et français." },
     ],
   },
   footer: {
-    github: "Code sur GitHub", releases: "Versions", license: "Licence MIT", issues: "Signaler un problème", fonts: "Licences des polices",
+    github: "Code sur GitHub", releases: "Versions", license: "Licence MIT", issues: "Signaler un problème", fonts: "Licence de la police",
     unofficial: "Cursed Apple's Mods est un projet de fan non officiel. Il n'est ni affilié à Valve ou GameBanana, ni approuvé par eux. Deadlock est une marque de Valve Corporation.",
-    made: "Gratuit, sans pub, sans pistage.",
+    made: "Gratuit et open source. Ce site ne charge aucun pisteur.",
   },
 };
 
@@ -329,7 +337,8 @@ const fr: Copy = {
 function typo<T>(v: T, lang: Lang, key = ""): T {
   if (typeof v === "string") {
     if (key === "code" || key === "value" || key === "file") return v;
-    let s = v.replace(/'/g, "’");
+    // No line break between a number and its unit ("39 MB", "7 jours").
+    let s = v.replace(/'/g, "’").replace(/(\d) (?=[A-Za-zÀ-ÿ])/g, "$1\u00a0");
     if (lang === "fr") s = s.replace(/ ([?!;])/g, " $1").replace(/ :/g, " :").replace(/« /g, "« ").replace(/ »/g, " »");
     return s as T;
   }

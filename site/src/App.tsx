@@ -88,13 +88,20 @@ function Hero({ c, root, platform }: { c: Copy; root: string; platform: Platform
   const win = <Btn key="w" href={dl(FILES.windows.installer)} tone={platform === "linux" ? "smoke" : "blue"} n={0}>{c.dlWindows}</Btn>;
   const lin = <Btn key="l" href={dl(FILES.linux.installer)} tone={platform === "windows" ? "smoke" : "blue"} n={4}>{c.dlLinux}</Btn>;
   const order = platform === "linux" ? [lin, win] : [win, lin];
+  // Each line of the title is its own strip of paper, at its own angle, like the app's title tags.
+  const strips = [-2.4, 1.3, -1.2];
   return (
     <header className="hero" id="top">
-      <Lines />
+      <Lines x={620} y={-80} />
       <div className="wrap hero-grid">
+        <h1 className="strips" aria-label={c.hero.title.join(" ")}>
+          {c.hero.title.map((l, k) => (
+            <span key={l} className={`strip strip-${k}`} style={tilt(strips[k])} aria-hidden="true"><span>{l}</span></span>
+          ))}
+        </h1>
         <div className="hero-copy">
-          <Title as="h1">{c.hero.title}</Title>
           <p className="lede">{c.hero.lede}</p>
+          <div className="hero-act">
           {platform === "phone" ? (
             <p className="note" role="note">{c.hero.phone}</p>
           ) : (
@@ -105,14 +112,19 @@ function Hero({ c, root, platform }: { c: Copy; root: string; platform: Platform
             {platform === "mac" ? `${c.hero.noMac} ` : ""}
             <a href={RELEASES}>{c.hero.releases}</a>
           </p>
-          <p className="small early">{c.hero.early}</p>
+          <p className="small">{c.hero.early} <a href={`${REPO}/issues`}>{c.hero.issues}</a></p>
+          </div>
         </div>
         <div className="hero-shot">
-          <Photo id="app" root={root} c={c} caption={c.hero.caption} sizes="(min-width: 1180px) 58vw, 92vw" eager sample />
+          <Photo id="app" root={root} c={c} caption={c.hero.caption} a={-0.6} eager sample />
         </div>
       </div>
     </header>
   );
+}
+
+function FeatName({ children, a }: { children: ReactNode; a: number }) {
+  return <h3 className="feat-name" style={tilt(a)}><span>{children}</span></h3>;
 }
 
 function Features({ c, root }: { c: Copy; root: string }) {
@@ -124,78 +136,85 @@ function Features({ c, root }: { c: Copy; root: string }) {
     </li>
   );
   return (
-    <section className="section" id="features" aria-labelledby="h-features">
+    <section className="section features" id="features" aria-labelledby="h-features">
       <div className="wrap">
-        <Title id="h-features">{f.title}</Title>
-        <p className="small">{c.sample}</p>
+        <div className="sec-head">
+          <Title id="h-features">{f.title}</Title>
+          <p className="sec-lede">{f.intro}</p>
+        </div>
 
-        {/* Home: text left, one wide strip right */}
+        {/* Home: the loadout strip runs wide under its text */}
         <article className="feat feat-home">
           <div className="feat-text">
-            <h3 className="feat-name">{f.home.name}</h3>
+            <FeatName a={-1.8}>{f.home.name}</FeatName>
             <p>{f.home.text}</p>
-            <p className="small">{f.home.extra}</p>
+            <p className="aside">{f.home.extra}</p>
           </div>
-          <Photo id="loadout" root={root} c={c} caption={f.captions.loadout} a={0.8} sizes="(min-width: 1180px) 60vw, 92vw" />
+          <Photo id="loadout" root={root} c={c} caption={f.captions.loadout} a={0.7} />
         </article>
 
-        {/* My mods: two overlapping crops left, text and colours right */}
+        {/* My mods: two crops pinned side by side, text and colours beside them */}
         <article className="feat feat-mods">
           <div className="pair">
-            <Photo id="list" root={root} c={c} a={-1} className="pair-a" sizes="(min-width: 1180px) 30vw, 92vw" />
-            <Photo id="heroes" root={root} c={c} a={1.4} className="pair-b" sizes="22vw" />
+            <Photo id="list" root={root} c={c} a={-1} className="pair-a" />
+            <Photo id="heroes" root={root} c={c} a={1.4} className="pair-b" />
           </div>
           <div className="feat-text">
-            <h3 className="feat-name">{f.mods.name}</h3>
+            <FeatName a={1.2}>{f.mods.name}</FeatName>
             <p>{f.mods.text}</p>
-            <p className="small">{f.captions.list}</p>
-            <p className="small kinds-line">{f.mods.kinds}</p>
-            <ul className="kind-row" aria-label={f.mods.kinds}>{KINDS.map((k, i) => kind(k, i + 1))}</ul>
+            <p className="aside">{f.captions.list}</p>
+            <p className="kinds-line">{f.mods.kinds}</p>
+            <ul className="kind-row">{KINDS.map((k, i) => kind(k, i + 1))}</ul>
           </div>
         </article>
+      </div>
 
-        {/* Store: a dark band, the kinds as big coloured tiles */}
-        <article className="feat feat-store">
+      {/* Store: a paper band, like the Store page in the app */}
+      <div className="band-paper">
+        <div className="wrap feat feat-store">
           <div className="feat-text">
-            <h3 className="feat-name">{f.store.name}</h3>
+            <FeatName a={-1.4}>{f.store.name}</FeatName>
             <p>{f.store.text}</p>
             <p>{f.store.oneClick}</p>
           </div>
-          <div className="tiles" role="group" aria-label={f.store.kindsNote}>
+          <ul className="tiles" aria-label={f.store.kindsNote}>
             {KINDS.map((k, i) => (
-              <span key={k.id} className="tile" style={{ ...pose(i + 2), ["--k" as string]: k.color }}>
+              <li key={k.id} className="tile" style={{ ...pose(i + 2), ["--k" as string]: k.color }}>
                 <span className="tile-sq" aria-hidden="true"><i style={ico(root, k.id)} /></span>
                 <span className="tile-name">{k.name[c.lang]}</span>
-              </span>
+              </li>
             ))}
-          </div>
-        </article>
+          </ul>
+        </div>
+      </div>
 
-        {/* FPS: two captures stacked on the right, the six levels under the text */}
+      <div className="wrap">
+        {/* FPS: the six steps drawn as a ruler, the two captures beside */}
         <article className="feat feat-fps">
           <div className="feat-text">
-            <h3 className="feat-name">{f.fps.name}</h3>
+            <FeatName a={1}>{f.fps.name}</FeatName>
             <p>{f.fps.text}</p>
-            <ol className="levels" aria-label={f.fps.name}>
-              {f.fps.levels.map((l, i) => (<li key={l} className="chip" style={pose(i + 3)}><span>{l}</span></li>))}
-            </ol>
-            <p className="small">{f.captions.fps}</p>
+            <div className="ruler">
+              <ol className="levels">
+                {f.fps.levels.map((l, i) => (<li key={l} className="chip" style={pose(i + 3)}><span>{l}</span></li>))}
+              </ol>
+              <p className="ruler-ends" aria-hidden="true"><span>{f.fps.ends[0]}</span><span>{f.fps.ends[1]}</span></p>
+            </div>
           </div>
           <div className="stack">
-            <Photo id="fpsSlider" root={root} c={c} a={0.9} className="stack-a" sizes="(min-width: 1180px) 44vw, 92vw" />
-            <Photo id="fpsModal" root={root} c={c} a={-1.2} className="stack-b" sizes="(min-width: 1180px) 34vw, 92vw" />
+            <Photo id="fpsSlider" root={root} c={c} a={0.9} className="stack-a" />
+            <Photo id="fpsModal" root={root} c={c} a={-1.2} className="stack-b" caption={f.captions.fps} />
           </div>
         </article>
 
-        {/* Share: text across, one wide crop under it */}
+        {/* Share, then profiles and trash as two small notes */}
         <article className="feat feat-share">
           <div className="feat-text">
-            <h3 className="feat-name">{f.share.name}</h3>
+            <FeatName a={-2.3}>{f.share.name}</FeatName>
             <p>{f.share.text}</p>
           </div>
-          <Photo id="share" root={root} c={c} caption={f.captions.share} a={-0.7} sizes="(min-width: 1180px) 50vw, 92vw" />
+          <Photo id="share" root={root} c={c} caption={f.captions.share} a={-0.7} />
         </article>
-
         <div className="feat-small">
           {[f.profiles, f.trash].map((x, i) => (
             <div key={x.name} className="panel" style={tilt(i ? 0.7 : -0.7)}>
@@ -242,8 +261,10 @@ function Walkthrough({ c, root }: { c: Copy; root: string }) {
   return (
     <section className="section" id="how" aria-labelledby="h-how">
       <div className="wrap">
-        <Title id="h-how" n={1}>{c.how.title}</Title>
-        <p className="lede">{c.how.lede}</p>
+        <div className="sec-head">
+          <Title id="h-how" n={1}>{c.how.title}</Title>
+          <p className="sec-lede">{c.how.lede}</p>
+        </div>
         <div className="how" data-touched={touched}>
           <div className="tabs" role="tablist" aria-label={c.how.label} onKeyDown={onKey}>
             {steps.map((s, k) => (
@@ -336,7 +357,10 @@ function Install({ c }: { c: Copy }) {
   return (
     <section className="section" id="install" aria-labelledby="h-install">
       <div className="wrap">
-        <Title id="h-install" n={1}>{i.title}</Title>
+        <div className="sec-head">
+          <Title id="h-install" n={0}>{i.title}</Title>
+          <p className="sec-lede">{i.lede}</p>
+        </div>
         <p className="message" style={tilt(-0.7)}><span>{i.early}</span></p>
         <div className="os-grid">
           <Panel tilt={-0.7}>
@@ -360,7 +384,7 @@ function Install({ c }: { c: Copy }) {
             <p className="file">{FILES.linux.installer}</p>
           </Panel>
         </div>
-        <p className="small">{i.link}</p>
+        <p className="aside install-link">{i.link}</p>
       </div>
     </section>
   );
@@ -372,7 +396,7 @@ function Touches({ c }: { c: Copy }) {
     <section className="section" id="privacy" aria-labelledby="h-touch">
       <div className="wrap touch-grid">
         <div>
-          <Title id="h-touch" n={0}>{t.title}</Title>
+          <Title id="h-touch" n={1}>{t.title}</Title>
           <p className="lede">{t.lede}</p>
         </div>
         <dl className="touch-list">
@@ -396,7 +420,7 @@ function Faq({ c }: { c: Copy }) {
   return (
     <section className="section" id="faq" aria-labelledby="h-faq">
       <div className="wrap">
-        <Title id="h-faq" n={1}>{c.faq.title}</Title>
+        <Title id="h-faq" n={0}>{c.faq.title}</Title>
         <div className="faq">
           {c.faq.items.map((f) => (
             <details key={f.q}>
@@ -459,7 +483,7 @@ function Footer({ c, root }: { c: Copy; root: string }) {
           <li><a href={`${root}fonts-licence.txt`}>{f.fonts}</a></li>
         </ul>
         <p className="unofficial">{f.unofficial}</p>
-        <p className="small">{f.made}</p>
+        <p className="aside">{f.made}</p>
       </div>
     </footer>
   );
