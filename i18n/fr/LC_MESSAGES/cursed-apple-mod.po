@@ -982,8 +982,8 @@ msgstr "Fermer {}"
 msgid "Expand"
 msgstr "Déplier"
 
-msgid "Fades, slides and scrolling stop, and nothing moves when the pointer passes over it."
-msgstr "Les fondus, les glissements et le défilement s'arrêtent, et rien ne bouge au passage du pointeur."
+msgid "Fades and slides become instant, the mouse wheel stops gliding (scrolling still works), and nothing moves when the pointer passes over it."
+msgstr "Les fondus et les glissements sont instantanés, la molette ne glisse plus (le défilement marche toujours), et rien ne bouge au passage du pointeur."
 
 msgid "Hero: {}"
 msgstr "Héros : {}"

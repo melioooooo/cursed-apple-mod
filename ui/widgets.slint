@@ -313,18 +313,16 @@ export component Scroller inherits Rectangle {
     // content-y is 0 at the top and goes negative down to this.
     property <length> room: min(0px, view.visible-height - view.content-height);
 
-    view := ScrollView {
-        width: parent.width;
-        height: parent.height;
-        @children
-    }
     property <int> probe: Focus.probe;
     changed probe => {
         if (keys.has-focus) {
             Focus.holder = 0;
         }
     }
+    // Under the scroll view, and not focused by a click, so the wheel, the
+    // scroll bar and a drag reach the view as ever.
     keys := FocusScope {
+        focus-on-click: false;
         key-pressed(event) => {
             Focus.by-key = true;
             if (event.modifiers.control || event.modifiers.alt || event.modifiers.meta) {
@@ -346,6 +344,23 @@ export component Scroller inherits Rectangle {
                 return reject;
             }
             accept
+        }
+    }
+    view := ScrollView {
+        width: parent.width;
+        height: parent.height;
+        @children
+    }
+    // A press on the text puts the ring away. It covers the text and not the
+    // scroll bar; the wheel passes through it, and the view does not pan by
+    // dragging the text.
+    TouchArea {
+        width: parent.width - 16px;
+        height: parent.height;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                Focus.by-key = false;
+            }
         }
     }
     if keys.has-focus && Focus.by-key: Rectangle {
@@ -452,12 +467,12 @@ export global Focus {
     in-out property <bool> by-key: false;
     in-out property <bool> kept: false;
     in-out property <int> next-id: 0;
-    // The control used last: the panel it opens gives focus back to it.
-    in-out property <int> opener: -1;
     // Rank of the highest open panel (0 = the page); set by AppWindow.
     in-out property <int> layer: 0;
     // The Store's hero picker is open (it is part of the page, AppWindow counts it).
     in-out property <bool> picker: false;
+    // The window is the active one; Rust sets it from the window's events.
+    in-out property <bool> active: true;
 
     // Arrow keys: a control of a list asks for item `target` of list `group`.
     in-out property <int> group: 0;
@@ -469,38 +484,31 @@ export global Focus {
         token += 1;
     }
 
-    // What `opener` was when each open panel opened.
-    in-out property <[int]> saved: [-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1];
-    in-out property <int> depth: 0;
+    // Who has the focus, by control number (-1: nobody yet). `entering`: a
+    // panel is putting the focus on its first control, which is not the
+    // player's doing and must not become "where the player was".
+    in-out property <int> current: -1;
+    in-out property <bool> entering: false;
+    // When the first panel opens, `base` is where the player was; when the
+    // last one closes, the focus goes back there (`back-to`).
+    in-out property <int> base: -1;
     in-out property <int> back-to: -1;
     in-out property <int> back-token: 0;
-    public function push() {
-        if (depth < 12) {
-            saved[depth] = opener;
-            depth += 1;
-        }
-    }
-    public function pop() {
-        if (depth > 0) {
-            depth -= 1;
-            opener = saved[depth];
-            back-to = saved[depth];
-            back-token += 1;
-        }
-        settle();
-    }
+    // A press happened a moment ago: a panel that appears now was opened by it.
+    in-out property <bool> armed: false;
 
     // After anything that can remove the focused control (a press, a page
     // change, a closed panel), AppWindow checks that a control still has
-    // focus, and if not puts it back so the shortcuts keep working.
+    // focus, and if not puts it back so the shortcuts keep working. It waits
+    // while the window is not active (the focus item is then "out" without
+    // being gone) and checks again when it is.
     in-out property <int> settling: 0;
+    in-out property <bool> deferred: false;
     in-out property <int> holder: -1;
     in-out property <int> probe: 0;
     in-out property <int> rescue: 0;
     public function settle() {
-        if (settling == 0) {
-            settling = 2;
-        }
+        settling = 2;
     }
 }
 
@@ -529,7 +537,7 @@ export component Hit inherits Rectangle {
     forward-focus: scope;
     public function press() {
         if (root.enabled) {
-            Focus.opener = root.id;
+            Focus.armed = true;
             Focus.settle();
             root.activated();
         }
@@ -593,6 +601,9 @@ export component Hit inherits Rectangle {
             if (reason == FocusReason.tab-navigation) {
                 Focus.by-key = true;
             }
+            if (!Focus.entering) {
+                Focus.current = root.id;
+            }
         }
         key-pressed(event) => {
             Focus.by-key = true;
@@ -622,6 +633,10 @@ export component Hit inherits Rectangle {
             }
         }
         clicked => {
+            // A click focuses the control, as a keyboard press would have.
+            if (root.enabled) {
+                scope.focus();
+            }
             root.press();
         }
     }
@@ -650,7 +665,9 @@ export component Trap inherits FocusScope {
         // The walk to the first control counts as Tab for that control: a
         // panel opened with the mouse must not show a ring.
         Focus.kept = Focus.by-key;
+        Focus.entering = true;
         start.focus();
+        Focus.entering = false;
         Focus.by-key = Focus.kept;
     }
     property <bool> entering: true;
@@ -663,7 +680,20 @@ export component Trap inherits FocusScope {
         running: root.entering;
         triggered => {
             root.entering = false;
-            root.enter();
+            if (Focus.armed) {
+                root.enter();
+            } else {
+                // Opened by the app, not by a press: the player may be typing
+                // somewhere. Take the focus without pressing anything for
+                // them; the first Tab reaches the first control.
+                root.focus();
+            }
+        }
+    }
+    property <int> probe: Focus.probe;
+    changed probe => {
+        if (root.has-focus) {
+            Focus.holder = 0;
         }
     }
     property <int> rescue: Focus.rescue;
@@ -682,13 +712,20 @@ export component Trap inherits FocusScope {
             root.dismiss();
             return accept;
         }
+        // On the panel itself, backwards would leave it.
+        if (root.has-focus && (event.text == Key.Backtab || (event.text == Key.Tab && event.modifiers.shift))) {
+            root.enter();
+            return accept;
+        }
         reject
     }
     start := FocusScope {
         enabled: false;
     }
     @children
+    // As big as the panel, on top of it: it must let every click through.
     FocusScope {
+        focus-on-click: false;
         focus-gained => {
             if (!root.wrapping) {
                 root.wrapping = true;
@@ -1079,6 +1116,25 @@ export component TextField inherits Rectangle {
     changed probe => {
         if (input.has-focus) {
             Focus.holder = 0;
+        }
+    }
+    // A field keeps its place like a button: when a panel closes the focus
+    // goes back to it.
+    property <int> id: -1;
+    init => {
+        root.id = Focus.next-id;
+        Focus.next-id += 1;
+    }
+    property <bool> focused: input.has-focus;
+    changed focused => {
+        if (root.focused && !Focus.entering) {
+            Focus.current = root.id;
+        }
+    }
+    property <int> back-token: Focus.back-token;
+    changed back-token => {
+        if (root.id >= 0 && Focus.back-to == root.id) {
+            input.focus();
         }
     }
 

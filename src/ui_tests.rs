@@ -210,6 +210,9 @@ fn a_panel_opened_by_the_program_leaves_the_focus_somewhere_that_works() {
     settle();
     ui.set_trash_open(true);
     settle();
+    // Opened by the app: the panel has the focus, no button is pressed for the player.
+    assert_eq!(focused(&ui).as_deref(), Some("(window)"));
+    tab(&ui);
     assert_eq!(focused(&ui).as_deref(), Some("Close"));
     // The page behind cannot take the focus.
     for name in labels_by_tab(&ui, 6) {
@@ -329,11 +332,11 @@ const BEHIND: [&str; 10] = [
 
 /// Tab and Shift+Tab around a panel: the focus never leaves it.
 fn stays_inside(ui: &AppWindow, what: &str) {
+    // A panel opened by the app holds the focus itself ("(window)"); one
+    // opened by a press is on its first control. Never on the page.
     let first = focused(ui);
     assert!(
-        first
-            .as_deref()
-            .is_some_and(|f| !BEHIND.contains(&f) && f != "(window)"),
+        first.as_deref().is_some_and(|f| !BEHIND.contains(&f)),
         "{what}: the focus did not move in, it is on {first:?}"
     );
     for _ in 0..30 {
@@ -864,9 +867,11 @@ fn a_panel_opened_with_the_mouse_shows_no_ring_but_one_opened_with_the_keyboard_
         .match_accessible_label("Trash (2)")
         .find_first()
         .unwrap();
+    ui.on_open_trash({
+        let weak = ui.as_weak();
+        move || weak.unwrap().set_trash_open(true)
+    });
     mouse.mock_single_click(i_slint_core::items::PointerEventButton::Left);
-    settle();
-    ui.set_trash_open(true);
     settle();
     let by_key = |ui: &AppWindow| ui.global::<Focus>().get_by_key();
     assert!(!by_key(&ui), "a click must not turn the ring on");
@@ -877,4 +882,267 @@ fn a_panel_opened_with_the_mouse_shows_no_ring_but_one_opened_with_the_keyboard_
     settle();
     mouse.mock_single_click(i_slint_core::items::PointerEventButton::Left);
     assert!(!by_key(&ui), "and a click turns it off again");
+}
+
+/// What the window does when another one takes the foreground and gives it back.
+fn activate(ui: &AppWindow, active: bool) {
+    // The app's winit hook does the second line on a real window.
+    ui.window()
+        .dispatch_event(WindowEvent::WindowActiveChanged(active));
+    ui.global::<Focus>().set_active(active);
+}
+
+/// A press, then the window loses the foreground before the focus check ran.
+fn press_and_leave(ui: &AppWindow, key: impl Into<slint::SharedString>) {
+    let text = key.into();
+    ui.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    ui.window()
+        .dispatch_event(WindowEvent::KeyReleased { text });
+    mock_elapsed_time(30);
+    activate(ui, false);
+    // The game runs for a while.
+    for _ in 0..10 {
+        mock_elapsed_time(500);
+    }
+}
+
+#[test]
+fn leaving_the_window_after_a_press_loses_nothing() {
+    let ui = window();
+    tab_to(&ui, "Collapse");
+    press_and_leave(&ui, Key::Return);
+    activate(&ui, true);
+    settle();
+    // The same control (its name follows the fold it just did).
+    assert_eq!(focused(&ui).as_deref(), Some("Expand"));
+    // And it works: the key still goes to it.
+    press(&ui, Key::Return);
+    assert_eq!(focused(&ui).as_deref(), Some("Collapse"));
+}
+
+#[test]
+fn coming_back_still_rescues_a_control_that_went_away_meanwhile() {
+    let ui = window();
+    ui.set_page(1);
+    ui.set_trash(trash_rows());
+    ui.set_trash_open(true);
+    ui.on_restore({
+        let weak = ui.as_weak();
+        move |_| weak.unwrap().set_trash(ModelRc::new(VecModel::default()))
+    });
+    settle();
+    tab_to(&ui, "Restore Alpha");
+    press_and_leave(&ui, Key::Return);
+    activate(&ui, true);
+    settle();
+    assert_eq!(focused(&ui).as_deref(), Some("Close"));
+}
+
+#[test]
+fn a_panel_opened_by_the_app_does_not_take_the_players_keys_or_place() {
+    let ui = window();
+    ui.set_page(1);
+    ui.set_lib_rows(mods(&["Alpha"]));
+    settle();
+    tab_to(&ui, "Search my mods");
+    press(&ui, "a");
+    press(&ui, "b");
+    assert_eq!(ui.get_library_query(), "ab");
+    // The app opens What's new while the player types.
+    ui.set_whats_new("Notes".into());
+    settle();
+    press(&ui, " ");
+    press(&ui, Key::Return);
+    assert_eq!(
+        ui.get_whats_new(),
+        "Notes",
+        "no button was pressed by those keys"
+    );
+    // The first Tab reaches the first control; Shift+Tab does not leave the panel.
+    tab(&ui);
+    assert_eq!(focused(&ui).as_deref(), Some("What's new"));
+    shift_tab(&ui);
+    assert!(focused(&ui).is_some_and(|f| !BEHIND.contains(&f.as_str())));
+    // It closes: the player is back in the search field, and keeps typing.
+    ui.set_whats_new("".into());
+    settle();
+    assert_eq!(focused(&ui).as_deref(), Some("Search my mods"));
+    press(&ui, "c");
+    assert_eq!(ui.get_library_query(), "abc");
+}
+
+#[test]
+fn a_panel_that_takes_anothers_place_still_gives_the_focus_back() {
+    let ui = window();
+    ui.set_page(1);
+    ui.set_lib_rows(mods(&["Alpha"]));
+    ui.set_update_rows(ModelRc::new(VecModel::from(vec![UpdateRow {
+        id: "a".into(),
+        name: "Alpha".into(),
+        choose: true,
+    }])));
+    ui.on_update_mod({
+        let weak = ui.as_weak();
+        move |_| weak.unwrap().set_detail_open(true)
+    });
+    ui.on_store_close_detail({
+        let weak = ui.as_weak();
+        move || weak.unwrap().set_detail_open(false)
+    });
+    settle();
+    tab_to(&ui, "Alpha, On");
+    ui.set_updates_open(true);
+    settle();
+    tab_to(&ui, "Choose a new version of Alpha");
+    press(&ui, Key::Return);
+    // The prompt left, the sheet came: still one panel up, the focus inside it.
+    assert!(ui.get_detail_open() && !ui.get_updates_open());
+    assert!(
+        focused(&ui).is_some_and(|f| !BEHIND.contains(&f.as_str())),
+        "{:?}",
+        focused(&ui)
+    );
+    press(&ui, Key::Escape);
+    assert!(!ui.get_detail_open());
+    assert_eq!(focused(&ui).as_deref(), Some("Alpha, On"));
+}
+
+#[test]
+fn two_panels_closing_together_give_the_focus_back_once() {
+    let ui = window();
+    ui.set_page(1);
+    ui.set_lib_rows(mods(&["Alpha"]));
+    settle();
+    tab_to(&ui, "Alpha, On");
+    ui.set_trash_open(true);
+    settle();
+    ui.set_whats_new("Notes".into());
+    settle();
+    ui.set_trash_open(false);
+    ui.set_whats_new("".into());
+    settle();
+    assert_eq!(focused(&ui).as_deref(), Some("Alpha, On"));
+    // Nothing stale is left: the next panel returns to the new place.
+    tab_to(&ui, "Search my mods");
+    ui.set_trash_open(true);
+    settle();
+    ui.set_trash_open(false);
+    settle();
+    assert_eq!(focused(&ui).as_deref(), Some("Search my mods"));
+}
+
+#[test]
+fn a_press_during_the_check_restarts_it() {
+    let ui = window();
+    ui.set_page(1);
+    ui.set_trash(trash_rows());
+    ui.set_trash_open(true);
+    ui.on_restore({
+        let weak = ui.as_weak();
+        move |_| weak.unwrap().set_trash(ModelRc::new(VecModel::default()))
+    });
+    settle();
+    tab_to(&ui, "Restore Alpha");
+    // The first tick of a check started by an earlier press has run...
+    ui.global::<Focus>().invoke_settle();
+    mock_elapsed_time(65);
+    // ...then the press that removes the focused button arrives.
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Return.into(),
+    });
+    // The check begins again instead of ending on the old one.
+    mock_elapsed_time(65);
+    mock_elapsed_time(65);
+    assert_eq!(focused(&ui).as_deref(), Some("Close"));
+}
+
+#[test]
+fn typing_and_one_press_one_action() {
+    let ui = window();
+    // Text fields still take Space, Enter, Home, End and the arrows.
+    ui.set_page(1);
+    settle();
+    tab_to(&ui, "Search my mods");
+    for k in ["a", " ", "b"] {
+        press(&ui, k);
+    }
+    press(&ui, Key::Home);
+    press(&ui, "x");
+    press(&ui, Key::End);
+    press(&ui, "y");
+    press(&ui, Key::LeftArrow);
+    press(&ui, "z");
+    press(&ui, Key::Return);
+    assert_eq!(ui.get_library_query(), "xa bzy");
+    // The FPS lines box too: Enter makes a new line.
+    ui.set_page(3);
+    settle();
+    tab_to(&ui, "CUSTOM LINES");
+    for k in ["f", " ", "1"] {
+        press(&ui, k);
+    }
+    press(&ui, Key::Return);
+    press(&ui, "g");
+    press(&ui, Key::Home);
+    press(&ui, "#");
+    assert_eq!(ui.get_custom_text(), "f 1\n#g");
+    // One key press fires an action once; the repeats of a held key do not.
+    ui.set_page(0);
+    settle();
+    let fired = std::rc::Rc::new(std::cell::Cell::new(0));
+    ui.on_set_sidebar({
+        let fired = fired.clone();
+        move |_| fired.set(fired.get() + 1)
+    });
+    tab_to(&ui, "Collapse");
+    ui.window().dispatch_event(WindowEvent::KeyPressed {
+        text: Key::Return.into(),
+    });
+    for _ in 0..5 {
+        ui.window().dispatch_event(WindowEvent::KeyPressRepeated {
+            text: Key::Return.into(),
+        });
+    }
+    ui.window().dispatch_event(WindowEvent::KeyReleased {
+        text: Key::Return.into(),
+    });
+    settle();
+    assert_eq!(fired.get(), 1);
+}
+
+#[test]
+fn clicking_the_text_of_a_scroller_puts_the_ring_away() {
+    let ui = window();
+    ui.set_whats_new("Notes of the version".into());
+    settle();
+    ui.global::<Focus>().set_by_key(true);
+    let notes = ElementQuery::from_root(&ui)
+        .match_accessible_role(AccessibleRole::Groupbox)
+        .find_all();
+    assert!(!notes.is_empty());
+    notes[0].mock_single_click(i_slint_core::items::PointerEventButton::Left);
+    assert!(!ui.global::<Focus>().get_by_key());
+}
+
+#[test]
+fn the_mouse_reaches_the_buttons_of_a_panel() {
+    let ui = window();
+    let done = std::rc::Rc::new(std::cell::Cell::new(0));
+    ui.on_whats_new_done({
+        let done = done.clone();
+        move || done.set(done.get() + 1)
+    });
+    ui.set_whats_new("Notes".into());
+    settle();
+    let got = ElementQuery::from_root(&ui)
+        .match_accessible_label("Got it")
+        .find_first()
+        .unwrap();
+    got.mock_single_click(i_slint_core::items::PointerEventButton::Left);
+    assert_eq!(
+        done.get(),
+        1,
+        "the end sentinel of the focus trap must let clicks through"
+    );
 }

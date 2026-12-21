@@ -314,15 +314,32 @@ export component AppWindow inherits Window {
         + (root.untested-shown ? 1 : 0) + (root.updates-shown ? 1 : 0) + (root.whats-new != "" ? 1 : 0)
         + (root.detail-open ? 1 : 0) + (root.trash-open ? 1 : 0) + (root.profile-menu || Focus.picker ? 1 : 0);
     property <int> seen-open: 0;
-    changed top-layer => { Focus.layer = root.top-layer; }
+    changed top-layer => {
+        Focus.layer = root.top-layer;
+        // One panel may have taken another's place with no change in the count.
+        Focus.settle();
+    }
     changed open-count => {
-        // A panel opened or closed: remember or give back the control that opened it.
-        if (root.open-count > root.seen-open) {
-            Focus.push();
+        if (root.open-count > 0 && root.seen-open == 0) {
+            // The first panel: remember where the player was.
+            Focus.base = Focus.current;
+        } else if (root.open-count == 0 && root.seen-open > 0) {
+            // The last one, however many closed together: back to that place.
+            Focus.back-to = Focus.base;
+            Focus.back-token += 1;
+            Focus.settle();
         } else if (root.open-count < root.seen-open) {
-            Focus.pop();
+            Focus.settle();
         }
         root.seen-open = root.open-count;
+    }
+    property <bool> window-active: Focus.active;
+    changed window-active => {
+        // Back in the window: check what the wait skipped.
+        if (root.window-active && Focus.deferred) {
+            Focus.deferred = false;
+            Focus.settle();
+        }
     }
     callback set-sidebar(bool);
     in-out property <[string]> profile-names: ["Principal"];
@@ -584,12 +601,18 @@ export component AppWindow inherits Window {
             interval: 60ms;
             running: Focus.settling > 0;
             triggered => {
-                if (Focus.settling == 2) {
+                if (!Focus.active) {
+                    // The focus item is "out" while the window is not the active
+                    // one: nothing can be told. Wait for the window to come back.
+                    Focus.settling = 0;
+                    Focus.deferred = true;
+                } else if (Focus.settling == 2) {
                     Focus.holder = -2;
                     Focus.probe += 1;
                     Focus.settling = 1;
                 } else {
                     Focus.settling = 0;
+                    Focus.armed = false;
                     if (Focus.holder == -2) {
                         if (Focus.layer > 0) {
                             Focus.rescue += 1;
@@ -1090,6 +1113,7 @@ export component AppWindow inherits Window {
             wrap: word-wrap;
         }
         notes-view := Scroller {
+            spoken: @tr("What's new");
             height: min(min(340px, max(120px, root.height - 280px)), notes-ghost.preferred-height + Theme.space-m);
 
             VerticalLayout {

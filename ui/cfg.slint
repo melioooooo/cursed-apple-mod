@@ -125,6 +125,24 @@ export component CfgPage inherits Rectangle {
             Focus.holder = 0;
         }
     }
+    // The custom lines keep their place like a button (see Focus).
+    property <int> id: -1;
+    init => {
+        root.id = Focus.next-id;
+        Focus.next-id += 1;
+    }
+    property <bool> typing: custom.has-focus;
+    changed typing => {
+        if (root.typing && !Focus.entering) {
+            Focus.current = root.id;
+        }
+    }
+    property <int> back-token: Focus.back-token;
+    changed back-token => {
+        if (root.id >= 0 && Focus.back-to == root.id) {
+            custom.focus();
+        }
+    }
 
     pure function stop-detail(id: string) -> string {
         if (id == "") { return @tr("The game as Valve ships it: nothing of ours is written."); }

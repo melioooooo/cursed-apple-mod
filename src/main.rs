@@ -669,6 +669,19 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     let ui = AppWindow::new()?;
     label::attach(&ui);
+    // Slint tells the focused control it is "out" when the window is not the
+    // active one, but has no property for it: the focus check needs to know.
+    {
+        use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
+        let weak = ui.as_weak();
+        ui.window().on_winit_window_event(move |_, event| {
+            if let (winit::event::WindowEvent::Focused(active), Some(ui)) = (event, weak.upgrade())
+            {
+                ui.global::<Focus>().set_active(*active);
+            }
+            EventResult::Propagate
+        });
+    }
     ui.global::<Labels>()
         .on_tilted(|text, size, angle, w, h, centered, _revision| {
             label::image(&text, size, angle, w, h, centered)
