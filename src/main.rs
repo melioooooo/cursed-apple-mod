@@ -727,7 +727,15 @@ fn main() -> Result<(), slint::PlatformError> {
         // CURSED_OPEN=mod:<id> | trash | updates | whatsnew: a panel or sheet open.
         if let Ok(what) = std::env::var("CURSED_OPEN") {
             match what.split_once(':') {
-                Some(("mod", id)) => ui.invoke_open_mod(id.into()),
+                Some(("mod", id)) => {
+                    // After start-up, when nothing holds the app state.
+                    let (weak, id) = (ui.as_weak(), id.to_string());
+                    slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.invoke_open_mod(id.as_str().into());
+                        }
+                    });
+                }
                 _ if what == "trash" => ui.set_trash_open(true),
                 _ if what == "updates" => {
                     let row = |id: &str, name: &str, choose| UpdateRow {

@@ -176,7 +176,7 @@ for count in "${A_MODS[@]}"; do
     for view in "${A_VIEWS[@]}"; do
      # Pages without mods content are only useful once per profile size.
      case $view in onboard*) src=$fresh ;; *) src=$tpl ;; esac
-     if [ "${view#onboard}" != "$view" ] && { [ "$count" != 0 ] || [ "$side" != open ]; }; then continue; fi
+     if [ "${view#onboard}" != "$view" ] && { [ "$count" != 0 ] || { [ "$side" = open ] && [ "$w" -lt 1000 ]; } || { [ "$side" = folded ] && [ "$w" -ge 1000 ]; }; }; then continue; fi
      if [ "$view" = sheet ] || [ "$view" = sheet-many ]; then
        [ "$count" != 0 ] || continue
        [ "$view" = sheet ] || [ "$count" -ge 2 ] || continue

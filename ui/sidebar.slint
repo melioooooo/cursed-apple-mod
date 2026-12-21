@@ -152,7 +152,8 @@ export component Sidebar inherits Rectangle {
         padding-bottom: root.tight ? 14px : 22px;
         padding-left: Theme.space-l;
         padding-right: Theme.space-l;
-        spacing: Theme.space-xs;
+        // Under 520 px the rows touch, so Play and No mods stay whole at 860x480.
+        spacing: root.height < 520px ? 0px : Theme.space-xs;
 
         HorizontalLayout {
             height: 42px;
