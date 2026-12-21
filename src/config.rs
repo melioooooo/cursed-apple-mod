@@ -37,6 +37,10 @@ pub struct Settings {
     /// "Reduce motion": no fades, slides, glides or hover movement.
     #[serde(default)]
     pub reduce_motion: bool,
+    /// Pictures of mods GameBanana marks as adult or suggestive are shown
+    /// as is; off (the default), they are veiled until the player asks.
+    #[serde(default)]
+    pub show_sensitive: bool,
     /// Last window size and place, restored on the next launch.
     #[serde(default)]
     pub window: Option<WindowPlace>,
@@ -366,6 +370,7 @@ mod tests {
             tested_build: Some(27334807),
             warned_build: Some("27334808".into()),
             reduce_motion: true,
+            show_sensitive: true,
             window: Some(WindowPlace {
                 width: 1280,
                 height: 760,
@@ -387,6 +392,7 @@ mod tests {
         .unwrap();
         let s = Settings::load(tmp.path()).unwrap().unwrap();
         assert!(!s.reduce_motion);
+        assert!(!s.show_sensitive);
     }
 
     #[test]

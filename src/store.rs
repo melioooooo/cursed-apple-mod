@@ -7,7 +7,7 @@ mod downloads;
 mod page;
 mod sheet;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -16,8 +16,9 @@ use crate::gamebanana::{GbFile, ModProfile};
 
 pub(crate) use downloads::{Prepared, fetch_and_extract};
 pub use downloads::{UpdateNeed, check_updates_now, update_one};
-pub(crate) use page::{category_kind, day};
+pub(crate) use page::{category_kind, day, refresh_veils};
 pub use page::{start, wire};
+pub(crate) use sheet::veiled;
 pub use sheet::{one_click, open, sheet_backdrop};
 
 const SKINS: &str = "Skins";
@@ -48,6 +49,8 @@ pub struct StoreState {
     /// A hero asked for by the library before the hero list arrived.
     wanted_hero: Option<String>,
     summaries: Vec<crate::gamebanana::ModSummary>,
+    /// Sensitive mods the player chose to see anyway, until the app closes.
+    revealed: HashSet<u64>,
     profile: Option<ModProfile>,
     checked: Vec<bool>,
     downloads: Vec<DownloadRow>,

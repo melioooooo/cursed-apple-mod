@@ -816,7 +816,7 @@ fn main() -> Result<(), slint::PlatformError> {
         {
             ui.set_onboarding_start(step);
         }
-        // CURSED_OPEN=mod:<id> | trash | updates | whatsnew: a panel or sheet open.
+        // CURSED_OPEN=mod:<id> | store:<gb id> | trash | updates | whatsnew: a panel or sheet open.
         if let Ok(what) = std::env::var("CURSED_OPEN") {
             match what.split_once(':') {
                 Some((kind @ ("mod" | "files"), id)) => {
@@ -842,6 +842,15 @@ fn main() -> Result<(), slint::PlatformError> {
                             ui.set_detail_likes("678".into());
                             ui.set_detail_updated("3 days ago".into());
                             ui.set_detail_text("A long description. ".repeat(40).into());
+                        }
+                    });
+                }
+                // A GameBanana mod's store sheet (network).
+                Some(("store", id)) => {
+                    let (weak, id) = (ui.as_weak(), id.parse().unwrap_or(0));
+                    slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.invoke_store_open(id);
                         }
                     });
                 }
@@ -1216,11 +1225,14 @@ fn show_fresh(ui: &AppWindow, app: &mut App) {
             portrait: Image::default(),
         })
         .collect();
-    let missing: Vec<(String, String)> = tiles
+    let missing: Vec<(String, String, bool)> = tiles
         .iter()
         .zip(&app.fresh)
         .filter(|(t, s)| t.picture.size().width == 0 && s.thumb.is_some())
-        .map(|(t, s)| (t.id.to_string(), s.thumb.clone().unwrap_or_default()))
+        .map(|(t, s)| {
+            let url = s.thumb.clone().unwrap_or_default();
+            (t.id.to_string(), url, store::veiled(app, s))
+        })
         .collect();
     ui.set_home_fresh(ModelRc::new(VecModel::from(tiles)));
     let scale = ui.window().scale_factor();
@@ -1228,14 +1240,17 @@ fn show_fresh(ui: &AppWindow, app: &mut App) {
     let weak = ui.as_weak();
     let (generation, now) = (app.home_gen.clone(), app.home_gen.load(Ordering::Relaxed));
     std::thread::spawn(move || {
-        for (id, url) in missing {
+        for (id, url, veiled) in missing {
             // Home was left or shown again meanwhile: a newer load owns this.
             if generation.load(Ordering::Relaxed) != now {
                 return;
             }
-            let Ok(pixels) = images::cover_fresh(&url, size.0, size.1) else {
+            let Ok(mut pixels) = images::cover_fresh(&url, size.0, size.1) else {
                 continue;
             };
+            if veiled {
+                pixels = images::veil(&pixels);
+            }
             on_ui(&weak, move |ui, _| {
                 // Home was left meanwhile: the picture is not kept.
                 if ui.get_page() != 0 {
@@ -2212,6 +2227,21 @@ fn wire_settings(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             }
             save_settings(&mut app);
             show_settings(&weak, &app);
+        }
+    });
+
+    ui.on_set_show_sensitive({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |on| {
+            let mut app = state.borrow_mut();
+            app.settings.show_sensitive = on;
+            save_settings(&mut app);
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_sensitive(on);
+                // Home drops its pictures when left and loads them again when shown.
+                store::refresh_veils(&ui, &app);
+            }
         }
     });
 
@@ -3551,6 +3581,7 @@ fn open_local(ui: &AppWindow, app: &App, m: &InstalledMod) {
     ui.set_detail_text(slint::SharedString::default());
     ui.set_detail_images(ModelRc::default());
     ui.set_detail_big(Image::default());
+    ui.set_detail_veiled(false);
     ui.set_detail_files(ModelRc::default());
     ui.set_detail_installed(true);
     ui.set_detail_updatable(false);
@@ -3998,6 +4029,7 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     ui.set_game_hint(game::steam_hint().display().to_string().into());
     ui.set_sidebar_open(!app.settings.sidebar_folded);
     ui.global::<Motion>().set_reduce(app.settings.reduce_motion);
+    ui.set_show_sensitive(app.settings.show_sensitive);
     ui.set_language(
         app.settings
             .language

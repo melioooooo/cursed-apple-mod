@@ -9,7 +9,7 @@
 # Views: home mymods store fps share settings  sheet sheet-many trash updates
 #        whatsnew share-import  onboard0 onboard1 onboard2
 #        resize-<page> (starts at 1920x1040, shrinks to the size asked)
-#        hero (a hero tile clicked)
+#        hero (a hero tile clicked)  store-sheet-<GameBanana id>
 # Everything lives under the given directory: fake game folder, HOME and XDG_*
 # of every run. The real game and the real app data are never touched.
 set -euo pipefail
@@ -145,6 +145,8 @@ capture() {
     # Clicks the first hero tile (Abrams): its x depends on the sidebar.
     hero) page=1; extra=(CURSED_INPUT="2:c:$([ "$CUR_SIDE" = folded ] && echo 150 || echo 304),100") ;;
     sheet) page=1; extra=(CURSED_OPEN=mod:m001) ;;
+    # A GameBanana mod's store sheet, by its id (network).
+    store-sheet-*) page=2; wait=12; extra=(CURSED_OPEN=store:${view#store-sheet-}) ;;
     sheet-many) page=1; extra=(CURSED_OPEN=files:m002) ;;
     trash) page=1; extra=(CURSED_OPEN=trash) ;;
     updates) extra=(CURSED_OPEN=updates) ;;

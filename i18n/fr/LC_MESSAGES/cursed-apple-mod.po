@@ -1032,3 +1032,24 @@ msgstr "Impossible de vérifier certains mods. Es-tu en ligne ?"
 
 msgid "Your mods are up to date."
 msgstr "Tes mods sont à jour."
+
+msgid "Sensitive content"
+msgstr "Contenu sensible"
+
+msgid "Sensitive"
+msgstr "Sensible"
+
+msgid "GameBanana marks this mod as adult or suggestive."
+msgstr "GameBanana signale ce mod comme réservé aux adultes ou suggestif."
+
+msgid "Show anyway"
+msgstr "Afficher quand même"
+
+msgid "STORE"
+msgstr "BOUTIQUE"
+
+msgid "Blur sensitive mods"
+msgstr "Flouter les mods sensibles"
+
+msgid "Pictures of mods that GameBanana marks as adult or suggestive stay blurred until you choose to see them."
+msgstr "Les images des mods que GameBanana signale comme réservés aux adultes ou suggestifs restent floues jusqu'à ce que tu choisisses de les voir."
