@@ -28,4 +28,13 @@ All text, English and French, is in `src/content.ts` (mod-kind colours come from
 
 ## Fonts
 
-Archivo (one variable family, weight and width axes), self-hosted from `@fontsource-variable/archivo`, and Purple Purse for titles in A and C (`src/fonts/`, the wordmark's face). Both SIL Open Font License 1.1, see `public/fonts-licence.txt`. The game's fonts are not used.
+Three font options, on top of any variant: `SITE_FONT=1|2|3` picks `src/fonts-<n>.css` (faces and numbers) over `src/type.css` (shared rules). Plain `npm run build` uses 1. One family for titles and text, a mono for counters, labels, file names and code. All self-hosted from `@fontsource-variable/*` (Latin and Latin Extended only), all SIL Open Font License 1.1, see `public/fonts-licence.txt`.
+
+- 1 (default): Geist + Geist Mono (Vercel).
+- 2: Figtree + Martian Mono (a free geometric grotesk near paper.design's Matter, which is paid).
+- 3: Bricolage Grotesque + JetBrains Mono.
+
+    SITE_FONT=2 SITE_VARIANT=b npm run build
+    SITE_FONT=3 npm run build:proposals    # all three variants in font 3
+
+The logo wordmark is a picture (brand/), not a web font. The game's fonts are not used.

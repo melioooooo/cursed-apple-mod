@@ -1,5 +1,6 @@
 import { hydrateRoot } from "react-dom/client";
 import "@style";
+import "@font";
 import { App } from "./App";
 import { copy, } from "./content";
 import { rootFor } from "./root";

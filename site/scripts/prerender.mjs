@@ -14,7 +14,7 @@ const site = process.env.SITE_URL ? process.env.SITE_URL.replace(/\/?$/, "/") : 
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 // Fonts: preload the Latin files only.
-const preload = readdirSync(join(dist, "assets")).filter((f) => /-latin-wdth-normal.*\.woff2$/.test(f));
+const preload = readdirSync(join(dist, "assets")).filter((f) => /-latin-(wght|standard)-normal.*\.woff2$/.test(f));
 
 const REDIRECT = `try{var s=localStorage.getItem('lang'),l=s||(navigator.language||'').slice(0,2).toLowerCase();if(l==='fr')location.replace(location.pathname.replace(/[^/]*$/,'')+'fr/'+location.search+location.hash)}catch(e){}`;
 

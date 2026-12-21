@@ -1,9 +1,11 @@
-Fonts used by this site (self-hosted), both under the SIL Open Font License 1.1:
-- Archivo: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
-- Purple Purse (titles and the logo): Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI), with Reserved Font Name "Purple Purse"
-The game's fonts (Reaver, VALVE Pulp) are not used or shipped.
-
-Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo) Archivo-Italic[wdth,wght].ttf: Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+Fonts used by this site (self-hosted), all under the SIL Open Font License 1.1.
+The site ships one pair, set at build time (SITE_FONT):
+- 1: Geist and Geist Mono: Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
+- 2: Figtree: Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree)
+     Martian Mono: Copyright 2020 The Martian Mono Project Authors (https://github.com/evilmartians/mono)
+- 3: Bricolage Grotesque: Copyright 2022 The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)
+     JetBrains Mono: Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)
+The logo is a picture, not a font. The game's fonts (Reaver, VALVE Pulp) are not used or shipped.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

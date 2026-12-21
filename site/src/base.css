@@ -1,17 +1,4 @@
-/* Shared by the three proposals: fonts, reset, captures, the walkthrough's show/hide, motion off. */
-@font-face {
-  font-family: "Archivo Variable"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%;
-  src: url("../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2-variations");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Archivo Variable"; font-style: normal; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%;
-  src: url("../node_modules/@fontsource-variable/archivo/files/archivo-latin-ext-wdth-normal.woff2") format("woff2-variations");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-/* The wordmark's face (brand/), for display titles only. */
-@font-face { font-family: "Purple Purse"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/purple-purse-400.woff2") format("woff2"); }
-
+/* Shared by the three proposals: reset (faces: fonts-<n>.css), captures, the walkthrough's show/hide, motion off. */
 :root {
   /* Brand palette (site/brand/brand.json), the same values as ui/theme.slint */
   --coal: #100e0e; --char: #1a1715; --ash: #2c2926; --smoke: #3d3833; --smoke-lit: #46403a;
@@ -19,16 +6,13 @@
   --brass: #c9a45c; --brass-deep: #86662a; --blue: #4d9de0; --blue-lit: #6fb2e8; --link: #6db3ee; --blue-deep: #1f5f9e;
   --yellow: #ffe14d; --ember: #fb6c34;
   --ease: cubic-bezier(0.22, 1, 0.36, 1); --fast: 140ms; --base: 220ms;
-  --font: "Archivo Variable", "Arial", system-ui, sans-serif;
-  --display: "Purple Purse", Georgia, serif;
-  --font-mono: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace;
   --wide: 118%;
   --nav-h: 3.75rem;
 }
 
 * { box-sizing: border-box; }
 html { font-size: clamp(16px, 0.6vw + 7.4px, 22px); scroll-padding-top: calc(var(--nav-h) + 1rem); -webkit-text-size-adjust: 100%; overflow-x: clip; }
-body { margin: 0; font: 400 1.0625rem/1.6 var(--font); font-stretch: 100%; overflow-x: clip; -webkit-font-smoothing: antialiased; text-wrap: pretty; }
+body { margin: 0; font: 400 1.0625rem/1.6 var(--font); overflow-x: clip; -webkit-font-smoothing: antialiased; text-wrap: pretty; }
 img { display: block; max-width: 100%; height: auto; }
 h1, h2, h3, p, ul, ol, dl, dd, figure { margin: 0; }
 h1, h2, h3 { text-wrap: balance; }

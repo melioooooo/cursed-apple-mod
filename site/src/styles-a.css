@@ -1,5 +1,5 @@
-/* Proposal A, "Nuit": calm and editorial. Coal ground, cream text, titles in the
-   wordmark's face (Purple Purse), brass only for the logo and thin rules, blue only
+/* Proposal A, "Nuit": calm and editorial. Coal ground, cream text, titles set large
+   and tight in the text family (fonts-<n>.css), brass only for the logo and thin rules, blue only
    for action. Nothing leans, nothing moves at rest; hairlines instead of boxes. */
 @import "./base.css";
 
@@ -17,7 +17,7 @@ a:hover { color: var(--ink); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .skip { background: var(--ink); color: var(--bg); }
 
-/* Type: one display face for titles, Archivo for everything you read or click */
+/* Type: titles in the option's family, set tight (type.css); everything you read or click in the same family */
 .h1, .title-tag, .feat-name, .step-text h3, .touch-grid h2 { font-family: var(--display); font-weight: 400; letter-spacing: 0; text-transform: none; }
 .lede { font-size: clamp(1.125rem, 1rem + 0.35vw, 1.3rem); line-height: 1.55; max-width: 34rem; }
 .small, .aside { font-size: 0.9375rem; color: var(--soft); }
