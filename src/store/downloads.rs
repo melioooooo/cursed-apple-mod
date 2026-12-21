@@ -1,7 +1,7 @@
 //! Store downloads and updates: the download queue, install pipeline and
 //! once-per-launch update check.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -405,10 +405,10 @@ const CHECK_WORKERS: usize = 4;
 fn check_mods(
     mods: &[(u64, Vec<u64>)],
     profile: impl Fn(u64) -> Option<ModProfile> + Sync,
-) -> (HashMap<u64, (ModProfile, UpdateNeed)>, usize) {
+) -> (HashMap<u64, (ModProfile, UpdateNeed)>, HashSet<u64>) {
     let todo: Vec<&(u64, Vec<u64>)> = mods.iter().filter(|(_, f)| !f.is_empty()).collect();
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let out = std::sync::Mutex::new((HashMap::new(), 0));
+    let out = std::sync::Mutex::new((HashMap::new(), HashSet::new()));
     std::thread::scope(|s| {
         for _ in 0..CHECK_WORKERS.min(todo.len()) {
             s.spawn(|| {
@@ -419,7 +419,9 @@ fn check_mods(
                     });
                     let mut out = out.lock().unwrap();
                     match found {
-                        None => out.1 += 1,
+                        None => {
+                            out.1.insert(*id);
+                        }
                         Some(Some(hit)) => {
                             out.0.insert(*id, hit);
                         }
@@ -432,9 +434,44 @@ fn check_mods(
     out.into_inner().unwrap()
 }
 
+/// Keep the updates already known for mods whose page could not be read this
+/// time; every page that was read is the truth now (including up to date),
+/// and entries for mods no longer checked are dropped.
+fn merge_updates(
+    old: HashMap<u64, (ModProfile, UpdateNeed)>,
+    fresh: HashMap<u64, (ModProfile, UpdateNeed)>,
+    failed: &HashSet<u64>,
+) -> HashMap<u64, (ModProfile, UpdateNeed)> {
+    let mut merged = fresh;
+    for (id, entry) in old {
+        if failed.contains(&id) {
+            merged.entry(id).or_insert(entry);
+        }
+    }
+    merged
+}
+
 /// Once per launch: flag GameBanana mods whose newest file is newer than ours,
 /// and open the update prompt when there are some.
-pub(super) fn check_updates(ui: &AppWindow, app: &App) {
+pub(super) fn check_updates(ui: &AppWindow, app: &mut App) {
+    run_check_updates(ui, app, false);
+}
+
+/// The player asked on My mods: check again and tell them where it stands.
+/// Never starts a download; updates found are offered as usual.
+pub fn check_updates_now(ui: &AppWindow, app: &mut App) {
+    if app.store.updates_checking {
+        return;
+    }
+    app.clear_notice();
+    crate::show_notice(ui, app);
+    run_check_updates(ui, app, true);
+}
+
+fn run_check_updates(ui: &AppWindow, app: &mut App, manual: bool) {
+    if app.store.updates_checking {
+        return;
+    }
     let mods: Vec<(u64, Vec<u64>)> = app
         .lib
         .mods
@@ -447,26 +484,46 @@ pub(super) fn check_updates(ui: &AppWindow, app: &App) {
         })
         .collect();
     if mods.is_empty() {
+        if manual {
+            app.say_code("updates-none", "");
+            crate::show_notice(ui, app);
+        }
         return;
     }
+    app.store.updates_checking = true;
+    ui.set_updates_checking(true);
+    let total = mods.len();
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let (updates, failed) = check_mods(&mods, |id| gamebanana::profile(id).ok());
         on_ui(&weak, move |ui, app| {
+            app.store.updates_checking = false;
+            ui.set_updates_checking(false);
             let any = !updates.is_empty();
-            app.store.updates = updates;
+            let old = std::mem::take(&mut app.store.updates);
+            app.store.updates = merge_updates(old, updates, &failed);
             crate::refresh_library(ui, app);
             if any {
                 ui.set_updates_open(true);
             }
-            if failed == mods.len() {
+            let failed_count = failed.len();
+            if failed_count == total {
                 if app.notice.is_none() {
                     // Not an error to dismiss: it goes by itself.
                     app.say_code("updates-unchecked", "");
                     crate::show_notice(ui, app);
                 }
-            } else if failed > 0 {
-                crate::log::line(&format!("update check: {failed} mod(s) could not be read"));
+            } else if failed_count > 0 {
+                crate::log::line(&format!(
+                    "update check: {failed_count} mod(s) could not be read"
+                ));
+                if manual && !any {
+                    app.say_code("updates-partial", "");
+                    crate::show_notice(ui, app);
+                }
+            } else if manual && !any {
+                app.say_code("updates-current", "");
+                crate::show_notice(ui, app);
             }
         });
     });
@@ -559,18 +616,63 @@ mod tests {
             2 => Some(profile(vec![file(10), file(11)])),
             _ => None,
         });
-        assert_eq!(failed, 1);
+        assert_eq!(failed.len(), 1);
+        assert!(failed.contains(&3));
         assert_eq!(found.len(), 2);
         assert!(matches!(found[&1].1, UpdateNeed::Auto(_)));
         assert_eq!(found[&2].1, UpdateNeed::Choose);
 
         let (found, failed) = check_mods(&mods, |_| None);
         assert!(found.is_empty());
-        assert_eq!(failed, mods.len());
+        assert_eq!(failed.len(), mods.len());
 
         let (found, failed) = check_mods(&[], |_| None);
         assert!(found.is_empty());
-        assert_eq!(failed, 0);
+        assert!(failed.is_empty());
+    }
+
+    #[test]
+    fn a_failed_page_keeps_the_update_already_known() {
+        use super::{UpdateNeed, merge_updates};
+        use crate::gamebanana::{GbFile, ModProfile, ModSummary};
+        let profile = |id: u64| ModProfile {
+            summary: ModSummary {
+                id,
+                name: String::new(),
+                thumb: None,
+                category: String::new(),
+                subcategory: String::new(),
+                downloads: 0,
+                likes: 0,
+                updated: 0,
+                author: String::new(),
+            },
+            text: String::new(),
+            images: Vec::new(),
+            files: vec![GbFile {
+                id: 10,
+                name: String::new(),
+                size: 0,
+                url: String::new(),
+                md5: String::new(),
+                added: 0,
+            }],
+            audio: None,
+        };
+        let old = HashMap::from([
+            (1, (profile(1), UpdateNeed::Choose)),
+            (2, (profile(2), UpdateNeed::Choose)),
+            (3, (profile(3), UpdateNeed::Choose)),
+        ]);
+        let fresh = HashMap::from([(4, (profile(4), UpdateNeed::Choose))]);
+        let merged = merge_updates(old, fresh, &HashSet::from([1]));
+        // 1 could not be read: what was known stays.
+        assert!(merged.contains_key(&1));
+        // 2 was read and has no update now; 3 is not checked anymore.
+        assert!(!merged.contains_key(&2));
+        assert!(!merged.contains_key(&3));
+        // 4 was found by this check.
+        assert!(merged.contains_key(&4));
     }
 
     #[test]

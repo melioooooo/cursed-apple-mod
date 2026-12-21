@@ -289,7 +289,9 @@ export component AppWindow inherits Window {
     in-out property <int> update-count: 0;
     in-out property <int> updates-auto: 0;
     in-out property <int> updates-choose: 0;
+    in-out property <bool> updates-checking: false;
     callback update-all();
+    callback check-updates();
     in-out property <[UpdateRow]> update-rows;
     in-out property <bool> updates-open: false;
     // Play pressed with mods on and an untested Deadlock build.
@@ -412,6 +414,9 @@ export component AppWindow inherits Window {
         : code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
         : code == "import-cancelled" ? @tr("Import cancelled: {n} downloaded mod kept" | "Import cancelled: {n} downloaded mods kept" % arg.to-float())
         : code == "updates-unchecked" ? @tr("Could not check your mods for updates. Are you online?")
+        : code == "updates-none" ? @tr("No mods can be checked for updates.")
+        : code == "updates-partial" ? @tr("Could not check some mods for updates. Are you online?")
+        : code == "updates-current" ? @tr("Your mods are up to date.")
         : code == "update-failed" ? @tr("The update failed and nothing was changed. Details are in the log.")
         : code == "no-game" ? @tr("Set the Deadlock folder in Settings first.")
         : code == "game-running" ? @tr("Deadlock is running: close it to update your mods.")
@@ -805,6 +810,7 @@ export component AppWindow inherits Window {
                 total: root.mod-total;
                 updates-auto: root.updates-auto;
                 updates-choose: root.updates-choose;
+                checking: root.updates-checking;
                 has-game: root.has-game;
                 trash: root.trash;
                 query <=> root.library-query;
@@ -823,6 +829,7 @@ export component AppWindow inherits Window {
                 }
                 open(id) => { root.open-mod(id); }
                 update-all => { root.update-all(); }
+                check-updates => { root.check-updates(); }
             } }
 
             if root.page == 3: Reveal { CfgPage {

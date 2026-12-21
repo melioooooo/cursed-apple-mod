@@ -280,6 +280,7 @@ export component LibraryPage inherits Rectangle {
     in property <int> total;
     in property <int> updates-auto;
     in property <int> updates-choose;
+    in property <bool> checking;
     in property <bool> has-game: true;
     in property <bool> busy;
     in property <[TrashRow]> trash;
@@ -295,6 +296,7 @@ export component LibraryPage inherits Rectangle {
     callback open(string);
     callback find-more;
     callback update-all;
+    callback check-updates;
 
     property <bool> picked-hero: root.hero != "" && root.hero != "misc";
     property <string> hero-name: root.hero == "" ? @tr("All my mods")
@@ -428,6 +430,16 @@ export component LibraryPage inherits Rectangle {
                     active: !root.busy;
                     clicked => {
                         root.browse-file();
+                    }
+                }
+                ActionButton {
+                    label: root.checking ? @tr("Checking…") : root.compact ? "" : @tr("Check for updates");
+                    spoken: root.checking ? @tr("Checking…") : @tr("Check for updates");
+                    icon: @image-url("icons/refresh.svg");
+                    pose: 1;
+                    active: !root.checking;
+                    clicked => {
+                        root.check-updates();
                     }
                 }
             }

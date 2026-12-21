@@ -15,7 +15,7 @@ use crate::DownloadRow;
 use crate::gamebanana::{GbFile, ModProfile};
 
 pub(crate) use downloads::{Prepared, fetch_and_extract};
-pub use downloads::{UpdateNeed, update_one};
+pub use downloads::{UpdateNeed, check_updates_now, update_one};
 pub(crate) use page::{category_kind, day};
 pub use page::{start, wire};
 pub use sheet::{one_click, open, sheet_backdrop};
@@ -58,6 +58,8 @@ pub struct StoreState {
     /// GameBanana mod ids whose installed files left the mod page, with the
     /// page profile fetched for them.
     pub updates: HashMap<u64, (ModProfile, UpdateNeed)>,
+    /// A check of the installed mods is running (launch or the My mods button).
+    pub updates_checking: bool,
     /// Mods waiting for their turn (one after another for "Update all").
     queue: VecDeque<(ModProfile, Vec<GbFile>)>,
     /// Downloads currently running on background threads.

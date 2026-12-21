@@ -723,6 +723,19 @@ fn reduce_motion_makes_fades_and_slides_instant() {
     );
 }
 
+#[test]
+fn the_mods_page_has_a_check_for_updates_button() {
+    let ui = window();
+    my_mods(&ui);
+    settle();
+    let button = by_label(&ui, "Check for updates");
+    assert_eq!(button.accessible_enabled(), Some(true));
+    ui.set_updates_checking(true);
+    settle();
+    let button = by_label(&ui, "Checking…");
+    assert_eq!(button.accessible_enabled(), Some(false));
+}
+
 /// Every control a screen reader can reach has a name.
 fn unnamed(ui: &AppWindow, what: &str) -> Vec<String> {
     use AccessibleRole as R;

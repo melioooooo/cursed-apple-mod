@@ -1868,6 +1868,16 @@ fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_check_updates({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            store::check_updates_now(&ui, &mut app);
+        }
+    });
+
     ui.on_update_mod({
         let state = state.clone();
         let weak = ui.as_weak();
