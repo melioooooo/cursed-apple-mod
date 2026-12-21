@@ -1,0 +1,52 @@
+[
+  {
+    "family": "Big Shoulders Stencil Display",
+    "id": "big-shoulders-stencil-display",
+    "weight": 900,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "big-shoulders-stencil-display-900.ttf",
+    "woff2": "big-shoulders-stencil-display-900.woff2"
+  },
+  {
+    "family": "Big Shoulders Display",
+    "id": "big-shoulders-display",
+    "weight": 800,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "big-shoulders-display-800.ttf",
+    "woff2": "big-shoulders-display-800.woff2"
+  },
+  {
+    "family": "Barlow",
+    "id": "barlow",
+    "weight": 400,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "barlow-400.ttf",
+    "woff2": "barlow-400.woff2"
+  },
+  {
+    "family": "Barlow",
+    "id": "barlow",
+    "weight": 700,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "barlow-700.ttf",
+    "woff2": "barlow-700.woff2"
+  },
+  {
+    "family": "Barlow Semi Condensed",
+    "id": "barlow-semi-condensed",
+    "weight": 700,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "barlow-semi-condensed-700.ttf",
+    "woff2": "barlow-semi-condensed-700.woff2"
+  }
+]

@@ -1,0 +1,104 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Proposition 01 · Chantier</title><style>@font-face{font-family:BSS;src:url(fonts/big-shoulders-stencil-display-900.ttf);font-weight:900}@font-face{font-family:BSD;src:url(fonts/big-shoulders-display-800.ttf);font-weight:800}@font-face{font-family:Barlow;src:url(fonts/barlow-400.ttf);font-weight:400}@font-face{font-family:Barlow;src:url(fonts/barlow-700.ttf);font-weight:700}@font-face{font-family:BarlowSC;src:url(fonts/barlow-semi-condensed-700.ttf);font-weight:700}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;background:#d8d3ca;font-family:'Barlow';color:#efe6d2;padding:28px;display:grid;gap:16px;
+ grid-template-columns:600px 780px 1fr;grid-template-rows:84px 448px 448px;grid-template-areas:"head head head" "logo app type" "pal hero kit";overflow:hidden}
+.tile{position:relative;overflow:hidden;background:#121110}
+.cap{position:absolute;left:20px;bottom:14px;font:600 11px/1 'BarlowSC';letter-spacing:.14em;text-transform:uppercase;color:#a89f8c}
+.head{grid-area:head;display:flex;align-items:center;gap:28px;color:#1b1816;padding:0 4px}
+.head .num{font:800 64px/1 'BSS';color:#1b1816}
+.head h1{font:400 44px/1 'BSS';letter-spacing:0.02em;text-transform:uppercase}
+.head p{font:400 18px/1.35 'Barlow';max-width:820px;color:#3b352f;margin-left:auto}
+.t{font-family:'BSD';font-weight:800;text-transform:uppercase;letter-spacing:0.02em;color:#efe6d2;line-height:1}
+.tag{font:800 38px/1 'BSD';text-transform:uppercase;color:#16130f;padding:16px 26px;position:relative;isolation:isolate;letter-spacing:0.02em}
+.tag::before{content:"";position:absolute;inset:0;background:#d9d2c3;transform:rotate(-2.6deg);z-index:-1}
+.b{position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:8px;padding:11px 18px;font:700 13px/1 'BarlowSC';letter-spacing:0.12em;text-transform:uppercase;white-space:nowrap}
+.b::before{content:"";position:absolute;inset:0;transform:rotate(var(--a));z-index:-1;background:var(--bg)}
+.b.pri{--bg:#ffc82e;color:#121110} .b.sec{--bg:#2a2723;color:#efe6d2} .b.flat::before{transform:none}
+.b.chip{padding:7px 11px;font-size:11px;--bg:#2a2723;color:#efe6d2} .b.chip.on{--bg:#efe6d2;color:#121110}
+.b.big{font-size:22px;padding:16px 28px;}
+.app{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0}
+.app>img:first-child{width:1600px;height:900px;display:block}
+.sw{display:grid;grid-template-columns:repeat(3,1fr);gap:0;height:150px}
+.sw div{padding:10px 12px;display:flex;flex-direction:column;justify-content:flex-end;font:600 11px/1.3 'BarlowSC';letter-spacing:.04em}
+.sw b{font:700 14px/1.2 'Barlow'}
+</style><body>
+<div class="head"><span class="num">01</span><h1>Chantier</h1><p>L'atelier du quartier : caisse au pochoir, ruban jaune, béton brut. Rugueux dans la lettre, rangé dans la grille.</p></div>
+
+<section class="tile" style="grid-area:logo;display:flex;flex-direction:column;justify-content:center;padding:44px 40px 60px;gap:34px">
+  <img src="logo/lockup-en-dark.svg" style="width:500px">
+  <div style="display:flex;align-items:flex-end;gap:28px">
+    <img src="logo/lockup-fr-dark.svg" style="height:48px">
+  </div>
+  <div style="display:flex;align-items:flex-end;gap:18px">
+    <img src="logo/favicon.svg" width="64"><img src="logo/favicon.svg" width="32"><img src="logo/favicon.svg" width="16">
+    <span style="width:64px;height:64px;background:#d9d2c3;display:grid;place-items:center;margin-left:14px"><img src="logo/symbol-light.svg" style="height:48px"></span>
+  </div>
+  <span class="cap">Logo · symbole conservé · 64 / 32 / 16 px</span>
+</section>
+
+<section class="tile" style="grid-area:app;background:#110e0f"><div class="app" style="transform:scale(0.4875)">
+    <img src="app-mockup.webp">
+    <div style="position:absolute;left:0;top:0;width:234px;height:78px;background:#191715"></div>
+    <img src="logo/lockup-fr-dark.svg" style="position:absolute;left:18px;top:20px;height:40px;max-width:200px">
+    <div style="position:absolute;left:262px;top:34px;width:300px;height:46px;background:#110e0f"></div>
+    <div class="t" style="position:absolute;left:272px;top:38px;font-size:30px">Choisis un héros</div>
+    <div style="position:absolute;left:748px;top:82px;width:340px;height:82px;background:#110e0f"></div>
+    <div class="tag" style="position:absolute;left:756px;top:92px">Tous mes mods</div>
+  </div><span class="cap" style="background:#121110;padding:6px 8px;left:12px;bottom:10px">Appli · Mes mods (capture recolorée)</span></section>
+
+<section class="tile" style="grid-area:type;padding:26px 30px 16px;display:flex;flex-direction:column;gap:12px">
+  <div style="display:flex;align-items:baseline;gap:16px"><span style="font:900 104px/0.9 'BSS';color:#ffc82e">Aa</span><span style="white-space:nowrap;font:900 34px/1.05 'BSS';text-transform:uppercase;color:#efe6d2">Héros<br>skins 60</span></div>
+  <div class="t" style="font-size:30px">Tous mes mods</div>
+  <div class="t" style="font-size:20px;color:#a89f8c">Profil · Partage · FPS</div>
+  <p style="font:400 15px/1.45 'Barlow';color:#efe6d2">Une appli native pour Windows et Linux, écrite en Rust. Fenêtre ouverte, elle tient dans 39 Mo de RAM.</p>
+  <div style="font:700 11px/1 'BarlowSC';letter-spacing:0.12em;text-transform:uppercase;color:#ffc82e">Étiquette 11 · bouton 13 · texte 13–15</div>
+  <div style="margin-top:auto;font:400 12px/1.5 'Barlow';color:#a89f8c"><b style="color:#efe6d2;font-weight:600">Big Shoulders Stencil Display 900</b> — <span>le nom, les titres héros</span><br><b style="color:#efe6d2;font-weight:600">Big Shoulders Display 800</b> — <span>titres de page et de section</span><br><b style="color:#efe6d2;font-weight:600">Barlow 400 / 700 · Barlow Semi Condensed 700</b> — <span>texte · boutons et étiquettes</span><br></div>
+  <span style="font:600 10px/1.4 'BarlowSC';letter-spacing:.12em;text-transform:uppercase;color:#a89f8c">Type · Big Shoulders (Patric King, XO Type) · Barlow (Jeremy Tribby) · SIL OFL 1.1</span>
+</section>
+
+<section class="tile" style="grid-area:pal;background:#d9d2c3;color:#16130f;display:flex;flex-direction:column">
+  <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:20px 40px"><img src="logo/lockup-en-light.svg" style="width:400px"></div>
+  <div class="sw"><div style="background:#121110;color:#f3ece0;"><b>Charbon</b>#121110 · fond 55 %</div><div style="background:#1c1a17;color:#f3ece0;"><b>Établi</b>#1c1a17 · panneaux 15 %</div><div style="background:#efe6d2;color:#16130f;"><b>Craie</b>#efe6d2 · texte 12 %</div><div style="background:#ffc82e;color:#16130f;"><b>Ruban</b>#ffc82e · action + logo 10 %</div><div style="background:#d9d2c3;color:#16130f;box-shadow:inset 0 0 0 1px #0002"><b>Béton</b>#d9d2c3 · fond clair</div><div style="background:#ff7a4a;color:#f3ece0;"><b>Rouille</b>#ff7a4a · cassé</div></div>
+  <div style="display:flex;gap:6px;padding:10px 12px;background:#d9d2c3;flex-wrap:wrap"><span style="background:#121110;color:#efe6d2;font:700 12px/1 'Barlow';padding:6px 8px">Aa 15.2:1</span><span style="background:#ffc82e;color:#121110;font:700 12px/1 'Barlow';padding:6px 8px">Aa 12.2:1</span><span style="background:#121110;color:#a89f8c;font:700 12px/1 'Barlow';padding:6px 8px">Aa 7.2:1</span><span style="background:#1c1a17;color:#ff7a4a;font:700 12px/1 'Barlow';padding:6px 8px">Aa 6.7:1</span><span style="background:#d9d2c3;color:#6a4f00;font:700 12px/1 'Barlow';padding:6px 8px">Aa 5.1:1</span></div>
+</section>
+
+<section class="tile" style="grid-area:hero;background:#121110">
+  <div style="position:absolute;left:0;top:0;width:1560px;height:896px;transform:scale(.5);transform-origin:0 0;color:#efe6d2;">
+    <div style="display:flex;align-items:center;gap:40px;padding:34px 60px">
+      <img src="logo/lockup-fr-dark.svg" style="height:50px">
+      <span style="margin-left:auto;font:600 19px/1 'Barlow';display:flex;gap:34px;opacity:.85"><span>Fonctions</span><span>Comment ça marche</span><span>Installer</span><span>FAQ</span></span>
+      <span class="b chip on" style="--a:1.2deg;font-size:14px;">FR</span>
+    </div>
+    <div style="position:absolute;left:60px;top:200px;width:660px">
+      <h2 style="font:900 104px/0.92 'BSS';text-transform:uppercase;letter-spacing:0">Tes mods<br>Deadlock, en<br><span style="white-space:nowrap;color:#ffc82e">moins de 40&nbsp;Mo</span></h2>
+      <p style="font:400 22px/1.45 'Barlow';margin:28px 0 34px;max-width:600px;opacity:.85">Une appli native pour Windows et Linux, écrite en Rust. Pas de navigateur embarqué. Gratuite, licence MIT, sans compte.</p>
+      <div style="display:flex;gap:18px;align-items:center"><span class="b pri big" style="--a:-2deg;">Télécharger pour Windows</span><span class="b sec big" style="--a:-1deg;">Linux</span></div>
+      <p style="font:500 16px/1 'Barlow';margin-top:22px;opacity:.7">Choisi pour ton système.</p>
+    </div>
+    <div style="position:absolute;left:740px;top:200px;width:800px;height:450px;overflow:hidden;box-shadow:0 30px 60px #0006"><div class="app" style="transform:scale(0.5)">
+    <img src="app-mockup.webp">
+    <div style="position:absolute;left:0;top:0;width:234px;height:78px;background:#191715"></div>
+    <img src="logo/lockup-fr-dark.svg" style="position:absolute;left:18px;top:20px;height:40px;max-width:200px">
+    <div style="position:absolute;left:262px;top:34px;width:300px;height:46px;background:#110e0f"></div>
+    <div class="t" style="position:absolute;left:272px;top:38px;font-size:30px">Choisis un héros</div>
+    <div style="position:absolute;left:748px;top:82px;width:340px;height:82px;background:#110e0f"></div>
+    <div class="tag" style="position:absolute;left:756px;top:92px">Tous mes mods</div>
+  </div></div>
+  </div>
+  <span class="cap" style="">Site · haut de page</span>
+</section>
+
+<section class="tile" style="grid-area:kit;padding:28px 26px;display:flex;flex-direction:column;gap:18px">
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center"><span class="b pri big" style="--a:-2deg;">▶ Jouer</span><span class="b sec" style="--a:-1deg;">Ajouter depuis mon PC</span></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><span class="b chip" style="--a:-1.4deg;">Skins 9</span><span class="b chip" style="--a:-2.6deg;">Audio 9</span><span class="b chip" style="--a:-1deg;">Interface 9</span><span class="b chip" style="--a:-1.8deg;">Confort 9</span><span class="b chip on" style="--a:1.2deg;">Tous 60</span><span class="b chip" style="--a:-2.3deg;">Actifs 12</span></div>
+  <div style="display:flex;gap:18px;align-items:center;font:600 12px/1 'BarlowSC';letter-spacing:.08em;text-transform:uppercase;color:#a89f8c">
+    <span class="b pri flat" style="--a:-2.6deg;">Survol : à plat</span>
+    <span style="position:relative;width:52px;height:24px;display:inline-block"><span style="position:absolute;inset:0;background:#ffc82e;transform:rotate(-1.4deg)"></span><span style="position:absolute;right:5px;top:4px;width:16px;height:16px;background:#121110"></span></span>
+    <span style="position:relative;width:52px;height:24px;display:inline-block"><span style="position:absolute;inset:0;background:#2a2723;transform:rotate(1.2deg)"></span><span style="position:absolute;left:5px;top:4px;width:16px;height:16px;background:#efe6d2"></span></span>
+  </div>
+  <div style="margin-top:auto;margin-bottom:26px;position:relative;height:200px;background:#121110 url(app-background.png) repeat;box-shadow:inset 0 0 0 1px #ffffff14">
+    <span style="position:absolute;left:12px;top:10px;font:600 11px/1.35 'BarlowSC';letter-spacing:.04em;color:#a89f8c;max-width:330px">Fond d'appli · Tuile 256² opaque (grain + croix de repérage tous les 128 px) · Slint : Image, tiling repeat · ~0,25 Mo en RAM</span>
+  </div>
+  <span class="cap">Boutons · chaque contrôle a sa pente, à plat au survol</span>
+</section>
+</body></html>
