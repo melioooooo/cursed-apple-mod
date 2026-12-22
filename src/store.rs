@@ -29,6 +29,8 @@ const THUMB_WORKERS: usize = 6;
 
 #[derive(Default)]
 pub struct StoreState {
+    /// Thumbnails on their way: card id, veiled or not.
+    pub(super) loading: std::cell::RefCell<std::collections::HashSet<(i32, bool)>>,
     sort: i32,
     category: u64,
     hero: usize,

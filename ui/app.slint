@@ -417,6 +417,8 @@ export component AppWindow inherits Window {
         : code == "updates-none" ? @tr("No mods can be checked for updates.")
         : code == "updates-partial" ? @tr("Could not check some mods for updates. Are you online?")
         : code == "updates-current" ? @tr("Your mods are up to date.")
+        : code == "games-kept" ? @tr("{n} game added to My games" | "{n} games added to My games" % arg.to-float())
+        : code == "games-missing" ? @tr("Just played? Open the match's details in Deadlock, then sync to get its stats.")
         : code == "update-failed" ? @tr("The update failed and nothing was changed. Details are in the log.")
         : code == "no-game" ? @tr("Set the Deadlock folder in Settings first.")
         : code == "game-running" ? @tr("Deadlock is running: close it to change your mods.")
@@ -606,16 +608,21 @@ export component AppWindow inherits Window {
     in property <[GameBar]> game-bars;
     in property <[GameBuy]> game-buys;
     in property <[GameFinding]> game-findings;
+    // A sync asked for by the player, and what it found (-1: none asked).
+    in property <bool> games-syncing: false;
+    in-out property <int> games-synced: -1;
     callback games-refresh();
+    callback games-sync();
     callback open-game(int);
 
-    function go-page(i: int) {
+    public function go-page(i: int) {
         root.page = i;
         if (i == 0) {
             root.home-refresh();
         }
         if (i == 6) {
             root.game-open = false;
+            root.games-synced = -1;
             root.games-refresh();
         }
     }
@@ -904,6 +911,9 @@ export component AppWindow inherits Window {
                 buys: root.game-buys;
                 findings: root.game-findings;
                 pick(i) => { root.open-game(i); }
+                syncing: root.games-syncing;
+                synced: root.games-synced;
+                sync => { root.games-sync(); }
             } }
 
             if root.page == 5: Reveal { SettingsPage {
@@ -945,7 +955,7 @@ export component AppWindow inherits Window {
             notice-bar := Message {
                 text: root.notice-text;
                 tone: root.notice-error ? Theme.ember : Theme.lamp;
-                action: root.notice-action == 1 ? @tr("Undo") : root.notice-action == 2 ? @tr("Open page") : "";
+                action: root.notice-action == 1 ? @tr("Undo") : root.notice-action == 2 ? @tr("Open page") : root.notice-action == 3 ? @tr("Sync") : "";
                 act => { root.notice-act(); }
             }
         }

@@ -1238,5 +1238,27 @@ msgstr "Tes morts"
 msgid "What you bought"
 msgstr "Ce que tu as acheté"
 
-msgid "{} (sold)"
-msgstr "{} (vendu)"
+msgid "Sync"
+msgstr "Synchroniser"
+
+msgid "Syncing…"
+msgstr "Synchronisation…"
+
+msgid "{} min, sold later"
+msgstr "{} min, vendu ensuite"
+
+msgid "Just played? Open the match's details in Deadlock, then sync to get its stats."
+msgstr "Tu viens de jouer ? Ouvre les détails du match dans Deadlock, puis synchronise pour avoir ses stats."
+
+msgid "Nothing new. In Deadlock, open the details of your last match, then sync again."
+msgstr "Rien de nouveau. Dans Deadlock, ouvre les détails de ton dernier match, puis resynchronise."
+
+msgid "{n} game added to My games"
+msgid_plural "{n} games added to My games"
+msgstr[0] "{n} game ajoutée à Mes games"
+msgstr[1] "{n} games ajoutées à Mes games"
+
+msgid "{n} new game"
+msgid_plural "{n} new games"
+msgstr[0] "{n} nouvelle game"
+msgstr[1] "{n} nouvelles games"

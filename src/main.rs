@@ -102,6 +102,10 @@ struct App {
     problems: Vec<health::Problem>,
     /// The player's kept games, the latest first.
     games: Vec<matches::Match>,
+    /// Kept since Deadlock was last started.
+    games_new: usize,
+    /// A `refresh_library` is already on its way (pictures come in bursts).
+    pictures_due: bool,
     check_run: u64,
     lib_view: LibView,
     /// Deadlock closed within a minute of starting with mods on.
@@ -133,6 +137,8 @@ struct App {
 enum NoticeAction {
     Restore(String),
     OpenUpdatePage,
+    /// Look for the games just played, on their page.
+    SyncGames,
 }
 
 /// Last window geometry seen in window events, saved on quit.
@@ -645,6 +651,8 @@ fn main() -> Result<(), slint::PlatformError> {
         previews: Default::default(),
         problems: Vec::new(),
         games: Vec::new(),
+        games_new: 0,
+        pictures_due: false,
         check_run: 0,
         lib_view: Default::default(),
         quick_exit: false,
@@ -1053,7 +1061,7 @@ fn main() -> Result<(), slint::PlatformError> {
         store::one_click(&ui, &mut state.borrow_mut(), mod_id, file);
     }
     watch_game(&ui);
-    collect_games(&ui);
+    collect_games(&ui, Look::Quiet);
     check_app_update(&ui, &state);
     let french = current_language(&state.borrow().settings).starts_with("fr");
     check_whats_new(&ui, show_notes, french);
@@ -1444,6 +1452,12 @@ fn start_update(ui: &AppWindow, app: &mut App) {
     });
 }
 
+/// Windows starts a process (`tasklist`) for each look; Linux reads `/proc`.
+const WATCH: std::time::Duration =
+    std::time::Duration::from_secs(if cfg!(windows) { 10 } else { 3 });
+/// Less than this in Deadlock and no match was played to its end.
+const GAME_LENGTH: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
 /// Track whether Deadlock is open: the banner says why changes are refused,
 /// and the home check runs again once the game closes.
 fn watch_game(ui: &AppWindow) {
@@ -1451,6 +1465,7 @@ fn watch_game(ui: &AppWindow) {
     std::thread::spawn(move || {
         let mut was = false;
         let mut started = std::time::Instant::now();
+        let mut looked = started;
         loop {
             let now = game::running();
             if now != was {
@@ -1461,14 +1476,17 @@ fn watch_game(ui: &AppWindow) {
                     "Deadlock closed"
                 });
                 // Under a minute is a crash or a quit at the menu: worth a hint.
-                let quick = !now && started.elapsed() < std::time::Duration::from_secs(60);
+                let played = started.elapsed();
+                let quick = !now && played < std::time::Duration::from_secs(60);
                 if now {
                     started = std::time::Instant::now();
                 }
                 on_ui(&weak, move |ui, app| {
                     ui.set_game_running(now);
-                    if !now {
-                        collect_games(ui);
+                    if now {
+                        app.games_new = 0;
+                    } else if played > GAME_LENGTH {
+                        collect_games(ui, Look::Played);
                     }
                     if !now {
                         app.quick_exit = quick && app.lib.mods.iter().any(|m| m.enabled);
@@ -1481,7 +1499,12 @@ fn watch_game(ui: &AppWindow) {
                     }
                 });
             }
-            std::thread::sleep(std::time::Duration::from_secs(3));
+            // Steam only keeps a few matches: copy them while the player looks.
+            if now && looked.elapsed() > std::time::Duration::from_secs(60) {
+                looked = std::time::Instant::now();
+                on_ui(&weak, |ui, _| collect_games(ui, Look::Quiet));
+            }
+            std::thread::sleep(WATCH);
         }
     });
 }
@@ -2390,6 +2413,13 @@ fn wire_shell(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             match app.notice_action.take() {
                 Some(NoticeAction::Restore(id)) => restore_mod(&ui, &mut app, &id),
+                Some(NoticeAction::SyncGames) => {
+                    app.clear_notice();
+                    show_notice(&ui, &app);
+                    drop(app);
+                    ui.invoke_go_page(6);
+                    collect_games(&ui, Look::Asked);
+                }
                 Some(NoticeAction::OpenUpdatePage) => {
                     let url = app
                         .update_offer
@@ -3382,6 +3412,7 @@ fn show_notice(ui: &AppWindow, app: &App) {
     let action = match &app.notice_action {
         Some(NoticeAction::Restore(_)) => 1,
         Some(NoticeAction::OpenUpdatePage) => 2,
+        Some(NoticeAction::SyncGames) => 3,
         None => 0,
     };
     let showing = !code.is_empty();
@@ -3921,7 +3952,17 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
                         .insert(url, Image::from_rgba8(pixels));
                     // The URL was unknown when this mod was asked for.
                     app.asked.borrow_mut().remove(&id);
-                    refresh_library(ui, app);
+                    // One refresh for all that come close together.
+                    if !std::mem::replace(&mut app.pictures_due, true) {
+                        let weak = ui.as_weak();
+                        let wait = std::time::Duration::from_millis(150);
+                        slint::Timer::single_shot(wait, move || {
+                            on_ui(&weak, |ui, app| {
+                                app.pictures_due = false;
+                                refresh_library(ui, app);
+                            });
+                        });
+                    }
                 }
             });
         }
@@ -4255,15 +4296,26 @@ fn kind_rank(kind: Kind) -> u8 {
     }
 }
 
+/// Why the player's games are looked for.
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    Quiet,
+    /// "Sync": say what was found.
+    Asked,
+    /// Deadlock just closed: say so, or how to get the game that is missing.
+    Played,
+}
+
 /// Copies what Steam has of the player's games and shows them. Reads files on
 /// its own thread, one look at a time.
-fn collect_games(ui: &AppWindow) {
+fn collect_games(ui: &AppWindow, why: Look) {
+    if why == Look::Asked {
+        ui.set_games_syncing(true);
+    }
     static SEEN: std::sync::Mutex<Option<matches::Seen>> = std::sync::Mutex::new(None);
     let weak = ui.as_weak();
     let _ = std::thread::Builder::new().spawn(move || {
-        let Ok(mut seen) = SEEN.try_lock() else {
-            return;
-        };
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
         let data = config::data_dir();
         let new = matches::collect(&game::steam_roots(), &data, seen.get_or_insert_default());
         if new > 0 {
@@ -4275,6 +4327,25 @@ fn collect_games(ui: &AppWindow) {
             if app.games != games {
                 app.games = games;
                 show_games(ui, app);
+            }
+            app.games_new += new;
+            match why {
+                Look::Quiet => {}
+                Look::Asked => {
+                    ui.set_games_syncing(false);
+                    ui.set_games_synced(new as i32);
+                }
+                // An error on screen matters more.
+                Look::Played if app.notice.as_ref().is_some_and(|n| n.error) => {}
+                Look::Played => {
+                    if app.games_new > 0 {
+                        app.say_code("games-kept", app.games_new.to_string());
+                    } else {
+                        app.say_code("games-missing", "");
+                        app.notice_action = Some(NoticeAction::SyncGames);
+                    }
+                    show_notice(ui, app);
+                }
             }
         });
     });
@@ -4302,7 +4373,7 @@ fn game_row(app: &App, m: &matches::Match) -> GameRow {
         } else {
             hero_label(hero).into()
         },
-        portrait: app.portraits.borrow_mut().get(app.game.as_ref(), hero),
+        face: app.portraits.borrow_mut().face(app.game.as_ref(), hero),
         result: m.won.map_or(-1, i32::from),
         mode: match (m.mode, m.match_mode) {
             (4, _) => "brawl",
@@ -4398,9 +4469,11 @@ fn open_game(ui: &AppWindow, app: &App, index: usize) {
         .buys
         .iter()
         .filter_map(|b| {
+            let (name, picture) = matches::item(b.item)?;
             Some(GameBuy {
                 minute: (b.t / 60) as i32,
-                name: matches::item(b.item)?.0.into(),
+                name: name.into(),
+                picture: app.portraits.borrow_mut().item(app.game.as_ref(), picture),
                 sold: b.sold > 0,
             })
         })
@@ -4430,7 +4503,15 @@ fn wire_games(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let weak = ui.as_weak();
         move || {
             if let Some(ui) = weak.upgrade() {
-                collect_games(&ui);
+                collect_games(&ui, Look::Quiet);
+            }
+        }
+    });
+    ui.on_games_sync({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                collect_games(&ui, Look::Asked);
             }
         }
     });

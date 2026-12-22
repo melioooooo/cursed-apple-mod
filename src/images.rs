@@ -38,7 +38,50 @@ pub fn cover(
     width: u32,
     height: u32,
 ) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
-    fill(&cached_bytes(url, cache)?, width, height)
+    let file = cache.join(cache_name(url));
+    let kept = fs::read(&file).ok().and_then(|bytes| open(&bytes).ok());
+    let kept = match kept {
+        Some(image) if (image.width(), image.height()) == (width, height) => {
+            return Ok(buffer(&image.to_rgba8()));
+        }
+        // Only smaller than asked (the screen's scale grew) needs the original.
+        Some(image) if image.width() >= width && image.height() >= height => image,
+        kept => match fetch(url).and_then(|bytes| open(&bytes)) {
+            Ok(image) => image,
+            // Offline: the small one, stretched for now.
+            Err(e) => return kept.map(|small| fit(&small, width, height)).ok_or(e),
+        },
+    };
+    let fitted = fit(&kept, width, height);
+    // Kept at the size shown: decoding the originals took seconds at launch.
+    let _ = keep_png(&file, &fitted);
+    Ok(fitted)
+}
+
+/// Written aside then renamed: never a half picture under its name.
+fn keep_png(file: &Path, pixels: &SharedPixelBuffer<Rgba8Pixel>) -> image::ImageResult<()> {
+    if let Some(dir) = file.parent() {
+        fs::create_dir_all(dir)?;
+    }
+    let part = file.with_extension("part");
+    image::save_buffer_with_format(
+        &part,
+        pixels.as_bytes(),
+        pixels.width(),
+        pixels.height(),
+        image::ColorType::Rgba8,
+        image::ImageFormat::Png,
+    )?;
+    Ok(fs::rename(&part, file)?)
+}
+
+fn buffer(image: &image::RgbaImage) -> SharedPixelBuffer<Rgba8Pixel> {
+    SharedPixelBuffer::clone_from_slice(image.as_raw(), image.width(), image.height())
+}
+
+fn fit(image: &image::DynamicImage, width: u32, height: u32) -> SharedPixelBuffer<Rgba8Pixel> {
+    let filter = image::imageops::FilterType::CatmullRom;
+    buffer(&image.resize_to_fill(width, height, filter).to_rgba8())
 }
 
 /// The same, fetched and not kept on disk.
@@ -51,15 +94,7 @@ pub fn cover_fresh(
 }
 
 fn fill(bytes: &[u8], width: u32, height: u32) -> Result<SharedPixelBuffer<Rgba8Pixel>, String> {
-    let image = open(bytes)?;
-    let fitted = image
-        .resize_to_fill(width, height, image::imageops::FilterType::CatmullRom)
-        .to_rgba8();
-    Ok(SharedPixelBuffer::clone_from_slice(
-        fitted.as_raw(),
-        width,
-        height,
-    ))
+    Ok(fit(&open(bytes)?, width, height))
 }
 
 /// The enlarged view of one preview image, not kept on disk.
@@ -335,6 +370,12 @@ mod tests {
         assert_eq!(cover(&url, &cache, 40, 30).unwrap().width(), 40);
         // Second call from the disk alone (the server is gone).
         assert_eq!(cover(&url, &cache, 40, 30).unwrap().height(), 30);
+        // What stays is the small picture; other sizes are made from it.
+        let kept = fs::read(cache.join(cache_name(&url))).unwrap();
+        assert_eq!(open(&kept).unwrap().width(), 40);
+        assert_eq!(cover(&url, &cache, 80, 60).unwrap().width(), 80);
+        assert_eq!(open(&kept).unwrap().width(), 40);
+        assert_eq!(cover(&url, &cache, 20, 15).unwrap().width(), 20);
     }
 
     #[test]

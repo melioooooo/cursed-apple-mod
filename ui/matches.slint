@@ -3,7 +3,8 @@ import { ActionButton, Hit, PageTitle, Rooms, SectionLabel, SmoothFlick, Tilt, T
 
 export struct GameRow {
     hero: string,
-    portrait: image,
+    // The minimap head; empty when the game is not found.
+    face: image,
     // 1 won, 0 lost, -1 no result
     result: int,
     // "" for a normal game
@@ -28,6 +29,7 @@ export struct GameBar {
 export struct GameBuy {
     minute: int,
     name: string,
+    picture: image,
     sold: bool,
 }
 
@@ -70,6 +72,28 @@ component Result inherits Text {
     vertical-alignment: center;
 }
 
+component Face inherits Rectangle {
+    in property <image> source;
+    in property <length> size: 50px;
+    width: root.size;
+    // Some heads are nearly black: they need a lighter ground.
+    Tilt {
+        y: (parent.height - self.height) / 2;
+        width: root.size;
+        height: root.size;
+        angle: Theme.tilt-bar;
+        paint: Theme.smoke-lit;
+    }
+    Image {
+        y: (parent.height - self.height) / 2;
+        width: root.size;
+        height: root.size;
+        source: root.source;
+        image-fit: contain;
+        accessible-role: none;
+    }
+}
+
 component GameLine inherits Rectangle {
     in property <GameRow> game;
     in property <int> index;
@@ -97,19 +121,7 @@ component GameLine inherits Rectangle {
             height: parent.height - 24px;
             background: root.game.result == 1 ? Theme.mint : root.game.result == 0 ? Theme.ember : Theme.smoke;
         }
-        if root.game.portrait.width > 0: Rectangle {
-            y: 8px;
-            width: 50px;
-            height: 50px;
-            clip: true;
-            Image {
-                y: 0;
-                width: 60px;
-                height: 84px;
-                source: root.game.portrait;
-                accessible-role: none;
-            }
-        }
+        if root.game.face.width > 0: Face { source: root.game.face; }
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 1;
@@ -319,7 +331,10 @@ export component GamesPage inherits Rectangle {
     in property <[GameBar]> bars;
     in property <[GameBuy]> buys;
     in property <[GameFinding]> findings;
+    in property <bool> syncing;
+    in property <int> synced: -1;
     callback pick(int);
+    callback sync();
 
     property <length> inner: self.width - 2 * Theme.space-xl;
     property <bool> narrow: self.width < 760px;
@@ -327,9 +342,24 @@ export component GamesPage inherits Rectangle {
     if !root.open: VerticalLayout {
         padding: Theme.space-xl;
         spacing: Theme.space-m;
-        PageTitle { text: @tr("My games"); }
+        HorizontalLayout {
+            PageTitle { text: @tr("My games"); }
+            ActionButton {
+                y: (parent.height - self.height) / 2;
+                label: root.syncing ? @tr("Syncing…") : @tr("Sync");
+                icon: @image-url("icons/refresh.svg");
+                active: !root.syncing;
+                pose: 2;
+                clicked => { root.sync(); }
+            }
+        }
         Line {
             text: @tr("Open a match's details in Deadlock and it is kept here. Everything stays on your PC, and only your own numbers are saved.");
+        }
+        if root.synced >= 0 && !root.syncing: Line {
+            color: root.synced > 0 ? Theme.mint : Theme.lamp;
+            text: root.synced > 0 ? @tr("{n} new game" | "{n} new games" % root.synced)
+                : @tr("Nothing new. In Deadlock, open the details of your last match, then sync again.");
         }
         if root.games.length > 0: Line {
             color: Theme.cream;
@@ -382,6 +412,7 @@ export component GamesPage inherits Rectangle {
                     pose: 3;
                     clicked => { root.open = false; }
                 }
+                if root.game.face.width > 0: Face { source: root.game.face; size: 64px; }
                 TitleTag { text: root.game.hero; }
                 Result {
                     accessible-role: text;
@@ -422,32 +453,42 @@ export component GamesPage inherits Rectangle {
             }
             if root.buys.length > 0: SectionLabel { text: @tr("What you bought"); }
             if root.buys.length > 0: shop := Rectangle {
-                property <int> cols: max(1, floor(self.width / 230px));
+                property <int> cols: max(1, floor(self.width / 210px));
                 property <length> cell: self.width / self.cols;
-                height: ceil(root.buys.length / self.cols) * 30px;
+                height: ceil(root.buys.length / self.cols) * 60px;
                 for buy[i] in root.buys: HorizontalLayout {
                     x: mod(i, shop.cols) * shop.cell;
-                    y: floor(i / shop.cols) * 30px;
-                    width: shop.cell - Theme.space-s;
-                    height: 26px;
-                    spacing: Theme.space-s;
-                    Text {
-                        width: 46px;
-                        text: @tr("{} min", buy.minute);
-                        color: Theme.lamp;
-                        font-size: Theme.text-label;
-                        font-family: Theme.font-family;
-                        horizontal-alignment: right;
-                        vertical-alignment: center;
+                    y: floor(i / shop.cols) * 60px;
+                    width: shop.cell - Theme.space-m;
+                    height: 50px;
+                    spacing: Theme.space-m;
+                    if buy.picture.width > 0: Image {
+                        width: 50px;
+                        height: 50px;
+                        source: buy.picture;
+                        image-fit: cover;
+                        opacity: buy.sold ? 0.45 : 1;
+                        accessible-role: none;
                     }
-                    Text {
+                    VerticalLayout {
                         horizontal-stretch: 1;
-                        text: buy.sold ? @tr("{} (sold)", buy.name) : buy.name;
-                        color: buy.sold ? Theme.mute : Theme.cream;
-                        font-size: Theme.text-body;
-                        font-family: Theme.font-family;
-                        overflow: elide;
-                        vertical-alignment: center;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: buy.name;
+                            color: buy.sold ? Theme.mute : Theme.cream;
+                            font-size: Theme.text-body;
+                            font-weight: 700;
+                            font-family: Theme.font-family;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: buy.sold ? @tr("{} min, sold later", buy.minute) : @tr("{} min", buy.minute);
+                            color: buy.sold ? Theme.mute : Theme.lamp;
+                            font-size: Theme.text-label;
+                            font-family: Theme.font-family;
+                            overflow: elide;
+                        }
                     }
                 }
             }

@@ -524,10 +524,10 @@ pub fn hero(id: u32) -> &'static str {
     }
 }
 
-/// Name and tier of a shop item. The table is a copy of the game's: an item
+/// Name and picture (`weapon/basic_magazine`) of a shop item. The table is a copy of the game's: an item
 /// newer than this version is simply not listed.
-pub fn item(id: u32) -> Option<(&'static str, u32)> {
-    static ITEMS: std::sync::OnceLock<HashMap<u32, (&'static str, u32)>> =
+pub fn item(id: u32) -> Option<(&'static str, &'static str)> {
+    static ITEMS: std::sync::OnceLock<HashMap<u32, (&'static str, &'static str)>> =
         std::sync::OnceLock::new();
     ITEMS
         .get_or_init(|| {
@@ -536,7 +536,7 @@ pub fn item(id: u32) -> Option<(&'static str, u32)> {
                 .filter_map(|line| {
                     let mut cells = line.split('\t');
                     let id = cells.next()?.parse().ok()?;
-                    Some((id, (cells.next()?, cells.next()?.parse().ok()?)))
+                    Some((id, (cells.next()?, cells.next()?)))
                 })
                 .collect()
         })
@@ -599,6 +599,7 @@ pub fn findings(game: &Match, all: &[Match]) -> Vec<Finding> {
                 ));
             }
         };
+    let tenth = |v: f32| format!("{v:.1}").trim_end_matches(".0").to_string();
     let whole = |v: f32| format!("{v:.0}");
     against("souls-10", true, |m| m.souls_at(600), whole);
     against("souls-minute", true, |m| Some(m.souls_per_minute()), whole);
@@ -606,7 +607,7 @@ pub fn findings(game: &Match, all: &[Match]) -> Vec<Finding> {
         "early-deaths",
         false,
         |m| Some(m.died.iter().filter(|d| d.t < 600).count() as f32),
-        |v| format!("{v:.1}"),
+        tenth,
     );
     against(
         "time-dead",
@@ -623,7 +624,7 @@ pub fn findings(game: &Match, all: &[Match]) -> Vec<Finding> {
         "last-hits",
         true,
         |m| Some(m.per_minute(m.last_hits)),
-        |v| format!("{v:.1}"),
+        tenth,
     );
     against(
         "objectives",

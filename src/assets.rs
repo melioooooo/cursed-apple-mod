@@ -3,7 +3,8 @@
 //!
 //! Fonts sit as plain files in `game/citadel/panorama/fonts/`. Hero cards are
 //! uncompressed BGRA textures in `pak01_dir.vpk`, named by codename; the app
-//! keeps a PNG copy of each card under `data/assets/heroes/`. Hero name
+//! keeps a PNG copy of each card, minimap head and shop item it showed under
+//! `data/assets/heroes/`. Hero name
 //! lettering is plain SVG inside `hero_names/*.vsvg_c`, kept there as `.svg`.
 
 use std::collections::HashMap;
@@ -26,8 +27,13 @@ const FONTS: &[&str] = &[
 
 const CARDS: &str = "panorama/images/heroes";
 const NAMES: &str = "panorama/images/heroes/hero_names";
+/// Shop pictures, one folder per kind (`weapon`, `spirit`…).
+const ITEMS: &str = "panorama/images/items/";
 /// `VTEX_FORMAT_BGRA8888`.
 const BGRA: u8 = 28;
+/// `VTEX_FORMAT_DXT5` and `VTEX_FORMAT_BC7`: 4×4 blocks of 16 bytes.
+const DXT5: u8 = 2;
+const BC7: u8 = 20;
 /// The brand's logo: our own artwork, embedded in the app.
 const SYMBOL: &[u8] = include_bytes!("../ui/brand/symbol.png");
 const WORDMARK: &[u8] = include_bytes!("../ui/brand/wordmark.png");
@@ -244,24 +250,72 @@ impl Portraits {
         Some(Image::from_rgba8(pixels(&fill_top(&full, width, height))))
     }
 
-    /// Read the card from the app's own PNG copy; extract it from the game VPK
-    /// the first time and keep it for the next launch.
     fn read_card(&mut self, game: Option<&GamePaths>, card: &str) -> Option<image::RgbaImage> {
-        let file = self.dir.join(format!("{card}.png"));
+        let art = format!("{CARDS}/{card}_card_psd.vtex_c");
+        self.read_art(game, card, &art, 1024)
+    }
+
+    /// The hero's head as the game's minimap shows it, or an empty image.
+    pub fn face(&mut self, game: Option<&GamePaths>, hero: &str) -> Image {
+        let key = hero_key(hero);
+        if key.is_empty() {
+            return Image::default();
+        }
+        let file = format!("{}_mm", card_name(&key));
+        let id = (file, 0, 0);
+        if let Some(found) = self.cache.get(&id) {
+            return found.clone();
+        }
+        if let Some(game) = game {
+            self.sync_source(game);
+        }
+        let art = format!("{CARDS}/{}_psd.vtex_c", id.0);
+        let image = self
+            .read_art(game, &id.0, &art, 128)
+            .map(|art| Image::from_rgba8(pixels(&art)))
+            .unwrap_or_default();
+        self.cache.insert(id, image.clone());
+        image
+    }
+
+    /// A shop item's picture (`weapon/basic_magazine`), or an empty image.
+    /// Not kept in memory: only the open match shows them.
+    pub fn item(&mut self, game: Option<&GamePaths>, item: &str) -> Image {
+        if let Some(game) = game {
+            self.sync_source(game);
+        }
+        let file = format!("item_{}", item.replace('/', "_"));
+        self.read_art(game, &file, &format!("{ITEMS}{item}_psd.vtex_c"), 100)
+            .map(|art| Image::from_rgba8(pixels(&art)))
+            .unwrap_or_default()
+    }
+
+    /// Read `<name>.png` from the app's own copies; extract it from the game
+    /// VPK the first time and keep it for the next launch.
+    fn read_art(
+        &mut self,
+        game: Option<&GamePaths>,
+        name: &str,
+        wanted: &str,
+        max_width: usize,
+    ) -> Option<image::RgbaImage> {
+        let file = self.dir.join(format!("{name}.png"));
         if let Ok(image) = image::open(&file) {
             return Some(image.to_rgba8());
         }
         let game = game?;
         let pak = game.pak01();
         let full = {
-            let (entries, data_start) = self.index.get_or_insert_with(|| {
-                vpk::read_dir_where(&pak, |dir| dir == CARDS || dir == NAMES).unwrap_or_default()
-            });
-            let wanted = format!("{CARDS}/{card}_card_psd.vtex_c");
+            let (entries, data_start) = self.index.get_or_insert_with(|| read_index(&pak));
             let entry = entries.iter().find(|e| e.path == wanted)?;
-            decode_bgra(&vpk::read_file(&pak, *data_start, entry).ok()?, 1024)?
+            let bytes = vpk::read_file(&pak, *data_start, entry).ok()?;
+            let Some(full) = decode_texture(&bytes, max_width) else {
+                crate::log::line(&format!("cannot decode {wanted}"));
+                return None;
+            };
+            full
         };
-        self.save_card(card, &full);
+        self.save_card(name, &full);
         Some(full)
     }
 
@@ -293,9 +347,7 @@ impl Portraits {
         }
         let game = game?;
         let pak = game.pak01();
-        let (entries, data_start) = self.index.get_or_insert_with(|| {
-            vpk::read_dir_where(&pak, |dir| dir == CARDS || dir == NAMES).unwrap_or_default()
-        });
+        let (entries, data_start) = self.index.get_or_insert_with(|| read_index(&pak));
         let wanted = format!("{NAMES}/{file}.vsvg_c");
         let entry = entries.iter().find(|e| e.path == wanted)?;
         let svg = svg_text(&vpk::read_file(&pak, *data_start, entry).ok()?)?.to_vec();
@@ -325,6 +377,11 @@ impl Portraits {
             }
         }
     }
+}
+
+fn read_index(pak: &Path) -> (Vec<VpkEntry>, u64) {
+    let ours = |dir: &str| dir == CARDS || dir == NAMES || dir.starts_with(ITEMS);
+    vpk::read_dir_where(pak, ours).unwrap_or_default()
 }
 
 /// Card files use older codenames than the hero names. Maps both the display
@@ -447,8 +504,9 @@ fn fill_top(full: &image::RgbaImage, width: u32, height: u32) -> image::RgbaImag
     image::imageops::crop_imm(&scaled, (scaled.width() - width) / 2, 0, width, height).to_image()
 }
 
-/// The largest mip no wider than `max_width` of an uncompressed BGRA `.vtex_c`.
-fn decode_bgra(bytes: &[u8], max_width: usize) -> Option<image::RgbaImage> {
+/// The largest mip no wider than `max_width` of a `.vtex_c` in one of the
+/// formats the game uses for these pictures.
+fn decode_texture(bytes: &[u8], max_width: usize) -> Option<image::RgbaImage> {
     let u16_at = |at: usize| Some(u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
     let u32_at = |at: usize| Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
     // Resource header: size of the metadata, then a table of named blocks.
@@ -464,14 +522,20 @@ fn decode_bgra(bytes: &[u8], max_width: usize) -> Option<image::RgbaImage> {
     let data = data?;
     let (width, height) = (u16_at(data + 20)? as usize, u16_at(data + 22)? as usize);
     let (format, mips) = (*bytes.get(data + 26)?, *bytes.get(data + 27)?);
-    if format != BGRA || !(1..=8192).contains(&width) || !(1..=8192).contains(&height) {
+    if ![BGRA, DXT5, BC7].contains(&format)
+        || !(1..=8192).contains(&width)
+        || !(1..=8192).contains(&height)
+    {
         return None;
     }
     // Mips are stored smallest first. An exact size match also rules out
-    // compressed mips, which we do not read.
+    // LZ4-packed mips, which we do not read.
     let mips = usize::from(mips.clamp(1, 16));
     let size = |i: usize| ((width >> i).max(1), (height >> i).max(1));
-    let bytes_of = |i: usize| size(i).0 * size(i).1 * 4;
+    let bytes_of = |i: usize| match format {
+        BGRA => size(i).0 * size(i).1 * 4,
+        _ => size(i).0.div_ceil(4) * size(i).1.div_ceil(4) * 16,
+    };
     let expected: usize = (0..mips).map(bytes_of).sum();
     if bytes.len().checked_sub(header)? != expected {
         return None;
@@ -483,6 +547,13 @@ fn decode_bgra(bytes: &[u8], max_width: usize) -> Option<image::RgbaImage> {
     let (width, height) = size(mip);
     let end = bytes.len() - (0..mip).map(bytes_of).sum::<usize>();
     let source = bytes.get(end - bytes_of(mip)..end)?;
+    let unpacked;
+    let source = if format == BGRA {
+        source
+    } else {
+        unpacked = unpack_blocks(source, width, height, format);
+        &unpacked
+    };
     let step = width.div_ceil(max_width);
     let (out_width, out_height) = (width.div_ceil(step), height.div_ceil(step));
     let mut data = Vec::with_capacity(out_width * out_height * 4);
@@ -494,8 +565,31 @@ fn decode_bgra(bytes: &[u8], max_width: usize) -> Option<image::RgbaImage> {
     image::RgbaImage::from_raw(out_width as u32, out_height as u32, data)
 }
 
+/// DXT5 or BC7 blocks as BGRA rows, like the uncompressed format.
+fn unpack_blocks(blocks: &[u8], width: usize, height: usize, format: u8) -> Vec<u8> {
+    let mut out = vec![0; width * height * 4];
+    let mut texels = [0u8; 64];
+    for (n, block) in blocks.as_chunks::<16>().0.iter().enumerate() {
+        match format {
+            DXT5 => bcdec_rs::bc3(block, &mut texels, 16),
+            _ => bcdec_rs::bc7(block, &mut texels, 16),
+        }
+        let (left, top) = (n % width.div_ceil(4) * 4, n / width.div_ceil(4) * 4);
+        for (i, [r, g, b, a]) in texels.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = (left + i % 4, top + i / 4);
+            // The last blocks reach past the edge.
+            if x < width && y < height {
+                let at = (y * width + x) * 4;
+                out[at..at + 4].copy_from_slice(&[*b, *g, *r, *a]);
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
+
     use super::*;
 
     /// A minimal BGRA `.vtex_c`: header, one DATA block, mips smallest first.
@@ -579,13 +673,65 @@ mod tests {
 
     #[test]
     fn decodes_bgra_and_rejects_the_rest() {
-        let image = decode_bgra(&vtex(28, 38, BGRA), 1024).unwrap();
+        let image = decode_texture(&vtex(28, 38, BGRA), 1024).unwrap();
         assert_eq!(&image.get_pixel(0, 0).0[..3], &[0, 0, 255]);
-        assert!(decode_bgra(&vtex(28, 38, 20), 1024).is_none());
+        assert!(decode_texture(&vtex(28, 38, 20), 1024).is_none());
         let mut cut = vtex(28, 38, BGRA);
         cut.pop();
-        assert!(decode_bgra(&cut, 1024).is_none());
-        assert!(decode_bgra(b"junk", 1024).is_none());
+        assert!(decode_texture(&cut, 1024).is_none());
+        assert!(decode_texture(b"junk", 1024).is_none());
+    }
+
+    /// A block texture of one mip, every block the same.
+    fn blocks(width: u16, height: u16, format: u8, block: [u8; 16]) -> Vec<u8> {
+        let mut out = vtex(width, height, format);
+        out.truncate(68);
+        out[55] = 1;
+        let count = width.div_ceil(4) as usize * height.div_ceil(4) as usize;
+        out.extend(block.repeat(count));
+        out
+    }
+
+    #[test]
+    fn block_textures_are_unpacked() {
+        // Opaque, first colour of the palette: pure red in 5:6:5.
+        let mut red = [0u8; 16];
+        red[0] = 255;
+        red[8..10].copy_from_slice(&0xF800u16.to_le_bytes());
+        // Mode 6, every end point at its highest: white.
+        let mut white = [0u8; 16];
+        white[0] = 0xC0;
+        white[1..8].fill(0xFF);
+        white[8] = 1;
+        for (format, block, color) in [
+            (DXT5, red, [255, 0, 0, 255]),
+            (BC7, white, [255, 255, 255, 255]),
+        ] {
+            // Not a multiple of 4: the last blocks are cut.
+            let art = decode_texture(&blocks(10, 7, format, block), 100).unwrap();
+            assert_eq!((art.width(), art.height()), (10, 7));
+            assert!(art.pixels().all(|p| p.0 == color), "format {format}");
+        }
+    }
+
+    #[test]
+    fn faces_and_items_come_from_the_game_and_are_kept() {
+        let art = vtex(50, 50, BGRA);
+        let (_tmp, game) = fake_game(&[
+            ("panorama/images/heroes/bull_mm_psd.vtex_c", &art),
+            (
+                "panorama/images/items/weapon/basic_magazine_psd.vtex_c",
+                &art,
+            ),
+        ]);
+        let data = tempfile::tempdir().unwrap();
+        for game in [Some(&game), None] {
+            let mut art = Portraits::new(data.path());
+            assert_eq!(art.face(game, "Abrams").size().width, 50);
+            assert_eq!(art.item(game, "weapon/basic_magazine").size().width, 50);
+            assert_eq!(art.face(game, "haze").size().width, 0);
+            assert_eq!(art.item(game, "weapon/new").size().width, 0);
+        }
     }
 
     #[test]
@@ -596,10 +742,10 @@ mod tests {
 
     #[test]
     fn picks_a_smaller_mip() {
-        let art = decode_bgra(&vtex(28, 38, BGRA), 20).unwrap();
+        let art = decode_texture(&vtex(28, 38, BGRA), 20).unwrap();
         assert_eq!((art.width(), art.height()), (14, 19));
         // No mip small enough: the smallest one is thinned out.
-        let thinned = decode_bgra(&vtex(28, 38, BGRA), 7).unwrap();
+        let thinned = decode_texture(&vtex(28, 38, BGRA), 7).unwrap();
         assert_eq!((thinned.width(), thinned.height()), (7, 10));
         assert_eq!(thinned.get_pixel(0, 0).0[3], 0);
     }
@@ -652,6 +798,17 @@ mod tests {
             .filter(|name| portraits.name_art(Some(&game), name).size().width == 0)
             .collect();
         assert!(unnamed.is_empty(), "no name lettering for {unnamed:?}");
+        let faceless: Vec<&str> = (0..200)
+            .map(crate::matches::hero)
+            .filter(|n| !n.is_empty() && portraits.face(Some(&game), n).size().width == 0)
+            .collect();
+        assert!(faceless.is_empty(), "no minimap head for {faceless:?}");
+        let bare: Vec<&str> = include_str!("match_items.tsv")
+            .lines()
+            .filter_map(|l| l.split('\t').nth(2))
+            .filter(|i| portraits.item(Some(&game), i).size().width == 0)
+            .collect();
+        assert!(bare.is_empty(), "no picture for {bare:?}");
         let cards = std::fs::read_dir(data.path().join("assets/heroes"))
             .unwrap()
             .flatten()

@@ -451,7 +451,15 @@ fn show_thumbs(ui: &AppWindow, app: &App) {
             && near
             && let Some(url) = app.store.summaries.get(index).and_then(|s| s.thumb.clone())
         {
-            missing.push((index, card.id, card.veiled, url));
+            // Already on its way: a view change must not ask again.
+            if app
+                .store
+                .loading
+                .borrow_mut()
+                .insert((card.id, card.veiled))
+            {
+                missing.push((card.id, card.veiled, url));
+            }
         }
     }
     if missing.is_empty() {
@@ -464,25 +472,27 @@ fn show_thumbs(ui: &AppWindow, app: &App) {
         std::thread::spawn(move || {
             loop {
                 let next = queue.lock().ok().and_then(|mut q| q.next());
-                let Some((index, id, veiled, url)) = next else {
+                let Some((id, veiled, url)) = next else {
                     break;
                 };
-                let Ok(mut pixels) = images::thumb(&url) else {
-                    continue;
-                };
-                if veiled {
-                    pixels = images::veil(&pixels);
-                }
+                let pixels = images::thumb(&url)
+                    .ok()
+                    .map(|p| if veiled { images::veil(&p) } else { p });
                 on_ui(&weak, move |ui, app| {
+                    app.store.loading.borrow_mut().remove(&(id, veiled));
+                    let Some(pixels) = pixels else { return };
+                    let thumb = slint::Image::from_rgba8(pixels);
                     let cards = ui.get_store_cards();
-                    if let Some(mut card) = cards.row_data(index)
-                        && (app.store.view.0..app.store.view.1)
-                            .contains(&(card.slot.max(0) as usize))
-                        && card.id == id
-                        && card.veiled == veiled
-                    {
-                        card.thumb = slint::Image::from_rgba8(pixels);
-                        cards.set_row_data(index, card);
+                    // By id: the cards may have been laid out again meanwhile.
+                    for (index, mut card) in cards.iter().enumerate() {
+                        if card.id == id
+                            && card.veiled == veiled
+                            && (app.store.view.0..app.store.view.1)
+                                .contains(&(card.slot.max(0) as usize))
+                        {
+                            card.thumb = thumb.clone();
+                            cards.set_row_data(index, card);
+                        }
                     }
                 });
             }

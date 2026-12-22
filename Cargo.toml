@@ -7,6 +7,7 @@ license = "MIT"
 [dependencies]
 dirs = "7.0.0"
 crc32fast = "1.5"
+bcdec_rs = "0.2.1"
 bzip2 = "0.6.1"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 md-5 = "0.11.0"
