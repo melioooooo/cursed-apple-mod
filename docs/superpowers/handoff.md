@@ -12,7 +12,8 @@
 - **`compat.json` se met à jour à la main** : quand un build Deadlock a été essayé en jeu, monter `tested_build` sur `master` ; les applis le lisent au lancement et toutes les 6 h, sans nouvelle version.
 - **Captures avec la vraie police** : `SHOTS_ASSETS=~/.local/share/cursed-apple-mod/assets tools/shots.sh …` ; sans elle les images montrent la police de secours, pas ce que voit le joueur.
 - **Pas vérifié** : Windows (les deux corrections PowerShell ne sont que compilées par la CI), vrai jeu.
-- **Reprise suivante** : publier `polish/v0.3.6` si l'utilisateur le demande ; site sur `feat/site-hero`.
+- **v0.3.6 publiée le 22/12** : tag sur `0f4c814`, CI de release `51089063906` verte : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.6.
+- **Reprise suivante** : site sur `feat/site-hero` (poussée à jour) ; l'utilisateur ne veut pas encore le mettre en ligne.
 
 ---
 
