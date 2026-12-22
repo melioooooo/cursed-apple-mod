@@ -1,0 +1,27 @@
+// Everything the page runs in the browser. The page itself is static HTML: it reads and downloads without this.
+import { startScene } from "./scene";
+
+const sky = document.querySelector<HTMLElement>("[data-scene]");
+if (sky) void startScene(sky, sky.dataset.scene!);
+
+for (const a of document.querySelectorAll<HTMLAnchorElement>("[data-lang]")) {
+  a.addEventListener("click", () => { try { localStorage.setItem("lang", a.dataset.lang!); } catch { /* storage may be blocked */ } });
+}
+
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+  const label = b.querySelector("span")!, idle = label.textContent, status = b.nextElementSibling!;
+  let timer = 0;
+  b.addEventListener("click", async () => {
+    const code = document.getElementById(b.dataset.copy!)!;
+    try {
+      await navigator.clipboard.writeText(code.textContent!);
+    } catch {
+      // Clipboard blocked (plain http, permissions): select the commands so Ctrl+C works.
+      getSelection()!.selectAllChildren(code);
+      return;
+    }
+    label.textContent = status.textContent = b.dataset.done!;
+    clearTimeout(timer);
+    timer = window.setTimeout(() => { label.textContent = idle; status.textContent = ""; }, 2500);
+  });
+}
