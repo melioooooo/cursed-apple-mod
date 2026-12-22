@@ -1,5 +1,5 @@
 import { Theme, Kinds, StopName } from "theme.slint";
-import { ActionButton, FadeImage, Hit, Message, Pip, Reveal, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Drawing, FadeImage, Hit, Message, Pip, Reveal, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
 import { Card, PicTile } from "cards.slint";
 import { AppNotes, DeadlockNews, NewsItem, NewsLook, Section } from "news.slint";
 
@@ -47,9 +47,8 @@ component Snap inherits Rectangle {
         background: Kinds.color(root.tile.kind).darker(0.5);
         clip: true;
         animate y { duration: Theme.base; easing: Theme.ease; }
-        Pip {
+        Drawing {
             kind: root.tile.kind;
-            size: 54px;
         }
         FadeImage {
             width: parent.width;

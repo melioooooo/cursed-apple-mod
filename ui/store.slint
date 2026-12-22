@@ -143,7 +143,7 @@ component Tile inherits Rectangle {
                 y: 0;
                 width: done.preferred-width + 10px;
                 height: 16px;
-                background: Theme.blue;
+                background: Theme.lamp;
                 done := Text {
                     accessible-role: none;
                     text: @tr("Installed").to-uppercase();
@@ -428,7 +428,7 @@ export component DownloadDock inherits Rectangle {
                 Rectangle {
                     x: 0;
                     width: parent.width * clamp(d.done, 0, 1);
-                    background: Theme.blue;
+                    background: Theme.lamp;
                     animate width { duration: Theme.base; easing: linear; }
                 }
             }
@@ -1085,7 +1085,7 @@ export component StorePage inherits Rectangle {
                     }
                     Rectangle {
                         border-width: root.hero == i + 1 ? 2px : 1px;
-                        border-color: root.hero == i + 1 ? Theme.blue : face.hover ? Theme.mute : Theme.smoke;
+                        border-color: root.hero == i + 1 ? Theme.lamp : face.hover ? Theme.mute : Theme.smoke;
                     }
                     face := Hit {
                         group: 12;

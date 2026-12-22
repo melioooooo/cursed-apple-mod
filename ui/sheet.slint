@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, Scroller, Switch, Tilt, Trap } from "widgets.slint";
+import { ActionButton, Chip, Drawing, FadeImage, Focus, Hit, Icon, Message, Panel, Scroller, Switch, Tilt, Trap } from "widgets.slint";
 import { FileRow } from "store.slint";
 import { PictureViewer } from "viewer.slint";
 
@@ -8,11 +8,11 @@ component Checkbox inherits Rectangle {
     width: 16px;
     height: 16px;
     border-width: 2px;
-    border-color: checked ? Theme.blue : Theme.smoke;
+    border-color: checked ? Theme.lamp : Theme.smoke;
     Rectangle {
         width: 8px;
         height: 8px;
-        background: root.checked ? Theme.blue : transparent;
+        background: root.checked ? Theme.lamp : transparent;
         animate background { duration: Theme.fast; easing: Theme.ease; }
     }
 }
@@ -217,9 +217,8 @@ export component ModSheet inherits Rectangle {
                     height: min(self.width * 9 / 16, (panel.height - 2 * Theme.space-xl) / 2);
                     background: Theme.black;
                     clip: true;
-                    if root.images.length == 0: Pip {
+                    if root.images.length == 0: Drawing {
                         kind: root.kind != "" ? root.kind : "other";
-                        size: 64px;
                     }
                     if root.images.length > 0: FadeImage {
                         width: parent.width;
@@ -333,7 +332,7 @@ export component ModSheet inherits Rectangle {
                             }
                             Rectangle {
                                 border-width: i == root.current ? 2px : 1px;
-                                border-color: i == root.current ? Theme.blue : thumb.hover ? Theme.mute : Theme.smoke;
+                                border-color: i == root.current ? Theme.lamp : thumb.hover ? Theme.mute : Theme.smoke;
                             }
                         }
                         thumb := Hit {
@@ -573,7 +572,7 @@ export component ModSheet inherits Rectangle {
                     Text {
                         accessible-role: none;
                         text: root.enabled ? @tr("On") : @tr("Off");
-                        color: root.enabled ? Theme.blue : Theme.mute;
+                        color: root.enabled ? Theme.lamp : Theme.mute;
                         font-size: Theme.text-body;
                         font-weight: 800;
                         font-family: Theme.font-family;

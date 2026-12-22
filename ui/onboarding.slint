@@ -1,5 +1,5 @@
 import { StopName, Theme } from "theme.slint";
-import { ActionButton, Chip, DoubleRule, Modal, TextField } from "widgets.slint";
+import { ActionButton, Chip, DoubleRule, Modal, Rooms, TextField } from "widgets.slint";
 import { CfgStop } from "cfg.slint";
 
 /// First launch in three steps: the game, mods from Deadlock Mod Manager
@@ -73,6 +73,10 @@ export component OnboardingOverlay inherits Modal {
     // Step 1: the game.
     if root.step == 0: VerticalLayout {
         spacing: Theme.space-m;
+        Rooms {
+            lit: true;
+            most: 1;
+        }
         Text {
             text: root.has-game ? @tr("Deadlock is installed, you're all set.")
                 : @tr("Where is Deadlock installed?");
@@ -226,7 +230,7 @@ export component OnboardingOverlay inherits Modal {
 
     if root.status != "": Text {
         text: root.status;
-        color: Theme.blue;
+        color: Theme.lamp;
         font-size: Theme.text-label;
         font-family: Theme.font-family;
         wrap: word-wrap;

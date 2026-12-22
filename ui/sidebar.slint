@@ -52,7 +52,7 @@ component NavItem inherits Rectangle {
     }
     Tilt {
         angle: root.angle;
-        paint: root.active ? Theme.blue : root.live ? Theme.ash : transparent;
+        paint: root.active ? Theme.lamp : root.live ? Theme.ash : transparent;
         animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
     // A press squashes the icon, and the page just picked pops back with an overshoot.
@@ -198,7 +198,7 @@ export component Sidebar inherits Rectangle {
                 }
                 Text {
                     text: @tr("Mods for Deadlock").to-uppercase();
-                    color: Theme.blue;
+                    color: Theme.lamp;
                     font-size: Theme.text-label;
                     font-weight: 800;
                     // Tighter than other labels: the French line is as wide as the name.
@@ -360,7 +360,7 @@ export component Sidebar inherits Rectangle {
             }
             Tilt {
                 angle: root.play-angle;
-                paint: !root.can-play ? Theme.smoke : play-hit.hover ? Theme.blue.brighter(0.15) : Theme.blue;
+                paint: !root.can-play ? Theme.smoke : play-hit.hover ? Theme.lamp.brighter(0.15) : Theme.lamp;
                 animate paint { duration: Theme.fast; easing: Theme.ease; }
             }
             HorizontalLayout {
@@ -470,7 +470,7 @@ export component Sidebar inherits Rectangle {
                 y: 8px;
                 width: 3px;
                 height: parent.height - 16px;
-                background: root.update-state == 2 ? Theme.yellow : Theme.blue;
+                background: root.update-state == 2 ? Theme.yellow : Theme.lamp;
             }
             VerticalLayout {
                 x: 14px;
@@ -501,7 +501,7 @@ export component Sidebar inherits Rectangle {
                     background: Theme.ash;
                     Rectangle {
                         width: parent.width * clamp(root.update-progress, 0, 100) / 100;
-                        background: root.update-state == 2 ? Theme.yellow : Theme.blue;
+                        background: root.update-state == 2 ? Theme.yellow : Theme.lamp;
                         animate width { duration: Theme.base; easing: linear; }
                     }
                 }

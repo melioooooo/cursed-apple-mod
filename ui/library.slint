@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, FadeImage, Hit, Icon, Message, Pip, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Chip, Drawing, FadeImage, Hit, Icon, Message, Pip, Rooms, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
 
 export struct ModRow {
     id: string,
@@ -95,7 +95,7 @@ component HeroPortrait inherits Rectangle {
         }
         Rectangle {
             border-width: root.current ? 3px : 1px;
-            border-color: root.current ? Theme.blue : hit.hover ? Theme.mute : Theme.smoke;
+            border-color: root.current ? Theme.lamp : hit.hover ? Theme.mute : Theme.smoke;
             animate border-color { duration: Theme.fast; easing: Theme.ease; }
         }
     }
@@ -164,10 +164,9 @@ component ModLine inherits Rectangle {
             height: root.short ? 46px : 54px;
             background: Kinds.color(root.entry.kind).darker(0.5);
             clip: true;
-            // The pip waits under the picture, which fades in over it.
-            Pip {
+            // Our drawing waits under the picture, which fades in over it.
+            Drawing {
                 kind: root.entry.kind;
-                size: 26px;
             }
             FadeImage {
                 width: parent.width;
@@ -175,7 +174,7 @@ component ModLine inherits Rectangle {
                 source: root.entry.picture;
                 image-fit: cover;
             }
-            if root.entry.picture.width > 0: Pip {
+            Pip {
                 x: parent.width - self.width;
                 y: parent.height - self.height;
                 kind: root.entry.kind;
@@ -362,7 +361,7 @@ export component LibraryPage inherits Rectangle {
                     spacing: Theme.space-s;
                     Chip {
                         wide: true;
-                        tint: Theme.blue;
+                        tint: Theme.lamp;
                         label: @tr("All heroes");
                         count: "" + root.all-count;
                         group: 3;
@@ -377,7 +376,7 @@ export component LibraryPage inherits Rectangle {
                     Chip {
                         wide: true;
                         pose: 2;
-                        tint: Theme.blue;
+                        tint: Theme.lamp;
                         label: @tr("No hero");
                         group: 3;
                         index: 1;
@@ -663,6 +662,10 @@ export component LibraryPage inherits Rectangle {
                         put-first => { root.put-first(row.id); }
                         open => { root.open(row.id); }
                     }
+                    }
+                    // Nothing installed yet: no window is lit.
+                    if root.total == 0: Rooms {
+                        most: root.short ? 1 : 2;
                     }
                     if root.rows.length == 0: Rectangle {
                         height: 64px;

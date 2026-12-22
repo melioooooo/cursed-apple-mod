@@ -12,13 +12,14 @@
 #        hero (a hero tile clicked)  store-sheet-<GameBanana id>
 # SHOTS_ASSETS=<app data>/assets copies the imported game fonts and portraits
 # into the profiles: without it, captures use the fallback font.
-# No visible window (KDE): dbus-run-session kwin_wayland --virtual \
+# No visible window (KDE); a locked virtual screen would freeze the fades:
+# dbus-run-session kwin_wayland --virtual --no-lockscreen \
 #   --width 2560 --height 1440 --exit-with-session "tools/shots.sh ..."
 # Everything lives under the given directory: fake game folder, HOME and XDG_*
 # of every run. The real game and the real app data are never touched.
 set -euo pipefail
 
-usage() { sed -n '2,19p' "$0"; exit 2; }
+usage() { sed -n '2,20p' "$0"; exit 2; }
 [ $# -ge 1 ] || usage
 OUT=$(realpath -m "$1"); shift
 

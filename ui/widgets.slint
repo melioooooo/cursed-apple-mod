@@ -6,7 +6,7 @@ import { ScrollView } from "std-widgets.slint";
 /// on it (text, icons) stays straight.
 export component Tilt inherits Path {
     in property <float> angle: Theme.pose(0);
-    in property <brush> paint: Theme.blue;
+    in property <brush> paint: Theme.lamp;
     // Buttons and chips cap the drop of their top edge so a wide one keeps its text inside.
     in property <length> max-drop: 10000px;
     property <float> w: max(1, self.width / 1px);
@@ -238,7 +238,7 @@ export component Scroller inherits Rectangle {
         width: parent.width + 8px;
         height: parent.height + 8px;
         border-width: 2px;
-        border-color: Theme.blue;
+        border-color: Theme.lamp;
     }
 }
 
@@ -275,6 +275,37 @@ export component Pip inherits Rectangle {
     }
 }
 
+/// The drawing of a mod without a picture. It covers its box in whole
+/// screen pixels, like the city behind the pages.
+export component Drawing inherits Rectangle {
+    in property <string> kind;
+    clip: true;
+    Image {
+        property <int> zoom: max(ceil(root.width / 110phx), ceil(root.height / 62phx));
+        width: self.zoom * 110phx;
+        height: self.zoom * 62phx;
+        source: Kinds.drawing(root.kind);
+        image-rendering: pixelated;
+        accessible-role: none;
+    }
+}
+
+/// The six windows of the city, dark or lit, in whole screen pixels.
+export component Rooms inherits Rectangle {
+    in property <bool> lit: false;
+    in property <int> most: 3;
+    property <int> zoom: clamp(floor(root.width / 336phx), 1, root.most);
+    height: self.zoom * 84phx;
+    clip: true;
+    Image {
+        width: root.zoom * 336phx;
+        height: root.zoom * 84phx;
+        source: root.lit ? @image-url("pixel/rooms-lit.png") : @image-url("pixel/rooms-dark.png");
+        image-rendering: pixelated;
+        accessible-role: none;
+    }
+}
+
 /// A thin rule under titles.
 export component DoubleRule inherits Rectangle {
     height: 1px;
@@ -290,9 +321,9 @@ export component Diamond inherits Path {
     viewbox-width: 8;
     viewbox-height: 8;
     commands: "M 4 0.5 L 7.5 4 L 4 7.5 L 0.5 4 Z";
-    stroke: Theme.blue;
+    stroke: Theme.lamp;
     stroke-width: 1px;
-    fill: on ? Theme.blue : transparent;
+    fill: on ? Theme.lamp : transparent;
 }
 
 export component PageTitle inherits HorizontalLayout {
@@ -313,7 +344,7 @@ export component SectionLabel inherits HorizontalLayout {
         y: (parent.height - self.height) / 2;
         width: 8px;
         height: 18px;
-        paint: Theme.blue;
+        paint: Theme.lamp;
     }
     Text {
         text: root.text.to-uppercase();
@@ -518,7 +549,16 @@ export component Hit inherits Rectangle {
         width: parent.width + 8px;
         height: parent.height + 8px;
         border-width: 2px;
-        border-color: Theme.blue;
+        border-color: Theme.lamp;
+        // Amber alone does not show on the Store's paper.
+        Rectangle {
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            border-width: 1px;
+            border-color: Theme.black;
+        }
     }
 }
 
@@ -610,12 +650,12 @@ export component Trap inherits FocusScope {
 
 /// A flat panel: a hairline-edged block that leans like the sidebar's.
 export component Panel inherits Rectangle {
-    // Blue edge: the panel holds what is selected or applied.
+    // Amber edge: the panel holds what is selected or applied.
     in property <bool> lit: false;
     in property <float> angle: Theme.tilt-bar;
     Tilt {
         angle: root.angle;
-        paint: root.lit ? Theme.blue : Theme.smoke;
+        paint: root.lit ? Theme.lamp : Theme.smoke;
     }
     Tilt {
         x: Theme.hairline;
@@ -722,7 +762,7 @@ export component ActionButton inherits Rectangle {
         max-drop: self.height * 0.22;
         angle: hit.lifted ? 0 : Theme.pose(root.pose);
         paint: !root.active ? Theme.ash
-            : root.primary ? (hit.down ? Theme.blue.darker(0.1) : hit.hover ? Theme.blue.brighter(0.15) : Theme.blue)
+            : root.primary ? (hit.down ? Theme.lamp.darker(0.1) : hit.hover ? Theme.lamp.brighter(0.15) : Theme.lamp)
             : (hit.down ? Theme.smoke.darker(0.1) : hit.hover ? Theme.smoke-lit : Theme.smoke);
         animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
@@ -762,7 +802,7 @@ export component ActionButton inherits Rectangle {
     }
 }
 
-/// Flat on/off switch: blue with a dark knob when on.
+/// Flat on/off switch: amber with a dark knob when on.
 export component Switch inherits Rectangle {
     in property <bool> checked;
     in property <int> pose: 0;
@@ -784,7 +824,7 @@ export component Switch inherits Rectangle {
         width: parent.width;
         height: parent.height;
         angle: hit.lifted ? 0 : Theme.pose(root.pose);
-        paint: root.checked ? (hit.hover ? Theme.blue.brighter(0.15) : Theme.blue) : (hit.hover ? Theme.smoke-lit : Theme.smoke);
+        paint: root.checked ? (hit.hover ? Theme.lamp.brighter(0.15) : Theme.lamp) : (hit.hover ? Theme.smoke-lit : Theme.smoke);
         animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
     Rectangle {
@@ -927,7 +967,7 @@ export component Chip inherits Rectangle {
 /// and, when there is something to do, its button. Empty text folds it away.
 export component Message inherits Rectangle {
     in property <string> text;
-    in property <color> tone: Theme.blue;
+    in property <color> tone: Theme.lamp;
     in property <string> action;
     in property <length> size: Theme.text-body;
     callback act;
@@ -1013,7 +1053,7 @@ export component TextField inherits Rectangle {
     height: 36px;
     background: root.light ? Theme.cream : Theme.char;
     border-width: input.has-focus ? 2px : 1px;
-    border-color: input.has-focus ? Theme.blue : (root.light ? Theme.black : Theme.smoke);
+    border-color: root.light ? Theme.black : input.has-focus ? Theme.lamp : Theme.smoke;
 
     property <length> inset: root.icon.width > 0 ? 38px : 12px;
     if root.icon.width > 0: Icon {
@@ -1021,7 +1061,7 @@ export component TextField inherits Rectangle {
         y: (parent.height - self.height) / 2;
         source: root.icon;
         size: 16px;
-        color: input.has-focus ? Theme.blue : (root.light ? Theme.smoke : Theme.mute);
+        color: root.light ? (input.has-focus ? Theme.black : Theme.smoke) : input.has-focus ? Theme.lamp : Theme.mute;
         animate color { duration: Theme.fast; easing: Theme.ease; }
     }
     if root.text == "": Text {
@@ -1051,7 +1091,7 @@ export component TextField inherits Rectangle {
         font-family: Theme.font-family;
         single-line: true;
         vertical-alignment: center;
-        selection-background-color: Theme.blue;
+        selection-background-color: Theme.lamp;
         selection-foreground-color: Theme.black;
         edited => {
             root.text-edited(input.text);

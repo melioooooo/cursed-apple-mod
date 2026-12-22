@@ -24,8 +24,8 @@ Le comptoir suit la structure d'un panneau de boutique de jeu (demande du joueur
 
 | Groupe | Valeurs |
 |---|---|
-| Palette | `coal #100e0e` (fond), `char` (panneaux), `ash`, `smoke`, `cream`, `mute` (texte discret), `black`, `blue` (action), `link`, `yellow`, `ember`, `cyan`, `paper`, `paper-tile`, `paper-rule` (Boutique) |
-| Ajouts | `ember-ink #ff9068` (texte danger sur `smoke`), `smoke-lit #46403a` (survol d'un bouton secondaire), `scrim #100e0efa` (un seul voile derrière toute fenêtre), `tape` |
+| Palette | `coal #070b0d` (fond, l’encre du site), `char` (panneaux), `ash`, `smoke`, `cream`, `mute` (texte discret), `black`, `lamp #eab258` (action, l’ambre du site ; son texte est toujours `black`), `link`, `yellow`, `ember`, `cyan`, `paper`, `paper-tile`, `paper-rule` (Boutique) |
+| Ajouts | `ember-ink #ff9068` (texte danger sur `smoke`), `smoke-lit #2f4643` (survol d'un bouton secondaire), `scrim #070b0dfa` (un seul voile derrière toute fenêtre), `tape` |
 | Espacement | `space-xs 4`, `s 8`, `m 12`, `l 16`, `xl 24`, `xxl 32`, `xxxl 48` (un littéral se range sur le cran le plus proche, le plus petit en cas d'égalité) |
 | Texte | `text-label 11` (jamais moins), `text-body 13`, `text-lede 16`, `text-section 22`, `text-title 30` (titres de page, tâche 4), `text-hero 52` ; interlettrage `track-label 0.8`, `track-title 1` |
 | Mouvement | `fast 140 ms`, `base 220 ms`, `slow 320 ms`, une seule courbe `ease` (ease-out). Les barres de progression restent `linear`. |
@@ -40,14 +40,18 @@ Le comptoir suit la structure d'un panneau de boutique de jeu (demande du joueur
 
 ## États, écrits une fois dans `Hit` et les trois contrôles
 
-- Survol : on éclaircit (`blue` +15 %, `smoke` → `smoke-lit`), le bouton se met à plat.
+- Survol : on éclaircit (`lamp` +15 %, `smoke` → `smoke-lit`), le bouton se met à plat.
 - Appuyé : on assombrit de 10 % et la forme descend de 1 px.
 - Désactivé : fond `ash`, texte `mute`, pas de curseur main.
-- Focus (clavier seulement) : contour `blue` de 2 px à 4 px de la forme. Espace et Entrée (pavé numérique compris) activent. Détails plus bas.
+- Focus (clavier seulement) : contour `lamp` de 2 px à 4 px de la forme, doublé d’un trait `black` de 1 px : l’ambre seul ne se voit pas sur le papier de la Boutique (1,4:1). Espace et Entrée (pavé numérique compris) activent. Détails plus bas.
+
+## Dessins pixel
+
+Les mêmes que sur le site, à nous, dans `ui/pixel/` ; refaits par `tools/pixel-art.py`. `Drawing` : l’image d’un mod qui n’en a pas, une par type. `Rooms` : les six fenêtres de la ville, éteintes quand aucun mod n’est installé, allumées au premier lancement. Toujours un facteur entier de pixels écran, jamais animés.
 
 ## Contrastes (≥ 4,5:1)
 
-Danger sur `smoke` : `ember` 4,0 → `ember-ink` 5,2 ; sur `smoke-lit` 4,6. Texte des pastilles de type (`ui` violet) : 2,7 → ≥ 4,7 (`tint` mélangé de 45 % de `cream`). Survol secondaire : `smoke.brighter(0.2)` (mute 4,1) → `smoke-lit`. « Description d'origine » de la fiche : `smoke` sur `char` 1,5 → `mute` 7,5. Lien de la barre latérale sur survol : ≥ 4,5.
+Danger sur `smoke` : `ember-ink` 5,6 ; sur `smoke-lit` 4,5. `mute` sur `smoke` 5,7. `black` sur `lamp` 10,6. Texte des pastilles de type (`ui` violet) : 2,7 → ≥ 4,7 (`tint` mélangé de 45 % de `cream`). Survol secondaire : `smoke.brighter(0.2)` (mute 4,1) → `smoke-lit`. « Description d'origine » de la fiche : `smoke` sur `char` 1,5 → `mute` 7,5. Lien de la barre latérale sur survol : ≥ 4,5.
 
 ## Clavier et focus
 

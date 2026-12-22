@@ -1,4 +1,5 @@
-// « La planque »: coal flats, cream paper, blue for action. Shapes are
+// « La planque »: the night of the website: green-black flats, cream
+// paper, lamp amber for action. Shapes are
 // slightly tilted rectangles (see Tilt in widgets.slint), never rounded.
 // The rules are in docs/DESIGN.md.
 
@@ -9,15 +10,15 @@ export global Motion {
 
 export global Theme {
     // Palette
-    out property <color> coal: #100e0e;
-    out property <color> char: #1a1715;
-    out property <color> ash: #2c2926;
-    out property <color> smoke: #3d3833;
-    out property <color> cream: #f7e9d5;
-    out property <color> mute: #b3a692;
+    out property <color> coal: #070b0d;
+    out property <color> char: #0e191c;
+    out property <color> ash: #182729;
+    out property <color> smoke: #243837;
+    out property <color> cream: #f3ead6;
+    out property <color> mute: #aab3a6;
     out property <color> black: #070707;
-    out property <color> blue: #4d9de0;
-    out property <color> link: #6db3ee;
+    out property <color> lamp: #eab258;
+    out property <color> link: #ffe2a0;
     out property <color> yellow: #ffe14d;
     out property <color> ember: #fb6c34;
     out property <color> cyan: #60cde3;
@@ -33,12 +34,12 @@ export global Theme {
     // colour does not (ember on smoke is 4.0).
     out property <color> ember-ink: #ff9068;
     // Hover fill of a secondary button: cream, ember-ink and black pass on it.
-    out property <color> smoke-lit: #46403a;
+    out property <color> smoke-lit: #2f4643;
 
     // One veil behind every modal: the page behind is not readable.
-    out property <color> scrim: #100e0efa;
+    out property <color> scrim: #070b0dfa;
     // The tape on a snapshot.
-    out property <color> tape: #4d9de0cc;
+    out property <color> tape: #eab258cc;
 
     // Tilt of shapes, in degrees. Bars (notices, sidebar block) barely lean.
     out property <float> tilt-bar: -0.7;
@@ -123,6 +124,16 @@ export global Kinds {
         if (id == "model") { return @image-url("icons/model.svg"); }
         if (id == "map") { return @image-url("icons/map.svg"); }
         return @image-url("icons/other.svg");
+    }
+    /// Our own pixel drawing, 110x62, for a mod without a picture.
+    pure public function drawing(id: string) -> image {
+        if (id == "skin") { return @image-url("pixel/skin.png"); }
+        if (id == "audio") { return @image-url("pixel/audio.png"); }
+        if (id == "ui") { return @image-url("pixel/ui.png"); }
+        if (id == "qol") { return @image-url("pixel/qol.png"); }
+        if (id == "model") { return @image-url("pixel/model.png"); }
+        if (id == "map") { return @image-url("pixel/map.png"); }
+        return @image-url("pixel/other.png");
     }
     /// Plural name, for filters and sections.
     pure public function name(id: string) -> string {

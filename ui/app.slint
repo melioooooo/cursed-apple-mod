@@ -39,7 +39,7 @@ component ProfileMenuRow inherits Rectangle {
     Tilt {
         y: hit.down ? 1px : 0px;
         angle: Theme.pose(root.label.character-count);
-        paint: root.current ? Theme.blue : hit.hover ? Theme.ash : transparent;
+        paint: root.current ? Theme.lamp : hit.hover ? Theme.ash : transparent;
     }
     Text {
         accessible-role: none;
@@ -75,7 +75,7 @@ component ProfileField inherits Rectangle {
     height: 36px;
     background: Theme.ash;
     border-width: field.has-focus ? 2px : 1px;
-    border-color: field.has-focus ? Theme.blue : Theme.smoke;
+    border-color: field.has-focus ? Theme.lamp : Theme.smoke;
     if root.text == "": Text {
         accessible-role: none;
         x: 12px;
@@ -97,7 +97,7 @@ component ProfileField inherits Rectangle {
         font-family: Theme.font-family;
         single-line: true;
         vertical-alignment: center;
-        selection-background-color: Theme.blue;
+        selection-background-color: Theme.lamp;
         selection-foreground-color: Theme.black;
         accepted => { root.accepted(field.text); }
     }
@@ -914,7 +914,7 @@ export component AppWindow inherits Window {
             }
             notice-bar := Message {
                 text: root.notice-text;
-                tone: root.notice-error ? Theme.ember : Theme.blue;
+                tone: root.notice-error ? Theme.ember : Theme.lamp;
                 action: root.notice-action == 1 ? @tr("Undo") : root.notice-action == 2 ? @tr("Open page") : "";
                 act => { root.notice-act(); }
             }

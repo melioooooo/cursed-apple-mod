@@ -57,7 +57,7 @@ component Track inherits Rectangle {
             width: parent.width;
             horizontal-alignment: center;
             text: StopName.of(stop.label).to-lowercase();
-            color: parent.chosen ? Theme.blue : (touch.hover ? Theme.cream : Theme.mute);
+            color: parent.chosen ? Theme.lamp : (touch.hover ? Theme.cream : Theme.mute);
             font-size: Theme.text-body;
             font-family: Theme.font-label;
         }
@@ -81,7 +81,7 @@ component Track inherits Rectangle {
             width: parent.width;
             horizontal-alignment: center;
             text: StopName.of(stop.label);
-            color: parent.chosen ? Theme.blue : (touch.hover ? Theme.cream : Theme.mute);
+            color: parent.chosen ? Theme.lamp : (touch.hover ? Theme.cream : Theme.mute);
             font-size: Theme.text-label;
             font-weight: 700;
             font-family: Theme.font-family;
@@ -219,7 +219,7 @@ export component CfgPage inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
                 Text {
                     text: @tr("MORE FRAMES").to-lowercase();
-                    color: Theme.blue;
+                    color: Theme.lamp;
                     font-size: Theme.text-body;
                     font-family: Theme.font-label;
                     vertical-alignment: center;
@@ -273,7 +273,7 @@ export component CfgPage inherits Rectangle {
 
                     if root.loading: Text {
                         text: @tr("Reading this config from GameBanana…");
-                        color: Theme.blue;
+                        color: Theme.lamp;
                         font-size: Theme.text-body;
                         font-family: Theme.font-family;
                     }
@@ -283,7 +283,7 @@ export component CfgPage inherits Rectangle {
                         Text {
                             width: 170px;
                             text: root.part-name(part.id);
-                            color: part.id == "view" ? Theme.blue : Theme.cream;
+                            color: part.id == "view" ? Theme.lamp : Theme.cream;
                             font-size: Theme.text-body;
                             font-weight: 700;
                             font-family: Theme.font-family;
@@ -291,7 +291,7 @@ export component CfgPage inherits Rectangle {
                         Text {
                             width: 34px;
                             text: part.count;
-                            color: Theme.blue;
+                            color: Theme.lamp;
                             font-size: Theme.text-body;
                             horizontal-alignment: right;
                             font-family: Theme.font-family;
@@ -308,7 +308,7 @@ export component CfgPage inherits Rectangle {
 
                     if root.watch != "": Text {
                         text: @tr("Worth knowing, these change what you can see: {}", root.watch);
-                        color: Theme.blue;
+                        color: Theme.lamp;
                         font-size: Theme.text-label;
                         font-family: Theme.font-family;
                         wrap: word-wrap;
@@ -383,7 +383,7 @@ export component CfgPage inherits Rectangle {
 
                 Text {
                     text: root.applied ? @tr("Applied to the game.") : @tr("Nothing applied yet.");
-                    color: root.applied ? Theme.blue : Theme.mute;
+                    color: root.applied ? Theme.lamp : Theme.mute;
                     font-size: Theme.text-label;
                     font-family: Theme.font-family;
                     vertical-alignment: center;
