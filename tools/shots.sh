@@ -6,15 +6,19 @@
 #                  [--side open,folded] [--mods 0,3,60] [--view mymods,store,...]
 #                  [--no-build]
 #
-# Views: home mymods store fps share settings  sheet sheet-many trash updates
+# Views: home mymods store fps share settings  sheet sheet-many sheet-pics viewer trash untested updates
 #        whatsnew share-import  onboard0 onboard1 onboard2
 #        resize-<page> (starts at 1920x1040, shrinks to the size asked)
-#        hero (a hero tile clicked)
+#        hero (a hero tile clicked)  store-sheet-<GameBanana id>
+# SHOTS_ASSETS=<app data>/assets copies the imported game fonts and portraits
+# into the profiles: without it, captures use the fallback font.
+# No visible window (KDE): dbus-run-session kwin_wayland --virtual \
+#   --width 2560 --height 1440 --exit-with-session "tools/shots.sh ..."
 # Everything lives under the given directory: fake game folder, HOME and XDG_*
 # of every run. The real game and the real app data are never touched.
 set -euo pipefail
 
-usage() { sed -n '2,15p' "$0"; exit 2; }
+usage() { sed -n '2,19p' "$0"; exit 2; }
 [ $# -ge 1 ] || usage
 OUT=$(realpath -m "$1"); shift
 
@@ -22,7 +26,7 @@ SIZES=860x480,910x512,1200x680,1366x768,1600x900,1920x1040,2560x1400
 LANGS=fr,en
 SIDES=open,folded
 MODS=0,3,60
-VIEWS=home,mymods,store,fps,share,settings,sheet,sheet-many,trash,updates,whatsnew,share-import,onboard0,onboard1,onboard2
+VIEWS=home,mymods,store,fps,share,settings,sheet,sheet-many,trash,untested,updates,whatsnew,share-import,onboard0,onboard1,onboard2
 BUILD=1
 while [ $# -gt 0 ]; do
   case $1 in
@@ -145,8 +149,16 @@ capture() {
     # Clicks the first hero tile (Abrams): its x depends on the sidebar.
     hero) page=1; extra=(CURSED_INPUT="2:c:$([ "$CUR_SIDE" = folded ] && echo 150 || echo 304),100") ;;
     sheet) page=1; extra=(CURSED_OPEN=mod:m001) ;;
+    # A GameBanana mod's store sheet, by its id (network).
+    store-sheet-*) page=2; wait=12; extra=(CURSED_OPEN=store:${view#store-sheet-}) ;;
     sheet-many) page=1; extra=(CURSED_OPEN=files:m002) ;;
+    sheet-pics) page=1; extra=(CURSED_OPEN=pics:m001) ;;
+    # The sheet's picture clicked: its centre, from the sheet's own layout.
+    viewer) page=1; extra=(CURSED_OPEN=pics:m001 CURSED_INPUT="2:c:$(python3 -I -c 'import sys
+w,h=map(int,sys.argv[1].split("x"));pw=min(w-64,980);ph=min(h-56,620);gw=min(pw*0.48,520)
+print("%d,%d"%((w-pw)/2+24+gw/2,(h-ph)/2+24+gw*9/32))' "$size")") ;;
     trash) page=1; extra=(CURSED_OPEN=trash) ;;
+    untested) extra=(CURSED_OPEN=untested) ;;
     updates) extra=(CURSED_OPEN=updates) ;;
     whatsnew) extra=(CURSED_OPEN=whatsnew) ;;
     share-import) page=4; extra=(CURSED_IMPORT="$run/share.cursed") ;;
@@ -187,6 +199,8 @@ for count in "${A_MODS[@]}"; do
    tpl="$OUT/tpl-$count-$lang-$side"; fresh="$OUT/tpl-$count-$lang-$side-first"
    rm -rf "$tpl" "$fresh"
    make_profile "$tpl" "$count" "$lang" "$([ "$side" = folded ] && echo 1 || echo 0)" 1 "$VERSION"
+   # The player sees the game's fonts, whose metrics differ from the fallback's.
+   if [ -n "${SHOTS_ASSETS:-}" ]; then cp -r "$SHOTS_ASSETS" "$tpl/data/cursed-apple-mod/assets"; fi
    # First launch: no settings.json (onboarding); language through the system.
    make_profile "$fresh" "$count" "$lang" 0 0 "$VERSION"
    for size in "${A_SIZES[@]}"; do
@@ -197,7 +211,7 @@ for count in "${A_MODS[@]}"; do
      # Pages without mods content are only useful once per profile size.
      case $view in onboard*) src=$fresh ;; *) src=$tpl ;; esac
      if [ "${view#onboard}" != "$view" ] && { [ "$count" != 0 ] || { [ "$side" = open ] && [ "$w" -lt 1000 ]; } || { [ "$side" = folded ] && [ "$w" -ge 1000 ]; }; }; then continue; fi
-     if [ "$view" = sheet ] || [ "$view" = sheet-many ]; then
+     if [ "$view" = sheet ] || [ "$view" = sheet-many ] || [ "$view" = sheet-pics ] || [ "$view" = viewer ]; then
        [ "$count" != 0 ] || continue
        [ "$view" = sheet ] || [ "$count" -ge 2 ] || continue
      fi

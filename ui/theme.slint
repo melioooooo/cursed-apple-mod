@@ -1,6 +1,12 @@
 // « La planque »: coal flats, cream paper, blue for action. Shapes are
 // slightly tilted rectangles (see Tilt in widgets.slint), never rounded.
 // The rules are in docs/DESIGN.md.
+
+/// The player's "Reduce motion" choice, set from the saved settings.
+export global Motion {
+    in-out property <bool> reduce: false;
+}
+
 export global Theme {
     // Palette
     out property <color> coal: #100e0e;
@@ -18,6 +24,10 @@ export global Theme {
     out property <color> paper: #e8d9bb;
     out property <color> paper-tile: #f3e7cf;
     out property <color> paper-rule: #b9a983;
+    // Store panel: its frame, plaque and ink; the band number on dark.
+    out property <color> paper-frame: #3a2a1f;
+    out property <color> paper-ink: #3b2618;
+    out property <color> mint: #8ff0cf;
 
     // Text on dark surfaces that passes 4.5:1 where the plain
     // colour does not (ember on smoke is 4.0).
@@ -27,11 +37,6 @@ export global Theme {
 
     // One veil behind every modal: the page behind is not readable.
     out property <color> scrim: #100e0efa;
-    // Torn paper: the shadow under a scrap and its folds.
-    out property <color> paper-shadow: #00000055;
-    out property <color> paper-light: #ffffff2e;
-    out property <color> paper-fold: #0000001f;
-    out property <color> paper-fold-deep: #00000033;
     // The tape on a snapshot.
     out property <color> tape: #4d9de0cc;
 
@@ -66,9 +71,17 @@ export global Theme {
     out property <length> track-title: 1px;
 
     // Motion: three durations, one easing. Nothing moves at rest.
-    out property <duration> fast: 140ms;
-    out property <duration> base: 220ms;
-    out property <duration> slow: 320ms;
+    // "Reduce motion" (Settings) makes every fade and slide instant and keeps
+    // every shape in its resting pose; Rust sets it from the saved settings.
+    out property <bool> reduce-motion: Motion.reduce;
+    out property <duration> fast: reduce-motion ? 0ms : 140ms;
+    out property <duration> base: reduce-motion ? 0ms : 220ms;
+    out property <duration> slow: reduce-motion ? 0ms : 320ms;
+    // A delay between neighbours (staggered entrances).
+    pure public function stagger(n: int) -> duration {
+        return reduce-motion ? 0ms : n * 28ms;
+    }
+
     out property <easing> ease: ease-out;
 
     // Read from the player's Deadlock install at launch (src/assets.rs);
@@ -115,8 +128,8 @@ export global Kinds {
     pure public function name(id: string) -> string {
         if (id == "skin") { return @tr("Skins"); }
         if (id == "audio") { return @tr("Audio"); }
-        if (id == "ui") { return @tr("Interface"); }
-        if (id == "qol") { return @tr("Comfort"); }
+        if (id == "ui") { return @tr("UI"); }
+        if (id == "qol") { return @tr("QoL"); }
         if (id == "model") { return @tr("Models"); }
         if (id == "map") { return @tr("Map"); }
         return @tr("Others");

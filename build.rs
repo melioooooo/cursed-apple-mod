@@ -6,6 +6,8 @@ fn main() {
         "ui/app.slint",
         CompilerConfiguration::new()
             .with_bundled_translations("i18n")
+            // The keyboard tests find elements by name (debug builds only).
+            .with_debug_info(std::env::var("PROFILE").is_ok_and(|p| p == "debug"))
             // One context for every component: the .po files list plain msgids.
             .with_default_translation_context(DefaultTranslationContext::None),
     )

@@ -1,6 +1,55 @@
-# Reprise du travail (état au 2026-12-21, branche `feat/mod-updates-and-tilt`)
+# Reprise du travail (état au 2026-12-22)
 
-## Reprise immédiate — tâches 1 à 11 faites, reprendre à la tâche 12
+## Reprise immédiate — v0.3.6 publiée, site prêt mais pas en ligne
+
+**Où est quoi** (tout est sur GitHub, rien en local seulement)
+- `master` : l'appli, **v0.3.6 publiée**. 304 tests passés, 14 ignorés, `fmt` et `clippy` propres, CI verte (Linux, Windows, audit).
+- `feat/site-hero` (`9d1bb07`) : **le site**, dossier `site/`, EN `/` et FR `/fr/`. Trois tours faits. L'utilisateur a adoré le premier ; son avis sur les tours 2 et 3 reste à recueillir. **Ne pas le mettre en ligne ni ouvrir de PR sans sa demande.** Tout est expliqué dans `site/README.md`. Cette branche part d'avant la v0.3.6 : y fusionner `master` avant de la fusionner.
+- `feat/site` : anciennes maquettes A, B et C du site, remplacées par `feat/site-hero`.
+- Les autres branches (`fix/*`, `feat/store-panel`, `feat/mymods-update-image`, `integrate/app-fixes`, `polish/v0.3.6`…) sont déjà dans `master`.
+
+**Reprendre sur un autre PC**
+- Appli : `git clone`, puis `cargo run` et `cargo test` (Rust fixé par `rust-toolchain.toml`).
+- Site : `git switch feat/site-hero && cd site && npm install && npm run dev` → http://localhost:5199/fr/ (Node 22).
+
+**À faire**
+1. **L'utilisateur essaie Deadlock avec ses mods** sur la v0.3.6. Si tout marche, monter `tested_build` dans `compat.json` sur `master` (aujourd'hui `27334807`, build installé chez lui le 22/12 : `27545739`). Pas de release à faire : les applis le lisent au lancement et toutes les 6 h.
+2. Site : choisir l'hébergement quand il le demande (`SITE_URL=… npm run build` ajoute les adresses absolues). Le regarder avant sur un vrai téléphone et dans Safari. Petit défaut connu : sur téléphone, les noms de mods dans l'image de la Boutique font environ 8 px.
+3. Essai à la main sous Windows : mise à jour de l'appli et choix de fichier avec un accent dans le chemin (corrigés en v0.3.6, seulement compilés par la CI).
+
+**Limites connues** : deux mods du même nom téléchargés en même temps partagent une ligne de progression ; RAM pas remesurée depuis le nouveau fond (le site annonce environ 39 Mo sous Linux, mesurés avant : à refaire avant la mise en ligne).
+
+**Habitudes de l'utilisateur** : le PC de dev est aussi son PC de jeu, donc pas de fenêtre visible (captures dans un `kwin_wayland --virtual`, voir l'en-tête de `tools/shots.sh`, un seul à la fois) et compilations avec `nice -n 19`. Chaque bouton garde sa propre inclinaison. Les polices et images de Valve ne sont jamais livrées, ni dans l'appli ni sur le site. Notes de version en anglais puis en français (`## Nouveautés…`).
+
+## Détail des v0.3.4 à v0.3.6
+
+- 21/12 : `e7f9699` ajoute sur Mes mods un bouton « Vérifier les mises à jour » (relance le contrôle GameBanana des mods installés sans rien télécharger ; « Vérification… » pendant la recherche ; panneau des mises à jour s'il y en a ; notice à jour / vérification partielle / rien à vérifier ; une page illisible garde la mise à jour déjà connue ; icône seule sur fenêtre étroite). `c1672a1 chore: v0.3.4` monte la version et ajoute `docs/releases/v0.3.4.md`. CI master `50821274131` verte (Linux, Windows, audit), tag `v0.3.4` sur `c1672a1`, CI de release `50822754561` verte (4 fichiers + `SHA256SUMS` + notes), release publiée : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.4. Tests : **294 passés, 14 ignorés**. Toujours pas essayé à la main sous Windows ni dans le vrai jeu.
+- 21/12, branche `fix/home-fps` (fusionnée dans master, v0.3.5) : l'Accueil range ses contrôles par urgence, avec un titre en mots par groupe (« N choses à régler avant de jouer » en `ember-ink`, « N points à vérifier » en jaune, « Pour info » discret sans barre) ; tout va bien = une seule ligne « Tout est en ordre : rien à régler. ». Le classement vient de `health::Code::level()` (0 bloquant, 1 à vérifier, 2 info : `Outdated`, `SteamUpdating`) et de `home_rows` dans `main.rs`, qui ajoute les mises à jour (`updates-choose` niveau 1, `updates-auto` niveau 2) et le build non testé en tête du niveau 1 ; `ProblemRow` gagne `level` et `count`, `home-untested` et les `updates-*` de `HomePage` sont retirés. FPS : la fiche de la config choisie a `space-xxl` en haut et `space-xl` ailleurs (l'inclinaison du panneau mangeait ~10 px), le titre passe à la ligne.
+- Branche `fix/store` (fusionnée dans master, v0.3.5) : rails de la Boutique en onglets inclinés (fini le papier froissé), tuiles sans ombre ni soulèvement, mods sensibles voilés (`_sInitialVisibility` warn/hide, réglage « Flouter les mods sensibles », « Afficher quand même » sur la fiche), fiche : miniatures qui tiennent dans la colonne et grande image plafonnée à la moitié de la hauteur pour laisser lire la description. Capture d'une fiche boutique : `tools/shots.sh … --view store-sheet-<id GameBanana>` (réseau). Survol non vu à l'image.
+- Branche `feat/mymods-update-image` (fusionnée dans master, v0.3.5) : bouton « Vérifier les mises à jour » sur la fiche d'un mod installé (`store::check_one`, `apply_one`, états dans `detail-check`) ; clic sur la grande image de la fiche = visionneuse plein écran (`ui/viewer.slint`, flèches, Échap). Pas essayé contre le vrai GameBanana.
+- **v0.3.5 publiée le 22/12** : tag `v0.3.5` sur `868365a`, CI master `50930539099` verte, CI de release `50932132568` verte (4 fichiers + `SHA256SUMS` + notes) : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.5. Contenu : Boutique en panneau (onglets collés, paliers, parchemin hachuré), mods sensibles voilés, vérification par mod + visionneuse d'images, Accueil par urgence, panneau FPS, logo Geist Mono Bold. 302 tests passés, 14 ignorés. Branche `feat/site` (site web) poussée sur origin, ni PR ni déploiement.
+- **22/12, v0.3.6** (branche `polish/v0.3.6`, fusionnée dans master) : relecture complète du code par un sous-agent, puis corrections. Bugs : images de mods sensibles non voilées dans Mes mods, l'Accueil et la fiche hors ligne (`InstalledMod.sensitive`, lu une fois par mod déjà installé) ; « Ajouter depuis mon PC » effaçait les téléchargements d'un import `.cursed` (dossier `cache/add`) ; Boutique vide avec « Masquer les installés » ; recherche découpée en paliers ; état de la fiche faux après un refus ou l'échec d'un autre mod ; galerie qui pouvait montrer la mauvaise image ; PowerShell : accents des chemins (dialogues en UTF-8, script de mise à jour avec BOM). Textes : message « Deadlock mis à jour » (essaie avec tes mods, sinon attends), erreurs traduites (`failure_code`), profil « Principal » affiché « Main » en anglais, notes de version dans la langue du joueur (partie anglaise puis `## Nouveautés…` dans `docs/releases/<tag>.md`). Affichage : ligne GameBanana du Comptoir, noms de mods entiers, slogan, Mes mods étroit.
+- Fond de l'appli (choix de l'utilisateur, 22/12) : la ville de nuit `ui/brand/night.png` remplace les lignes rayonnantes ; source `site/brand/app-background/4-night.png` sur `feat/site-hero`. RAM non remesurée.
+- **`compat.json` se met à jour à la main** : quand un build Deadlock a été essayé en jeu, monter `tested_build` sur `master` ; les applis le lisent au lancement et toutes les 6 h, sans nouvelle version.
+- **Captures avec la vraie police** : `SHOTS_ASSETS=~/.local/share/cursed-apple-mod/assets tools/shots.sh …` ; sans elle les images montrent la police de secours, pas ce que voit le joueur.
+- **Pas vérifié** : Windows (les deux corrections PowerShell ne sont que compilées par la CI), vrai jeu.
+- **v0.3.6 publiée le 22/12** : tag sur `0f4c814`, CI de release `51089063906` verte : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.6.
+
+---
+
+## Reprise précédente — les 13 tâches du plan sont faites
+
+- 21/12, tâche 13 (entretien, `chore: upkeep after the audit`) : fenêtre mémorisée (`Settings.window: Option<WindowPlace>`, `WindowPlace::fit` pure et testée dans `src/config.rs` ; capture `Moved`/`Resized` par `WindowMemory` dans `main.rs`, restauration avant `ui.run()` puis ajustement aux écrans 50 ms après ; `CURSED_SIZE` a priorité et n'est pas enregistré ; sous Wayland la position reste au compositeur). `wire()` découpé en `wire_home`, `wire_library`, `wire_cfg`, `wire_settings`, `wire_shell`, `wire_share`, `wire_onboarding` ; `store.rs` en `store/{page,sheet,downloads}.rs` avec les tests par module (code déplacé). Ajoutés : `SECURITY.md`, `rust-toolchain.toml` (1.100.1 + rustfmt/clippy), job CI `audit` (`cargo audit`, action épinglée par SHA), docs et checklist utilisateur (vrai Windows / vrai jeu) dans `docs/STATUS.md`. Point 8 de la tâche 6 : compaction des emplacements quand `put_first` dépasserait l'ancien maximum (test `put_first_keeps_slots_compact`) ; limite des orphelins sans `slot_meta` laissée (un fichier dont le mod a disparu n'est pas distinguable d'un fichier étranger), notée dans STATUS et dans `task-6-fix-1-report.md`.
+- **RAM release du 21/12, 1200×800, faux jeu + 3 mods, 3 lancements, X11** — Accueil 35,3–35,7 Mo (v0.3.2 : 35,8–36,0), Mes mods 33,9–34,2 (37,6–37,7), Boutique 39,5–39,7 (42,2–42,4). Détail dans `docs/STATUS.md`.
+- `fmt`, `clippy -D warnings`, tests : propres (**292 passés, 14 ignorés**) ; `cargo audit` : aucune vulnérabilité (8 avertissements transitifs). Binaire Linux release : 20,5 Mo.
+- **Non vérifié pour la tâche 13** : la fenêtre mémorisée à l'écran (seuls les tests de `fit` et la compilation couvrent), retour à l'écran après changement d'écran, Windows, vrai jeu, relecture finale de toute la branche. **Publié le 21/12 à la demande de l'utilisateur** : branche poussée, notes `v0.3.3` complétées, fusion dans `master`, CI master `50810497537` verte (Linux, Windows, audit), tag `v0.3.3` sur `e313656`, CI de release `50812261934` verte (5 assets + `SHA256SUMS` + notes).
+- 21/12, tâche 12 (clavier et lecteur d'écran) : `702fa86`, `1fad101`, `06ae799`. Tab, Entrée/Espace, flèches dans les listes, focus gardé dans les panneaux puis rendu, rôles et noms partout, « Réduire les animations » dans Réglages. La fonction `accessibility` de Slint n'était pas activée : aucun rôle n'arrivait à un lecteur d'écran avant. Binaire Linux : 19,9 → 20,9 Mo. Règles dans `docs/DESIGN.md`.
+- **Piège vu deux fois : un élément invisible posé par-dessus un panneau ou un texte défilant avale les clics**, et les tests au clavier ne le voient pas. `a_click_at_the_centre_of_every_control_presses_it_exactly_once` (`src/ui_tests.rs`) clique partout ; la suite de tests dure environ 40 s à cause de lui.
+- `fmt`, `clippy -D warnings`, tests : propres (287 passés, 14 ignorés). Relue deux fois par un sous-agent (jusqu'à `1fad101`) ; `06ae799` relu par l'orchestrateur seulement.
+- **Non vérifié pour la tâche 12** : rien vu à l'écran (contour bleu, panneaux, survol), vrai lecteur d'écran, vrai départ et retour de fenêtre au lancement du jeu, compilation Windows (la CI ne tourne que sur `master`, un tag ou une PR). Limites connues : la page derrière un panneau reste lisible par un lecteur d'écran ; au retour d'un panneau, une liste peut défiler un peu si le contrôle était à moitié visible.
+- **Site web** (une page, React, FR/EN) : branche `feat/site`, dossier `site/`, dans le worktree `../cursed-apple-mod-site`. Commité en local (`53a3679`), ni poussé ni en ligne. Les captures sont provisoires (faux jeu, mods inventés, français) : il faut de vraies captures FR et EN, une page Boutique sans images de mods non autorisées, et la vidéo des cinq étapes. Liste dans `site/src/shots.ts` et `site/README.md`.
+
+### Tâche 11
 
 - 21/12, tâche 11 (mise en page) : `3f061d4`, `2c7338f`, `0c33777`, `1edb239`, `e4392d1`. Relue par un sous-agent (jusqu'à `0c33777`), corrections vues sur captures. Mes mods : compteurs dans les filtres, noms de héros entiers sur deux lignes, deux colonnes dès 1100 px de liste. Accueil : annonces à côté du loadout dès 1500 px. Fiche : fichiers défilants, « Type de mod » épinglé (dans le défilement si la fenêtre est basse). `Tilt.max-drop` : la pente des boutons et puces est plafonnée à 22 % de leur hauteur.
 - **Captures : `tools/shots.sh <dossier>`** (options `--size --lang --side --mods --view --no-build`). Profils temporaires et faux jeu, mais de vraies fenêtres s'ouvrent : demander à l'utilisateur s'il joue. Tout capturer prend environ 2 h, donc filtrer. Le 2560×1400 passe par `SLINT_SCALE_FACTOR=0.75`.
@@ -11,7 +60,7 @@
 - Captures avant/après vues (recette `shots10/recipe.sh` dans le scratchpad de la session, non gardée) : niveaux FPS entiers, voile opaque, voisins différents. Reste pour la tâche 11 : « Plus fluide » déborde un peu à droite du panneau de l'étape 2 ; noms de héros qui se chevauchent dans Mes mods ; décalage du dock de téléchargements fixe (`bars * 54px`, app.slint ~988) alors qu'un `Message` sur deux lignes est plus haut. Non vu : le survol, 860×480, l'anglais.
 
 
-**Rien n'est publié depuis la v0.3.2.** La v0.3.3 est sur `master` (`b9901d4`) sans tag ni release. La branche `feat/mod-updates-and-tilt` est poussée, sans PR ni fusion.
+**La v0.3.3 est publiée le 21/12/2026** (tag `v0.3.3` sur `e313656`, CI `50812261934` verte, https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.3). La branche `feat/mod-updates-and-tilt` est fusionnée dans `master` (avance rapide) et `master` est poussé.
 
 - Le 20/12 : DeepSeek (opencode, autre PC) a fait les tâches 6 à 8, puis Opus (orchestrateur) avec des sous-agents Sonnet a relu 6 à 8, corrigé la 8, fait la 9, l'a fait relire et corriger.
 - Commits du 20/12 : `08fd3ee` + `fd1a49f` (tâche 6 + corrections), `64200f2` + `7110125` (tâche 7 + corrections), `dd663f3` + `2967342` (tâche 8 + corrections : contrôle RAR avant écriture, plafonds `.cursed`, erreurs typées), `5e11610` + `cafcd44` (tâche 9 + corrections : drapeau hors ligne, `open_url` limité à https/steam, `open_path` pour le journal, `trusted_host` strict, `.err` de mise à jour Windows seulement, chemins PowerShell par `$env:CAM_START`).
@@ -28,13 +77,13 @@
 
 ## Reprise immédiate — branche `feat/mod-updates-and-tilt` (suite de la v0.3.3)
 
-**Rien n'est publié depuis la v0.3.2.** La v0.3.3 est commitée sur `master` (`b9901d4`) mais n'a ni tag ni release. La branche est poussée, sans PR ni fusion.
+**La v0.3.3 est publiée le 21/12/2026** (tag `v0.3.3` sur `e313656`, CI `50812261934` verte). La branche `feat/mod-updates-and-tilt` est fusionnée dans `master` (avance rapide) et `master` est poussé.
 
 - Plan : `docs/superpowers/plans/2026-12-19-mod-updates-and-tilt.md` (13 tâches). Spec : `docs/superpowers/specs/2026-12-19-mod-updates-and-tilt-design.md`.
 - Méthode : un sous-agent Sonnet par tâche, puis une relecture par un autre, puis les corrections. Une seule tâche à la fois (mêmes fichiers, 7 Go de RAM).
 - Sur la machine de dev seulement, hors git : l'audit du 19/12 (`.superpowers/AUDIT-2026-12-19.md`), le journal des tâches et le texte complet du plan (`.superpowers/sdd/2026-12-19-mod-updates-and-tilt/` : `progress.md`, `plan-full.md`, rapports). À lire avant de reprendre. Ne pas publier l'audit avant les corrections.
 
-### Fait (tâches 1 à 5)
+### Fait (tâches 1 à 13)
 
 | # | Tâche | État |
 |---|---|---|
@@ -44,18 +93,18 @@
 | 4 | Titres de page : même bloc incliné immobile partout (`TitleTag`) | relu |
 | 5 | Accueil vivant : annonces Deadlock, nouveautés de l'appli, loadout, derniers mods (`src/news.rs`, `ui/news.slint`) | relu et corrigé |
 
-Dernier commit de code : `1e51a5e`. `cargo fmt`, `clippy -D warnings` et `cargo test` propres (185 passés, 14 ignorés). RAM sur l'Accueil, binaire release, 20 s après le lancement : 35 Mo avant, 44 Mo après la tâche 5 (cible : 50 Mo), non remesurée depuis. Essais sur un faux jeu et un profil temporaire, sous Linux seulement.
+Dernier commit de code de cette étape : `1e51a5e`. Les tâches 6 à 13 ont suivi du 20 au 21/12 (commits listés dans les sections par tâche et dans `progress.md` hors git). Dernier état vérifié : 292 tests passés, 14 ignorés, `fmt`/`clippy`/`cargo audit` propres. RAM release après la tâche 13 dans `docs/STATUS.md`.
 
-### À faire, dans l'ordre (tâches 6 à 13 du plan)
+### Fait ensuite (tâches 6 à 13)
 
-6. Placement des mods dans le jeu plus sûr, et seulement de ceux qui changent
-7. Ne jamais perdre un mod (corbeille, restauration, liste illisible)
-8. Montrer le contenu d'un fichier partagé ou d'un lien avant de l'appliquer
-9. Premier lancement, hors ligne, textes
-10. Un seul design system
-11. Responsive partout, de 860×480 à 2560×1400
-12. Clavier et lecteur d'écran
-13. Entretien, mémoire mesurée
+6. Placement des mods journalisé et réparé (fini les `pakNN` tronqués/orphelins) — `08fd3ee`, `fd1a49f`
+7. Mods jamais perdus : corbeille, restauration, `library.json` illisible — `64200f2`, `7110125`
+8. Contenu d'un fichier partagé ou d'un lien montré avant application — `dd663f3`, `2967342`
+9. Premier lancement, hors ligne, textes — `5e11610`, `cafcd44`
+10. Un seul design system — `014ac38`, `9f125e6`, `37c6a5d`
+11. Responsive partout, de 860×480 à 2560×1400 — `3f061d4`, `2c7338f`, `0c33777`, `1edb239`, `e4392d1`
+12. Clavier et lecteur d'écran — `702fa86`, `1fad101`, `06ae799`
+13. Entretien, fenêtre mémorisée, découpage, CI, RAM — `chore: upkeep after the audit`
 
 Déjà repéré pour la tâche 11 : sur grand écran l'annonce de l'Accueil reste à 400 px et la moitié droite est vide ; les deux alertes de mise à jour doivent tenir sur une ligne ; le panneau « Quoi de neuf » est trop grand quand il y a peu de texte ; `DeadlockNews` et `AppNotes` sont écrits deux fois dans `ui/home.slint`. Pour la tâche 12 : `Text` cachés (`ghost`, `play-ghost`) à exclure du lecteur d'écran, onglet survolé quand le jeu se ferme. Après la tâche 13 : relecture de toute la branche.
 

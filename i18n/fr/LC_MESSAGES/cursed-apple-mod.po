@@ -44,10 +44,10 @@ msgid "Audio"
 msgstr "Audio"
 
 msgid "UI"
-msgstr "UI"
+msgstr "Interface"
 
 msgid "QoL"
-msgstr "QoL"
+msgstr "Confort"
 
 msgid "Map"
 msgstr "Carte"
@@ -471,7 +471,7 @@ msgid "Next"
 msgstr "Suivant"
 
 msgid "Browse the Store"
-msgstr "Voir la boutique"
+msgstr "Voir la Boutique"
 
 msgid "Done"
 msgstr "Terminé"
@@ -484,12 +484,6 @@ msgstr "Deadlock est lancé : ferme-le pour modifier tes mods."
 
 msgid "Have a good game. Close it to change your mods."
 msgstr "Bonne partie. Ferme-le pour modifier tes mods."
-
-msgid "Cancel download"
-msgstr "Annuler le téléchargement"
-
-msgid "Dismiss"
-msgstr "Fermer"
 
 msgid "Get version {}"
 msgstr "Passer à la version {}"
@@ -625,7 +619,7 @@ msgid "Hide installed"
 msgstr "Masquer les installés"
 
 msgid "Mods from GameBanana"
-msgstr "Mods tirés de GameBanana"
+msgstr "Les mods de GameBanana"
 
 msgid "Most downloaded"
 msgstr "Téléchargés"
@@ -672,9 +666,6 @@ msgstr "Choisir la nouvelle version"
 
 msgid "Profile: {}"
 msgstr "Profil : {}"
-
-msgid "Profiles"
-msgstr "Profils"
 
 msgid "New profile…"
 msgstr "Nouveau profil…"
@@ -929,8 +920,8 @@ msgstr "Impossible de vérifier les mises à jour de tes mods. Es-tu en ligne ?"
 msgid "Deadlock was just updated"
 msgstr "Deadlock vient d'être mis à jour"
 
-msgid "Deadlock was updated and this version of the app has not been checked with it yet. Mods may cause problems: we advise playing without mods until the next release."
-msgstr "Deadlock a été mis à jour et cette version de l'app n'a pas encore été testée avec. Les mods peuvent poser problème : on te conseille de jouer sans mods jusqu'à la prochaine version."
+msgid "Deadlock was updated and we have not tried the app with this version yet. Go ahead and play with your mods: if it works, great. If something breaks, play without mods and wait for the next app version."
+msgstr "Deadlock a été mis à jour et on n'a pas encore essayé l'appli avec cette version. Lance quand même avec tes mods : si ça marche, tant mieux. Si quelque chose casse, joue sans mods et attends la prochaine version de l'appli."
 
 msgid "Play with my mods"
 msgstr "Jouer avec mes mods"
@@ -975,3 +966,154 @@ msgstr "Ce fichier modifie aussi tes réglages FPS"
 
 msgid "Import"
 msgstr "Importer"
+
+msgid "Cancel download of {}"
+msgstr "Annuler le téléchargement de {}"
+
+msgid "Choose a new version of {}"
+msgstr "Choisir une nouvelle version de {}"
+
+msgid "Delete this mod"
+msgstr "Supprimer ce mod"
+
+msgid "Dismiss {}"
+msgstr "Fermer {}"
+
+msgid "Expand"
+msgstr "Déplier"
+
+msgid "Fades and slides become instant, the mouse wheel stops gliding (scrolling still works), and nothing moves when the pointer passes over it."
+msgstr "Les fondus et les glissements sont instantanés, la molette ne glisse plus (le défilement marche toujours), et rien ne bouge au passage du pointeur."
+
+msgid "Hero: {}"
+msgstr "Héros : {}"
+
+msgid "MOTION"
+msgstr "ANIMATIONS"
+
+msgid "Next picture"
+msgstr "Image suivante"
+
+msgid "Pages"
+msgstr "Pages"
+
+msgid "Picture {} of {}"
+msgstr "Image {} sur {}"
+
+msgid "Previous picture"
+msgstr "Image précédente"
+
+msgid "Put {} first"
+msgstr "Passer {} devant"
+
+msgid "Reduce motion"
+msgstr "Réduire les animations"
+
+msgid "Restore {}"
+msgstr "Restaurer {}"
+
+msgid "Update {}"
+msgstr "Mettre à jour {}"
+
+msgid "{} more active"
+msgstr "{} autres actifs"
+
+msgid "{} to update"
+msgstr "{} à mettre à jour"
+
+msgid "Check for updates"
+msgstr "Vérifier les mises à jour"
+
+msgid "No mods can be checked for updates."
+msgstr "Aucun de tes mods ne peut être vérifié."
+
+msgid "Could not check some mods for updates. Are you online?"
+msgstr "Impossible de vérifier certains mods. Es-tu en ligne ?"
+
+msgid "Your mods are up to date."
+msgstr "Tes mods sont à jour."
+
+msgid "Everything checks out: nothing to fix."
+msgstr "Tout est en ordre : rien à régler."
+
+msgid "{n} thing to fix before playing"
+msgid_plural "{n} things to fix before playing"
+msgstr[0] "{n} chose à régler avant de jouer"
+msgstr[1] "{n} choses à régler avant de jouer"
+
+msgid "{n} thing worth a look"
+msgid_plural "{n} things worth a look"
+msgstr[0] "{n} point à vérifier"
+msgstr[1] "{n} points à vérifier"
+
+msgid "For your information"
+msgstr "Pour info"
+
+msgid "Sensitive content"
+msgstr "Contenu sensible"
+
+msgid "Sensitive"
+msgstr "Sensible"
+
+msgid "GameBanana marks this mod as adult or suggestive."
+msgstr "GameBanana signale ce mod comme réservé aux adultes ou suggestif."
+
+msgid "Show anyway"
+msgstr "Afficher quand même"
+
+msgid "STORE"
+msgstr "BOUTIQUE"
+
+msgid "Blur sensitive mods"
+msgstr "Flouter les mods sensibles"
+
+msgid "Pictures of mods that GameBanana marks as adult or suggestive stay blurred until you choose to see them."
+msgstr "Les images des mods que GameBanana signale comme réservés aux adultes ou suggestifs restent floues jusqu'à ce que tu choisisses de les voir."
+
+msgid "Enlarge picture"
+msgstr "Agrandir l'image"
+
+msgid "Check {} for updates"
+msgstr "Vérifier les mises à jour de {}"
+
+msgid "Up to date."
+msgstr "À jour."
+
+msgid "Added from your PC: updates cannot be checked."
+msgstr "Ajouté depuis ton PC : pas de mise à jour à vérifier."
+
+msgid "Its GameBanana files are not known: updates cannot be checked."
+msgstr "Ses fichiers GameBanana sont inconnus : impossible de vérifier les mises à jour."
+
+msgid "This week"
+msgstr "Cette semaine"
+
+msgid "This month"
+msgstr "Ce mois-ci"
+
+msgid "This year"
+msgstr "Cette année"
+
+msgid "Earlier"
+msgstr "Avant"
+
+msgid "downloads"
+msgstr "téléchargements"
+
+msgid "New"
+msgstr "Nouveau"
+
+msgid "This file could not be added: it is damaged or holds no mod (.vpk). Details are in the log."
+msgstr "Impossible d'ajouter ce fichier : il est abîmé ou ne contient pas de mod (.vpk). Les détails sont dans le journal."
+
+msgid "Deadlock takes 99 mod files at most. Turn some mods off first."
+msgstr "Deadlock accepte 99 fichiers de mods au maximum. Désactives-en d'abord."
+
+msgid "That did not work. Details are in the log."
+msgstr "Ça n'a pas marché. Les détails sont dans le journal."
+
+msgid "It could not be downloaded or installed. Details are in the log."
+msgstr "Téléchargement ou installation impossible. Les détails sont dans le journal."
+
+msgid "This page could not be loaded: the mod may have been removed, or you are offline."
+msgstr "Impossible de charger cette page : le mod a peut-être été retiré, ou tu es hors ligne."

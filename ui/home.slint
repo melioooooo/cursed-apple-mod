@@ -1,5 +1,5 @@
 import { Theme, Kinds, StopName } from "theme.slint";
-import { ActionButton, FadeImage, Message, Pip, Reveal, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, FadeImage, Hit, Message, Pip, Reveal, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
 import { Card, PicTile } from "cards.slint";
 import { AppNotes, DeadlockNews, NewsItem, NewsLook, Section } from "news.slint";
 
@@ -9,25 +9,39 @@ export struct ProblemRow {
     // For "conflict", the mod that loses to `subject`.
     other: string,
     blocking: bool,
+    // 0 to fix before playing, 1 worth a look, 2 for information.
+    level: int,
+    // How many rows share this level.
+    count: int,
 }
 
 /// A mod's picture as a taped snapshot: shown whole, never cropped.
 component Snap inherits Rectangle {
     in property <PicTile> tile;
     in property <float> angle;
+    // Place on the shelf, for the arrow keys.
+    in property <int> group: 0;
+    in property <int> index: 0;
+    in property <int> count: 0;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.tile.name;
+    accessible-description: root.tile.subtitle;
+    accessible-action-default => {
+        hit.press();
+    }
     width: Card.width + 20px;
     height: Card.picture + 70px;
 
     Tilt {
-        y: touch.has-hover ? -5px : 0px;
-        angle: touch.has-hover ? 0 : root.angle;
+        y: hit.lifted ? -5px : 0px;
+        angle: hit.lifted ? 0 : root.angle;
         paint: Theme.cream;
         animate y { duration: Theme.base; easing: Theme.ease; }
     }
     Rectangle {
         x: 10px;
-        y: touch.has-hover ? 5px : 10px;
+        y: hit.lifted ? 5px : 10px;
         width: Card.width;
         height: Card.picture;
         background: Kinds.color(root.tile.kind).darker(0.5);
@@ -58,6 +72,7 @@ component Snap inherits Rectangle {
                     size: 16px;
                 }
                 Text {
+                    accessible-role: none;
                     text: Kinds.one(root.tile.kind).to-uppercase();
                     color: Theme.black;
                     font-size: Theme.text-label;
@@ -72,7 +87,7 @@ component Snap inherits Rectangle {
     // Tape.
     Rectangle {
         x: (parent.width - self.width) / 2;
-        y: touch.has-hover ? -15px : -10px;
+        y: hit.lifted ? -15px : -10px;
         width: 64px;
         height: 18px;
         background: Theme.tape;
@@ -80,12 +95,13 @@ component Snap inherits Rectangle {
     }
     VerticalLayout {
         x: 12px;
-        y: Card.picture + (touch.has-hover ? 13px : 18px);
+        y: Card.picture + (hit.lifted ? 13px : 18px);
         width: parent.width - 24px;
         height: 44px;
         spacing: 1px;
         animate y { duration: Theme.base; easing: Theme.ease; }
         Text {
+            accessible-role: none;
             text: root.tile.name.to-uppercase();
             color: Theme.black;
             font-size: Theme.text-body;
@@ -94,6 +110,7 @@ component Snap inherits Rectangle {
             overflow: elide;
         }
         Text {
+            accessible-role: none;
             text: root.tile.subtitle;
             color: Theme.smoke;
             font-size: Theme.text-body;
@@ -101,9 +118,12 @@ component Snap inherits Rectangle {
             overflow: elide;
         }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
+    hit := Hit {
+        group: root.group;
+        index: root.index;
+        count: root.count;
+        cols: root.count;
+        activated => {
             root.clicked();
         }
     }
@@ -121,10 +141,13 @@ component Shelf inherits VerticalLayout {
     in property <bool> flip: false;
     // The width it may fill (not measured: that would loop with its content).
     in property <length> room;
+    // Number for the arrow keys: unique to this shelf.
+    in property <int> group;
     callback heading-clicked;
     callback open(string);
     callback more;
     property <int> shown: min(root.tiles.length, max(1, floor((root.room - (root.total > 0 ? 124px : 0px)) / (Card.width + 40px))));
+    property <int> stops: root.shown + (root.total > root.shown ? 1 : 0);
     spacing: Theme.space-xl;
     Section {
         title: root.title;
@@ -143,20 +166,29 @@ component Shelf inherits VerticalLayout {
                 x: 0;
                 width: Card.width + 20px;
                 tile: tile;
+                group: root.group;
+                index: i;
+                count: root.stops;
                 angle: (mod(i, 2) == 0) == root.flip ? 1.1 : -1.4;
                 clicked => { root.open(tile.id); }
             }
         }
         if root.total > root.shown: Rectangle {
+            accessible-role: button;
+            accessible-label: @tr("{} more active", root.total - root.shown);
+            accessible-action-default => {
+                more.press();
+            }
             y: parent.height - self.height;
             width: 124px;
             height: 124px;
             border-width: 2px;
-            border-color: more.has-hover ? Theme.mute : Theme.smoke;
+            border-color: more.hover ? Theme.mute : Theme.smoke;
             VerticalLayout {
                 alignment: center;
                 spacing: Theme.space-xs;
                 Text {
+                    accessible-role: none;
                     text: "+" + (root.total - root.shown);
                     color: Theme.cream;
                     font-size: Theme.text-title;
@@ -165,6 +197,7 @@ component Shelf inherits VerticalLayout {
                     horizontal-alignment: center;
                 }
                 Text {
+                    accessible-role: none;
                     text: @tr("more active");
                     color: Theme.mute;
                     font-size: Theme.text-body;
@@ -172,9 +205,12 @@ component Shelf inherits VerticalLayout {
                     horizontal-alignment: center;
                 }
             }
-            more := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.more(); }
+            more := Hit {
+                group: root.group;
+                index: root.shown;
+                count: root.stops;
+                cols: root.stops;
+                activated => { root.more(); }
             }
         }
     }
@@ -188,10 +224,7 @@ export component HomePage inherits Rectangle {
     in property <string> profile-name;
     // Name of the active FPS stop; empty when the game's own settings run.
     in property <string> fps-name;
-    in property <int> updates-auto;
-    in property <int> updates-choose;
     in property <[ProblemRow]> problems;
-    in property <bool> untested;
     in property <[PicTile]> loadout;
     in property <[PicTile]> fresh;
     in property <NewsItem> news-latest;
@@ -214,7 +247,27 @@ export component HomePage inherits Rectangle {
     property <bool> has-news: root.news-latest.title != "";
     property <bool> has-notes: root.notes-lines.length > 0;
 
+    // Nothing to fix or check: one calm line instead of the groups.
+    property <bool> all-good: root.state == 1 && !root.running && (root.problems.length == 0 || root.problems[0].level == 2);
+
+    pure function action-of(p: ProblemRow) -> string {
+        if (p.code == "conflict") { return @tr("Choose"); }
+        if (p.code == "updates-choose") { return @tr("See"); }
+        if (p.code == "updates-auto") { return @tr("Update all"); }
+        return "";
+    }
+
+    function act-on(p: ProblemRow) {
+        if (p.code == "updates-auto") {
+            root.update-all();
+        } else {
+            root.go(1);
+        }
+    }
+
     pure function describe(p: ProblemRow) -> string {
+        if (p.code == "updates-auto") { return @tr("{n} mod has an update." | "{n} mods have an update." % p.subject.to-float()); }
+        if (p.code == "updates-choose") { return @tr("{n} mod needs you to choose a new version." | "{n} mods need you to choose a new version." % p.subject.to-float()); }
         if (p.code == "damaged") { return @tr("The file of “{}” is damaged or missing. Repair switches the mod off.", p.subject); }
         if (p.code == "out-of-sync") { return @tr("The game's mods folder no longer matches your mods."); }
         if (p.code == "not-mounted") { return @tr("The game no longer loads mods, probably after an update."); }
@@ -228,7 +281,7 @@ export component HomePage inherits Rectangle {
         if (p.code == "gameinfo-unknown") { return @tr("A game update changed a game file in a way this version cannot handle: mods are off for now. Look for an app update."); }
         if (p.code == "steam-updating") { return @tr("Steam is updating Deadlock: wait for it to finish, mods are put back when you play."); }
         if (p.code == "quick-exit") { return @tr("Deadlock closed less than a minute after starting. If it crashed, try “No mods”, then switch your mods back on a few at a time to find the culprit."); }
-        if (p.code == "game-untested") { return @tr("Deadlock was updated and this version of the app has not been checked with it yet. Mods may cause problems: we advise playing without mods until the next release."); }
+        if (p.code == "game-untested") { return @tr("Deadlock was updated and we have not tried the app with this version yet. Go ahead and play with your mods: if it works, great. If something breaks, play without mods and wait for the next app version."); }
         // "outdated": the subject is how many mods.
         return @tr("{n} mod is older than the last game update: check it in game." | "{n} mods are older than the last game update: check them in game." % p.subject.to-float());
     }
@@ -238,6 +291,8 @@ export component HomePage inherits Rectangle {
         y: 0;
         content-height: max(self.height, content.preferred-height);
         content := VerticalLayout {
+            // Room left under a short page stays at the bottom.
+            alignment: start;
             padding-left: Theme.space-xxl;
             padding-right: Theme.space-xxl;
             padding-top: root.height < 600px ? Theme.space-l : Theme.space-xxl;
@@ -294,35 +349,66 @@ export component HomePage inherits Rectangle {
                 }
             }
 
+            // The checks, by urgency: a heading in words names each group.
             VerticalLayout {
                 padding-top: Theme.space-xl;
-                spacing: Theme.space-s;
-                // Before everything else: it decides whether to play with mods.
-                if root.untested: Message {
-                    text: root.describe({ code: "game-untested", subject: "", other: "", blocking: false });
-                    tone: Theme.yellow;
-                    size: Theme.text-lede;
+                spacing: 0px;
+                if root.all-good: HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.space-m;
+                    Tilt {
+                        y: (parent.height - self.height) / 2;
+                        width: 10px;
+                        height: 18px;
+                        paint: Theme.cyan;
+                    }
+                    Text {
+                        text: @tr("Everything checks out: nothing to fix.");
+                        color: Theme.cream;
+                        font-size: Theme.text-body;
+                        font-family: Theme.font-family;
+                        vertical-alignment: center;
+                    }
                 }
-                if root.updates-auto > 0: Message {
-                    text: @tr("{n} mod has an update." | "{n} mods have an update." % root.updates-auto);
-                    tone: Theme.yellow;
-                    size: Theme.text-lede;
-                    action: @tr("Update all");
-                    act => { root.update-all(); }
-                }
-                if root.updates-choose > 0: Message {
-                    text: @tr("{n} mod needs you to choose a new version." | "{n} mods need you to choose a new version." % root.updates-choose);
-                    tone: Theme.yellow;
-                    size: Theme.text-lede;
-                    action: @tr("See");
-                    act => { root.go(1); }
-                }
-                for p in root.problems: Message {
-                    text: root.describe(p);
-                    tone: p.code == "conflict" || p.blocking ? Theme.ember : Theme.yellow;
-                    size: Theme.text-lede;
-                    action: p.code == "conflict" ? @tr("Choose") : "";
-                    act => { root.go(1); }
+                for p[i] in root.problems: VerticalLayout {
+                    property <bool> first: i == 0 || root.problems[i - 1].level != p.level;
+                    padding-top: i == 0 ? 0px : self.first ? Theme.space-xl : Theme.space-s;
+                    spacing: Theme.space-s;
+                    if self.first: Text {
+                        text: (p.level == 0 ? @tr("{n} thing to fix before playing" | "{n} things to fix before playing" % p.count)
+                            : p.level == 1 ? @tr("{n} thing worth a look" | "{n} things worth a look" % p.count)
+                            : @tr("For your information")).to-uppercase();
+                        color: p.level == 0 ? Theme.ember-ink : p.level == 1 ? Theme.yellow : Theme.mute;
+                        font-size: p.level == 2 ? Theme.text-label : Theme.text-body;
+                        font-weight: 800;
+                        letter-spacing: Theme.track-label;
+                        font-family: Theme.font-family;
+                    }
+                    if p.level < 2: Message {
+                        text: root.describe(p);
+                        tone: p.level == 0 ? Theme.ember : Theme.yellow;
+                        size: p.level == 0 ? Theme.text-lede : Theme.text-body;
+                        action: root.action-of(p);
+                        act => { root.act-on(p); }
+                    }
+                    if p.level == 2: HorizontalLayout {
+                        spacing: Theme.space-l;
+                        Text {
+                            text: root.describe(p);
+                            color: Theme.mute;
+                            font-size: Theme.text-body;
+                            font-family: Theme.font-family;
+                            wrap: word-wrap;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        if root.action-of(p) != "": ActionButton {
+                            y: (parent.height - self.height) / 2;
+                            label: root.action-of(p);
+                            pose: 4;
+                            clicked => { root.act-on(p); }
+                        }
+                    }
                 }
             }
 
@@ -387,6 +473,7 @@ export component HomePage inherits Rectangle {
                     alignment: start;
                     if root.loadout.length > 0: Shelf {
                         room: root.width - 80px - NewsLook.hero-width - 24px - Theme.space-xxxl;
+                        group: 17;
                         title: @tr("Your loadout");
                         link: @tr("All my mods");
                         tiles: root.loadout;
@@ -397,6 +484,7 @@ export component HomePage inherits Rectangle {
                     }
                     if root.fresh.length > 0: Shelf {
                         room: root.width - 80px - NewsLook.hero-width - 24px - Theme.space-xxxl;
+                        group: 18;
                         title: @tr("Just released");
                         link: @tr("See the Store");
                         tiles: root.fresh;
@@ -409,6 +497,7 @@ export component HomePage inherits Rectangle {
             if !(root.side-by-side && (root.has-news || root.has-notes)) && root.loadout.length > 0: Shelf {
                 padding-top: Theme.space-xxl;
                 room: root.width - 80px;
+                group: 17;
                 title: @tr("Your loadout");
                 link: @tr("All my mods");
                 tiles: root.loadout;
@@ -420,6 +509,7 @@ export component HomePage inherits Rectangle {
             if !(root.side-by-side && (root.has-news || root.has-notes)) && root.fresh.length > 0: Shelf {
                 padding-top: Theme.space-xxl;
                 room: root.width - 80px;
+                group: 18;
                 title: @tr("Just released");
                 link: @tr("See the Store");
                 tiles: root.fresh;

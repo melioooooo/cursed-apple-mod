@@ -132,6 +132,15 @@ enum NoticeAction {
     OpenUpdatePage,
 }
 
+/// Last window geometry seen in window events, saved on quit.
+#[derive(Default)]
+struct WindowMemory {
+    width: Option<u32>,
+    height: Option<u32>,
+    x: Option<i32>,
+    y: Option<i32>,
+}
+
 /// A `.cursed` file already read and validated, shown before any download.
 struct SharePreview {
     file: share::ShareFile,
@@ -163,6 +172,13 @@ impl App {
 
     /// Same, shown as an error that stays until dismissed.
     fn say_error(&mut self, code: &'static str, arg: impl Into<String>) {
+        let arg = arg.into();
+        let code = if code == "failed" {
+            log::line(&format!("failed: {arg}"));
+            failure_code(&arg)
+        } else {
+            code
+        };
         self.notice = Some(Notice::error(code, arg));
         self.notice_action = None;
     }
@@ -171,6 +187,18 @@ impl App {
     fn say_restore(&mut self, code: &'static str, arg: impl Into<String>, id: String) {
         self.say_code(code, arg);
         self.notice_action = Some(NoticeAction::Restore(id));
+    }
+}
+
+/// What to tell the player about an error whose text is ours or the system's,
+/// in English: the ones they can act on, else "see the log".
+fn failure_code(error: &str) -> &'static str {
+    if error.contains(game::RUNNING) {
+        "game-running"
+    } else if error.contains(library::NO_SLOT) {
+        "slots-full"
+    } else {
+        "failed"
     }
 }
 
@@ -308,8 +336,14 @@ fn sweep_launch_leftovers(cache: &Path, data: &Path, exe: Option<&Path>) {
     }
     let _ = std::fs::remove_dir(&downloads);
 
-    // `cache/import/<mod id>/` for shared profiles, and the flat VPKs an
-    // interrupted local import leaves directly in `cache/import/`.
+    // The flat VPKs an interrupted local import leaves.
+    let add = cache.join("add");
+    if sweep_is_dir(&add) {
+        let _ = std::fs::remove_dir_all(&add);
+    }
+
+    // `cache/import/<mod id>/` for shared profiles, and the flat VPKs older
+    // versions left directly in `cache/import/`.
     let import = cache.join("import");
     if let Ok(items) = std::fs::read_dir(&import) {
         for item in items.flatten() {
@@ -669,6 +703,38 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     let ui = AppWindow::new()?;
     label::attach(&ui);
+    // Slint tells the focused control it is "out" when the window is not the
+    // active one, but has no property for it: the focus check needs to know.
+    // The same events remember the window's size and place for next launch.
+    let window_memory = Rc::new(RefCell::new(WindowMemory::default()));
+    {
+        use slint::winit_030::{EventResult, WinitWindowAccessor, winit};
+        let weak = ui.as_weak();
+        let memory = window_memory.clone();
+        ui.window().on_winit_window_event(move |window, event| {
+            use winit::event::WindowEvent;
+            match event {
+                WindowEvent::Focused(active) => {
+                    if let Some(ui) = weak.upgrade() {
+                        ui.global::<Focus>().set_active(*active);
+                    }
+                }
+                WindowEvent::Moved(pos) => {
+                    let mut m = memory.borrow_mut();
+                    m.x = Some(pos.x);
+                    m.y = Some(pos.y);
+                }
+                WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
+                    let scale = window.scale_factor();
+                    let mut m = memory.borrow_mut();
+                    m.width = Some((size.width as f32 / scale).round() as u32);
+                    m.height = Some((size.height as f32 / scale).round() as u32);
+                }
+                _ => {}
+            }
+            EventResult::Propagate
+        });
+    }
     ui.global::<Labels>()
         .on_tilted(|text, size, angle, w, h, centered, _revision| {
             label::image(&text, size, angle, w, h, centered)
@@ -694,12 +760,63 @@ fn main() -> Result<(), slint::PlatformError> {
         ui.set_page(page);
     }
     // Dev aid: start at a given size, e.g. CURSED_SIZE=1920x1040.
-    if let Some((w, h)) = std::env::var("CURSED_SIZE")
+    let size_override = std::env::var("CURSED_SIZE")
         .ok()
         .and_then(|v| v.split_once('x').map(|(w, h)| (w.parse(), h.parse())))
-        && let (Ok(w), Ok(h)) = (w, h)
-    {
+        .and_then(|(w, h)| match (w, h) {
+            (Ok(w), Ok(h)) => Some((w, h)),
+            _ => None,
+        });
+    if let Some((w, h)) = size_override {
         ui.window().set_size(slint::LogicalSize::new(w, h));
+    }
+    // Put the window back where the player left it, then fit it to today's
+    // screens once the window exists (a display may have been unplugged).
+    if size_override.is_none()
+        && let Some(place) = app.settings.window
+    {
+        ui.window().set_size(slint::LogicalSize::new(
+            place.width as f32,
+            place.height as f32,
+        ));
+        if let (Some(x), Some(y)) = (place.x, place.y) {
+            ui.window().set_position(slint::PhysicalPosition::new(x, y));
+        }
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(50), move || {
+            use slint::winit_030::{WinitWindowAccessor, winit};
+            let Some(ui) = weak.upgrade() else { return };
+            let fitted = ui.window().with_winit_window(|w| {
+                let mut monitors = Vec::new();
+                let mut add = |m: winit::monitor::MonitorHandle| {
+                    let size = m.size();
+                    let at = m.position();
+                    let rect = config::ScreenRect {
+                        x: at.x,
+                        y: at.y,
+                        width: size.width,
+                        height: size.height,
+                    };
+                    if !monitors.contains(&rect) {
+                        monitors.push(rect);
+                    }
+                };
+                if let Some(primary) = w.primary_monitor() {
+                    add(primary);
+                }
+                for monitor in w.available_monitors() {
+                    add(monitor);
+                }
+                place.fit(w.scale_factor() as f32, &monitors)
+            });
+            if let Some(fitted) = fitted {
+                ui.window()
+                    .set_size(slint::PhysicalSize::new(fitted.width, fitted.height));
+                if let Some((x, y)) = fitted.position {
+                    ui.window().set_position(slint::PhysicalPosition::new(x, y));
+                }
+            }
+        });
     }
     refresh_all(&ui, &app);
 
@@ -724,16 +841,38 @@ fn main() -> Result<(), slint::PlatformError> {
         {
             ui.set_onboarding_start(step);
         }
-        // CURSED_OPEN=mod:<id> | trash | updates | whatsnew: a panel or sheet open.
+        // CURSED_OPEN=mod:<id> | store:<gb id> | trash | untested | updates | whatsnew: a panel or sheet open.
         if let Ok(what) = std::env::var("CURSED_OPEN") {
             match what.split_once(':') {
-                Some((kind @ ("mod" | "files"), id)) => {
+                Some((kind @ ("mod" | "files" | "pics"), id)) => {
                     // After start-up, when nothing holds the app state. "files": an
-                    // installed mod with an update that offers 24 files.
+                    // installed mod with an update that offers 24 files. "pics": two
+                    // pictures and a check that found it up to date.
                     let (weak, id, files) = (ui.as_weak(), id.to_string(), kind == "files");
+                    let pics = kind == "pics";
                     slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
                         let Some(ui) = weak.upgrade() else { return };
                         ui.invoke_open_mod(id.as_str().into());
+                        if pics {
+                            let picture = |w: u32, h: u32| {
+                                let mut px =
+                                    slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
+                                for (i, p) in px.make_mut_slice().iter_mut().enumerate() {
+                                    let (x, y) = (i as u32 % w, i as u32 / w);
+                                    *p = slint::Rgba8Pixel::new(
+                                        (x * 255 / w) as u8,
+                                        (y * 255 / h) as u8,
+                                        140,
+                                        255,
+                                    );
+                                }
+                                Image::from_rgba8(px)
+                            };
+                            let images = vec![picture(1280, 720), picture(600, 900)];
+                            ui.set_detail_big(images[0].clone());
+                            ui.set_detail_images(ModelRc::new(VecModel::from(images)));
+                            ui.set_detail_check("current".into());
+                        }
                         if files {
                             let rows: Vec<FileRow> = (0..24)
                                 .map(|i| FileRow {
@@ -753,7 +892,17 @@ fn main() -> Result<(), slint::PlatformError> {
                         }
                     });
                 }
+                // A GameBanana mod's store sheet (network).
+                Some(("store", id)) => {
+                    let (weak, id) = (ui.as_weak(), id.parse().unwrap_or(0));
+                    slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.invoke_store_open(id);
+                        }
+                    });
+                }
                 _ if what == "trash" => ui.set_trash_open(true),
+                _ if what == "untested" => ui.set_untested_open(true),
                 _ if what == "updates" => {
                     let row = |id: &str, name: &str, choose| UpdateRow {
                         id: id.into(),
@@ -901,7 +1050,8 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     watch_game(&ui);
     check_app_update(&ui, &state);
-    check_whats_new(&ui, show_notes);
+    let french = current_language(&state.borrow().settings).starts_with("fr");
+    check_whats_new(&ui, show_notes, french);
     show_news(
         &ui,
         &state.borrow(),
@@ -913,6 +1063,22 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let result = ui.run();
     let mut app = state.borrow_mut();
+    // A dev size (screenshots) is not the player's choice: do not remember it.
+    if size_override.is_none() {
+        let memory = window_memory.borrow();
+        if let (Some(width), Some(height)) = (memory.width, memory.height) {
+            let old = app.settings.window;
+            app.settings.window = Some(config::WindowPlace {
+                width,
+                height,
+                x: memory.x.or(old.and_then(|p| p.x)),
+                y: memory.y.or(old.and_then(|p| p.y)),
+            });
+            if let Err(e) = app.settings.save(&app.data) {
+                log::line(&format!("window place not saved: {e}"));
+            }
+        }
+    }
     app.store.stop_audio();
     // Quit after "No mods": put the mods back if Deadlock is closed.
     put_mods_back(&mut app);
@@ -940,7 +1106,7 @@ fn put_mods_back(app: &mut App) {
 }
 
 /// Show the release notes window when the app was just updated.
-fn check_whats_new(ui: &AppWindow, show: bool) {
+fn check_whats_new(ui: &AppWindow, show: bool, french: bool) {
     ui.on_whats_new_done({
         let weak = ui.as_weak();
         move || {
@@ -953,7 +1119,7 @@ fn check_whats_new(ui: &AppWindow, show: bool) {
     let version = env!("CARGO_PKG_VERSION").to_string();
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let Some(text) = update::notes(&version) else {
+        let Some(text) = update::notes(&version, french) else {
             return;
         };
         on_ui(&weak, move |ui, _| {
@@ -1108,11 +1274,14 @@ fn show_fresh(ui: &AppWindow, app: &mut App) {
             portrait: Image::default(),
         })
         .collect();
-    let missing: Vec<(String, String)> = tiles
+    let missing: Vec<(String, String, bool)> = tiles
         .iter()
         .zip(&app.fresh)
         .filter(|(t, s)| t.picture.size().width == 0 && s.thumb.is_some())
-        .map(|(t, s)| (t.id.to_string(), s.thumb.clone().unwrap_or_default()))
+        .map(|(t, s)| {
+            let url = s.thumb.clone().unwrap_or_default();
+            (t.id.to_string(), url, store::veiled(app, s))
+        })
         .collect();
     ui.set_home_fresh(ModelRc::new(VecModel::from(tiles)));
     let scale = ui.window().scale_factor();
@@ -1120,17 +1289,21 @@ fn show_fresh(ui: &AppWindow, app: &mut App) {
     let weak = ui.as_weak();
     let (generation, now) = (app.home_gen.clone(), app.home_gen.load(Ordering::Relaxed));
     std::thread::spawn(move || {
-        for (id, url) in missing {
+        for (id, url, veiled) in missing {
             // Home was left or shown again meanwhile: a newer load owns this.
             if generation.load(Ordering::Relaxed) != now {
                 return;
             }
-            let Ok(pixels) = images::cover_fresh(&url, size.0, size.1) else {
+            let Ok(mut pixels) = images::cover_fresh(&url, size.0, size.1) else {
                 continue;
             };
+            if veiled {
+                pixels = images::veil(&pixels);
+            }
+            let generation = generation.clone();
             on_ui(&weak, move |ui, _| {
                 // Home was left meanwhile: the picture is not kept.
-                if ui.get_page() != 0 {
+                if ui.get_page() != 0 || generation.load(Ordering::Relaxed) != now {
                     return;
                 }
                 let model = ui.get_home_fresh();
@@ -1373,7 +1546,7 @@ fn fetch_community(
     })
 }
 
-fn add_local(app: &mut App, found: local::Prepared) -> Result<String, String> {
+fn add_local(app: &mut App, found: local::Prepared) -> Result<(), String> {
     let game = app
         .game
         .clone()
@@ -1388,10 +1561,13 @@ fn add_local(app: &mut App, found: local::Prepared) -> Result<String, String> {
             found.vpks,
         )
         .map_err(|e| e.to_string())?;
-    app.lib
-        .set_enabled(&id, true, &game)
-        .map_err(|e| format!("Added, but could not enable: {e}"))?;
-    Ok(found.name)
+    if let Err(e) = app.lib.set_enabled(&id, true, &game) {
+        log::line(&format!("could not enable {id}: {e}"));
+        app.say_error("enable-failed", e.to_string());
+    } else {
+        app.say_code("imported", found.name);
+    }
+    Ok(())
 }
 
 /// The logo, drawn at its exact on-screen size.
@@ -1469,7 +1645,6 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
                 });
             }
             let untested = untested_build(app).is_some();
-            ui.set_home_untested(untested);
             if untested {
                 found.push(health::Problem {
                     code: health::Code::GameUntested,
@@ -1478,20 +1653,10 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
                     id: String::new(),
                 });
             }
-            let rows: Vec<ProblemRow> = found
-                .iter()
-                .filter(|p| p.code != health::Code::GameUntested)
-                .map(|p| ProblemRow {
-                    code: p.code.id().into(),
-                    subject: p.subject.as_str().into(),
-                    other: p.other.as_str().into(),
-                    blocking: p.code.blocking(),
-                })
-                .collect();
             let blocked = found.iter().any(|p| p.code.blocking());
-            ui.set_home_problems(ModelRc::new(VecModel::from(rows)));
             ui.set_home_state(if blocked { 2 } else { 1 });
             app.problems = found;
+            show_home_problems(ui, app);
             if then_play && !blocked {
                 launch_game(ui, app);
             }
@@ -1501,6 +1666,44 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             }
         });
     });
+}
+
+/// The home page's checks, most urgent first: what Repair fixes, then what is
+/// worth a look, then what is only for information. Updates join them.
+fn show_home_problems(ui: &AppWindow, app: &App) {
+    let rows = home_rows(
+        &app.problems,
+        ui.get_updates_auto(),
+        ui.get_updates_choose(),
+    );
+    ui.set_home_problems(ModelRc::new(VecModel::from(rows)));
+}
+
+fn home_rows(problems: &[health::Problem], auto: i32, choose: i32) -> Vec<ProblemRow> {
+    let row = |code: &str, subject: String, other: &str, level: i32| ProblemRow {
+        code: code.into(),
+        subject: subject.into(),
+        other: other.into(),
+        blocking: level == 0,
+        level,
+        count: 0,
+    };
+    let mut rows: Vec<ProblemRow> = problems
+        .iter()
+        .map(|p| row(p.code.id(), p.subject.clone(), &p.other, p.code.level()))
+        .collect();
+    if choose > 0 {
+        rows.push(row("updates-choose", choose.to_string(), "", 1));
+    }
+    if auto > 0 {
+        rows.push(row("updates-auto", auto.to_string(), "", 2));
+    }
+    // Stable: the untested game leads its group, the rest keep the check's order.
+    rows.sort_by_key(|r| (r.level, r.code != "game-untested"));
+    for i in 0..rows.len() {
+        rows[i].count = rows.iter().filter(|r| r.level == rows[i].level).count() as i32;
+    }
+    rows
 }
 
 /// Open a link or a file with the system's default program.
@@ -1564,75 +1767,16 @@ fn launch_game(ui: &AppWindow, app: &mut App) {
 }
 
 fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
-    ui.on_open_mod({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        // An installed mod's id, or a GameBanana mod number.
-        move |id| {
-            let Some(ui) = weak.upgrade() else { return };
-            let mut app = state.borrow_mut();
-            let installed = app.lib.mods.iter().find(|m| m.id == id.as_str()).cloned();
-            match installed {
-                Some(m) => match m.source {
-                    library::Source::GameBanana { mod_id, .. } => {
-                        store::open(&ui, &mut app, mod_id)
-                    }
-                    library::Source::Local => open_local(&ui, &app, &m),
-                },
-                None => {
-                    if let Ok(id) = id.parse() {
-                        store::open(&ui, &mut app, id);
-                    }
-                }
-            }
-        }
-    });
+    wire_home(ui, state);
+    wire_library(ui, state);
+    wire_cfg(ui, state);
+    wire_settings(ui, state);
+    wire_shell(ui, state);
+    wire_share(ui, state);
+    wire_onboarding(ui, state);
+}
 
-    ui.on_update_mod({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        move |id| {
-            let Some(ui) = weak.upgrade() else { return };
-            let mut app = state.borrow_mut();
-            // One file on the page: update right away. Several: open the mod
-            // page so the player picks which new file to take.
-            if let Some(library::Source::GameBanana { mod_id, .. }) = app
-                .lib
-                .mods
-                .iter()
-                .find(|m| m.id == id.as_str())
-                .map(|m| m.source.clone())
-            {
-                if matches!(
-                    app.store.updates.get(&mod_id),
-                    Some((_, store::UpdateNeed::Auto(_)))
-                ) {
-                    store::update_one(&ui, &mut app, mod_id);
-                } else {
-                    store::open(&ui, &mut app, mod_id);
-                }
-            }
-        }
-    });
-
-    ui.on_browse_file({
-        let weak = ui.as_weak();
-        move || {
-            let weak = weak.clone();
-            std::thread::spawn(move || {
-                let picked = local::pick_file();
-                on_ui(&weak, move |ui, app| match picked {
-                    Ok(Some(path)) => import_local(ui, app, path),
-                    Ok(None) => {}
-                    Err(local::NoDialog) => {
-                        app.say_error("no-dialog", "");
-                        show_notice(ui, app);
-                    }
-                });
-            });
-        }
-    });
-
+fn wire_home(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_home_refresh({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -1792,6 +1936,97 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             run_check(&ui, app, false);
         }
     });
+}
+
+fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_open_mod({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        // An installed mod's id, or a GameBanana mod number.
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            let installed = app.lib.mods.iter().find(|m| m.id == id.as_str()).cloned();
+            match installed {
+                Some(m) => match m.source {
+                    library::Source::GameBanana { mod_id, .. } => {
+                        store::open(&ui, &mut app, mod_id)
+                    }
+                    library::Source::Local => open_local(&ui, &app, &m),
+                },
+                None => {
+                    if let Ok(id) = id.parse() {
+                        store::open(&ui, &mut app, id);
+                    }
+                }
+            }
+        }
+    });
+
+    ui.on_check_updates({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            store::check_updates_now(&ui, &mut app);
+        }
+    });
+
+    ui.on_check_mod_update({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            store::check_one(&ui, &mut app, &id);
+        }
+    });
+
+    ui.on_update_mod({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            // One file on the page: update right away. Several: open the mod
+            // page so the player picks which new file to take.
+            if let Some(library::Source::GameBanana { mod_id, .. }) = app
+                .lib
+                .mods
+                .iter()
+                .find(|m| m.id == id.as_str())
+                .map(|m| m.source.clone())
+            {
+                if matches!(
+                    app.store.updates.get(&mod_id),
+                    Some((_, store::UpdateNeed::Auto(_)))
+                ) {
+                    store::update_one(&ui, &mut app, mod_id);
+                } else {
+                    store::open(&ui, &mut app, mod_id);
+                }
+            }
+        }
+    });
+
+    ui.on_browse_file({
+        let weak = ui.as_weak();
+        move || {
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let picked = local::pick_file();
+                on_ui(&weak, move |ui, app| match picked {
+                    Ok(Some(path)) => import_local(ui, app, path),
+                    Ok(None) => {}
+                    Err(local::NoDialog) => {
+                        app.say_error("no-dialog", "");
+                        show_notice(ui, app);
+                    }
+                });
+            });
+        }
+    });
 
     ui.on_toggle({
         let state = state.clone();
@@ -1899,31 +2134,6 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
-    ui.on_notice_act({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let mut app = state.borrow_mut();
-            match app.notice_action.take() {
-                Some(NoticeAction::Restore(id)) => restore_mod(&ui, &mut app, &id),
-                Some(NoticeAction::OpenUpdatePage) => {
-                    let url = app
-                        .update_offer
-                        .as_ref()
-                        .map(|offer| offer.page_url.clone())
-                        .unwrap_or_default();
-                    let opened = !url.is_empty() && open_url(&url).is_ok();
-                    if opened {
-                        app.clear_notice();
-                        show_notice(&ui, &app);
-                    }
-                }
-                None => {}
-            }
-        }
-    });
-
     ui.on_set_kind({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -1966,7 +2176,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             show_library(&weak, &app);
         }
     });
+}
 
+fn wire_cfg(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_cfg_select({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -2021,7 +2233,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             show_notice(&ui, &app);
         }
     });
+}
 
+fn wire_settings(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_apply_game_path({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -2106,6 +2320,84 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_set_show_sensitive({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |on| {
+            let mut app = state.borrow_mut();
+            app.settings.show_sensitive = on;
+            save_settings(&mut app);
+            if let Some(ui) = weak.upgrade() {
+                ui.set_show_sensitive(on);
+                // Home drops its pictures when left and loads them again when shown.
+                store::refresh_veils(&ui, &app);
+            }
+        }
+    });
+
+    ui.on_set_reduce_motion({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |on| {
+            let mut app = state.borrow_mut();
+            app.settings.reduce_motion = on;
+            save_settings(&mut app);
+            if let Some(ui) = weak.upgrade() {
+                ui.global::<Motion>().set_reduce(on);
+            }
+        }
+    });
+
+    ui.on_set_language({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |lang| {
+            let mut app = state.borrow_mut();
+            app.clear_notice();
+            let lang = lang.to_string();
+            app.settings.language = if lang == "system" {
+                None
+            } else {
+                Some(lang.clone())
+            };
+            let selected = current_language(&app.settings);
+            let _ = slint::select_bundled_translation(&selected);
+            if let Some(ui) = weak.upgrade() {
+                check_whats_new(&ui, false, selected.starts_with("fr"));
+                refresh_profiles(&ui, &app);
+            }
+            save_settings(&mut app);
+            show_settings(&weak, &app);
+        }
+    });
+}
+
+fn wire_shell(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_notice_act({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut app = state.borrow_mut();
+            match app.notice_action.take() {
+                Some(NoticeAction::Restore(id)) => restore_mod(&ui, &mut app, &id),
+                Some(NoticeAction::OpenUpdatePage) => {
+                    let url = app
+                        .update_offer
+                        .as_ref()
+                        .map(|offer| offer.page_url.clone())
+                        .unwrap_or_default();
+                    let opened = !url.is_empty() && open_url(&url).is_ok();
+                    if opened {
+                        app.clear_notice();
+                        show_notice(&ui, &app);
+                    }
+                }
+                None => {}
+            }
+        }
+    });
+
     ui.on_set_sidebar({
         let state = state.clone();
         move |open| {
@@ -2130,7 +2422,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 .lib
                 .profiles()
                 .get(index)
-                .map(|p| p.name.clone())
+                .map(|p| profile_label(&app, &p.name).to_string())
                 .unwrap_or_default();
             if let Err(e) = app.lib.switch_profile(index, &game) {
                 app.say_error("failed", e.to_string());
@@ -2200,30 +2492,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             show_library(&weak, &app);
         }
     });
+}
 
-    ui.on_set_language({
-        let state = state.clone();
-        let weak = ui.as_weak();
-        move |lang| {
-            let mut app = state.borrow_mut();
-            app.clear_notice();
-            let lang = lang.to_string();
-            app.settings.language = if lang == "system" {
-                None
-            } else {
-                Some(lang.clone())
-            };
-            let selected = app
-                .settings
-                .language
-                .clone()
-                .unwrap_or_else(system_language);
-            let _ = slint::select_bundled_translation(&selected);
-            save_settings(&mut app);
-            show_settings(&weak, &app);
-        }
-    });
-
+fn wire_share(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_share_export({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -2323,7 +2594,9 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             }
         }
     });
+}
 
+fn wire_onboarding(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_onboard_detect({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -2447,14 +2720,18 @@ fn takeover_dmm(weak: &slint::Weak<AppWindow>, state: &Rc<RefCell<App>>) {
     });
 }
 
-/// "Config de max" for /x/max.cursed: the imported setup's profile name.
-fn import_profile_name(path: &Path) -> String {
+/// "Config de max" or "max's setup" for /x/max.cursed: the imported setup's profile name.
+fn import_profile_name(path: &Path, french: bool) -> String {
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "config".into());
-    format!("Config de {stem}")
+    if french {
+        format!("Config de {stem}")
+    } else {
+        format!("{stem}'s setup")
+    }
 }
 
 fn export_share(ui: &AppWindow, app: &mut App, mut path: PathBuf) {
@@ -2783,7 +3060,10 @@ fn finish_import(
         return show_notice(ui, app);
     }
 
-    let name = app.lib.unique_name(&import_profile_name(Path::new(source)));
+    let name = app.lib.unique_name(&import_profile_name(
+        Path::new(source),
+        current_language(&app.settings).starts_with("fr"),
+    ));
     let enabled: Vec<String> = resolved
         .iter()
         .filter(|(_, shared)| shared.enabled)
@@ -2889,7 +3169,8 @@ fn import_local(ui: &AppWindow, app: &mut App, path: String) {
     app.clear_notice();
     ui.set_import_busy(true);
     let source = local::clean_path(&path);
-    let work = app.cache.join("import");
+    // Not `import`: a shared setup may be downloading there.
+    let work = app.cache.join("add");
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let prepared = local::prepare(&source, &work);
@@ -2897,9 +3178,9 @@ fn import_local(ui: &AppWindow, app: &mut App, path: String) {
             ui.set_import_busy(false);
             let added = prepared.and_then(|p| add_local(app, p));
             let _ = std::fs::remove_dir_all(&work);
-            match added {
-                Ok(name) => app.say_code("imported", name),
-                Err(e) => app.say_error("failed", e),
+            if let Err(e) = added {
+                log::line(&format!("could not add {}: {e}", source.display()));
+                app.say_error("add-failed", "");
             }
             refresh_library(ui, app);
             show_notice(ui, app);
@@ -3114,6 +3395,29 @@ fn show_notice(ui: &AppWindow, app: &App) {
     }
 }
 
+/// The rows of a list the window already shows, changed in place. A repeater
+/// that gets another model object drops all its items, and with them the
+/// keyboard focus on one of them: after a switch or a filter the player would
+/// have to Tab back from the top.
+fn fill<T: Clone + PartialEq + 'static>(shown: ModelRc<T>, rows: Vec<T>) -> ModelRc<T> {
+    let Some(model) = shown.as_any().downcast_ref::<VecModel<T>>() else {
+        return ModelRc::new(VecModel::from(rows));
+    };
+    for (i, row) in rows.iter().enumerate() {
+        if i < model.row_count() {
+            if model.row_data(i).as_ref() != Some(row) {
+                model.set_row_data(i, row.clone());
+            }
+        } else {
+            model.push(row.clone());
+        }
+    }
+    while model.row_count() > rows.len() {
+        model.remove(model.row_count() - 1);
+    }
+    shown
+}
+
 fn refresh_all(ui: &AppWindow, app: &App) {
     refresh_library(ui, app);
     refresh_cfg(ui, app);
@@ -3138,12 +3442,21 @@ fn refresh_onboarding(ui: &AppWindow, app: &App) {
     ui.set_onboarding_busy(app.busy);
 }
 
+/// A profile's name on screen: the one the app made itself is translated.
+fn profile_label<'a>(app: &App, name: &'a str) -> &'a str {
+    if name == "Principal" && !current_language(&app.settings).starts_with("fr") {
+        "Main"
+    } else {
+        name
+    }
+}
+
 fn refresh_profiles(ui: &AppWindow, app: &App) {
     let names: Vec<slint::SharedString> = app
         .lib
         .profiles()
         .iter()
-        .map(|p| p.name.as_str().into())
+        .map(|p| profile_label(app, &p.name).into())
         .collect();
     ui.set_profile_names(ModelRc::new(VecModel::from(names)));
     ui.set_profile(app.lib.active() as i32);
@@ -3214,6 +3527,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
     ui.set_updates_auto(updates_auto);
     ui.set_updates_choose(updates_choose);
     ui.set_update_count(updates_auto + updates_choose);
+    show_home_problems(ui, app);
 
     let view = &app.lib_view;
     let kinds = |list: &[&InstalledMod]| -> ModelRc<slint::SharedString> {
@@ -3262,7 +3576,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         .copied()
         .filter(|m| mod_hero(m).is_none())
         .collect();
-    ui.set_lib_heroes(ModelRc::new(VecModel::from(tiles)));
+    ui.set_lib_heroes(fill(ui.get_lib_heroes(), tiles));
     ui.set_lib_all_count(shown.len() as i32);
     ui.set_lib_misc_kinds(kinds(&misc));
 
@@ -3328,7 +3642,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         .iter()
         .map(|m| mod_row(app, m, &beats, &beaten_by))
         .collect();
-    ui.set_lib_rows(ModelRc::new(VecModel::from(rows)));
+    ui.set_lib_rows(fill(ui.get_lib_rows(), rows));
     ui.set_lib_hero(view.hero.as_str().into());
     ui.set_lib_hero_label(hero_label(&view.hero).into());
     ui.set_lib_kind(view.kind.as_str().into());
@@ -3375,6 +3689,7 @@ fn open_local(ui: &AppWindow, app: &App, m: &InstalledMod) {
     ui.set_detail_text(slint::SharedString::default());
     ui.set_detail_images(ModelRc::default());
     ui.set_detail_big(Image::default());
+    ui.set_detail_veiled(false);
     ui.set_detail_files(ModelRc::default());
     ui.set_detail_installed(true);
     ui.set_detail_updatable(false);
@@ -3404,6 +3719,18 @@ fn sheet_mod(ui: &AppWindow, app: &App, m: Option<&InstalledMod>) {
         .unwrap_or_default();
     let hidden_by: Vec<&str> = hidden_by.into_iter().collect();
     ui.set_detail_hidden_by(hidden_by.join(", ").into());
+    // What the sheet can say about updates; a check's answer stays while the
+    // sheet shows the same mod (every library refresh comes through here).
+    let id = m.map_or("", |m| m.id.as_str());
+    let check = match m.map(|m| &m.source) {
+        Some(library::Source::Local) => "local".into(),
+        Some(library::Source::GameBanana { file_ids, .. }) if file_ids.is_empty() => {
+            "unknown".into()
+        }
+        _ if ui.get_detail_mod().as_str() == id => ui.get_detail_check(),
+        _ => "".into(),
+    };
+    ui.set_detail_check(check);
     ui.set_detail_mod(m.map(|m| m.id.as_str()).unwrap_or_default().into());
     ui.set_detail_enabled(m.is_some_and(|m| m.enabled));
     ui.set_detail_kind(m.map_or("", |m| kind_id(m.kind)).into());
@@ -3533,6 +3860,12 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
     let mut wanted: Vec<(String, Option<u64>, String)> = Vec::new();
     for m in &app.lib.mods {
         let (url, mod_id) = match (&m.image, &m.source) {
+            // Added before we kept the rating: its page is read once.
+            (Some(url), library::Source::GameBanana { mod_id, .. })
+                if !url.is_empty() && m.sensitive.is_none() =>
+            {
+                (url.clone(), Some(*mod_id))
+            }
             (Some(url), _) if !url.is_empty() => (url.clone(), None),
             (None, library::Source::GameBanana { mod_id, .. }) => (String::new(), Some(*mod_id)),
             _ => continue,
@@ -3558,12 +3891,22 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
             let picture = (!url.is_empty())
                 .then(|| images::cover(&url, &cache, size.0, size.1).ok())
                 .flatten();
-            let remember = looked_up.is_some();
             on_ui(&weak, move |ui, app| {
-                if remember {
-                    let _ = app.lib.set_image(&id, url.clone());
+                if let Some(profile) = looked_up {
+                    let _ = app
+                        .lib
+                        .set_image(&id, url.clone(), profile.summary.sensitive);
                 }
-                if let Some(pixels) = picture {
+                if let Some(mut pixels) = picture {
+                    // Decided now, not when it was asked for: the setting may have changed.
+                    if app
+                        .lib
+                        .mods
+                        .iter()
+                        .any(|m| m.id == id && store::mod_veiled(app, m))
+                    {
+                        pixels = images::veil(&pixels);
+                    }
                     app.pictures
                         .borrow_mut()
                         .insert(url, Image::from_rgba8(pixels));
@@ -3574,6 +3917,13 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
             });
         }
     });
+}
+
+/// The veil setting changed or a mod was revealed: load the pictures again.
+pub(crate) fn reload_pictures(ui: &AppWindow, app: &App) {
+    app.pictures.borrow_mut().clear();
+    app.asked.borrow_mut().clear();
+    refresh_library(ui, app);
 }
 
 fn portrait_for(app: &App, hero: &str) -> Image {
@@ -3800,7 +4150,7 @@ fn refresh_cfg(ui: &AppWindow, app: &App) {
                 }),
         )
         .collect();
-    ui.set_cfg_stops(ModelRc::new(VecModel::from(stops)));
+    ui.set_cfg_stops(fill(ui.get_cfg_stops(), stops));
     focus_stop(ui, app, &active);
     let applied = app
         .game
@@ -3821,6 +4171,8 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     ui.set_game_path(path.into());
     ui.set_game_hint(game::steam_hint().display().to_string().into());
     ui.set_sidebar_open(!app.settings.sidebar_folded);
+    ui.global::<Motion>().set_reduce(app.settings.reduce_motion);
+    ui.set_show_sensitive(app.settings.show_sensitive);
     ui.set_language(
         app.settings
             .language
@@ -3832,6 +4184,10 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     ui.set_cache_path(app.cache.display().to_string().into());
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     show_build(ui, app);
+}
+
+fn current_language(settings: &config::Settings) -> String {
+    settings.language.clone().unwrap_or_else(system_language)
 }
 
 fn system_language() -> String {
@@ -3912,6 +4268,40 @@ fn hero_label(hero: &str) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn home_rows_go_by_urgency_with_their_group_size() {
+        use super::health::{Code, Problem};
+        let p = |code| Problem {
+            code,
+            subject: String::new(),
+            other: String::new(),
+            id: String::new(),
+        };
+        let found = [
+            p(Code::Outdated),
+            p(Code::Conflict),
+            p(Code::GameUntested),
+            p(Code::Damaged),
+        ];
+        let rows = super::home_rows(&found, 2, 1);
+        let got: Vec<(&str, i32, i32)> = rows
+            .iter()
+            .map(|r| (r.code.as_str(), r.level, r.count))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("damaged", 0, 1),
+                ("game-untested", 1, 3),
+                ("conflict", 1, 3),
+                ("updates-choose", 1, 3),
+                ("outdated", 2, 2),
+                ("updates-auto", 2, 2),
+            ]
+        );
+        assert!(rows[0].blocking && !rows[1].blocking);
+    }
+
+    #[test]
     fn open_url_only_takes_web_and_steam_links() {
         assert!(super::url_allowed("https://gamebanana.com/mods/1"));
         assert!(super::url_allowed("steam://rungameid/1422450"));
@@ -3973,7 +4363,13 @@ mod tests {
         let app = std::fs::read_to_string(root.join("ui/app.slint")).unwrap();
         let known = quoted_after(&app, "code == \"");
         let mut rust = String::new();
-        for file in ["src/main.rs", "src/store.rs"] {
+        for file in [
+            "src/main.rs",
+            "src/store.rs",
+            "src/store/downloads.rs",
+            "src/store/page.rs",
+            "src/store/sheet.rs",
+        ] {
             rust += &std::fs::read_to_string(root.join(file)).unwrap();
         }
         for marker in [
@@ -3988,9 +4384,8 @@ mod tests {
             "share_status(ui, false, \"",
         ] {
             for code in quoted_after(&rust, marker) {
-                // "failed" shows the detail as it is (an OS or GameBanana message).
                 assert!(
-                    code.is_empty() || code == "failed" || known.contains(&code),
+                    code.is_empty() || known.contains(&code),
                     "code {code:?} has no text in ui/app.slint"
                 );
             }
@@ -4027,6 +4422,7 @@ mod tests {
             enabled,
             order: 0,
             image: None,
+            sensitive: None,
         }
     }
 
@@ -4121,22 +4517,33 @@ mod tests {
     }
 
     #[test]
+    fn errors_become_texts_the_player_can_read() {
+        assert_eq!(failure_code(game::RUNNING), "game-running");
+        assert_eq!(failure_code(library::NO_SLOT), "slots-full");
+        assert_eq!(failure_code("Permission denied (os error 13)"), "failed");
+    }
+
+    #[test]
     fn import_profile_names() {
         assert_eq!(
-            import_profile_name(Path::new("/x/max.cursed")),
+            import_profile_name(Path::new("/x/max.cursed"), false),
+            "max's setup"
+        );
+        assert_eq!(
+            import_profile_name(Path::new("/x/max.cursed"), true),
             "Config de max"
         );
         assert_eq!(
-            import_profile_name(Path::new("/x/fun setup.cursed")),
+            import_profile_name(Path::new("/x/fun setup.cursed"), true),
             "Config de fun setup"
         );
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = Library::load(tmp.path()).unwrap();
-        let first = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed")));
+        let first = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed"), true));
         assert_eq!(first, "Config de max");
         let index = lib.create_profile_with(&first, Vec::new()).unwrap();
         assert_eq!(lib.profiles()[index].name, "Config de max");
-        let second = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed")));
+        let second = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed"), true));
         assert_eq!(second, "Config de max (2)");
     }
 
@@ -4576,3 +4983,6 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod ui_tests;

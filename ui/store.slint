@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, CrumpledPaper, FadeImage, Hit, Icon, Message, Panel, Pip, SmoothFlick, TextField, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, SmoothFlick, TextField, Tilt, Trap } from "widgets.slint";
 import { HeroTile } from "library.slint";
 
 export struct StoreCard {
@@ -15,6 +15,22 @@ export struct StoreCard {
     installed: bool,
     audio: bool,
     kind: string,
+    // GameBanana marks it adult or suggestive: its picture comes veiled.
+    veiled: bool,
+    // Place on the grid (row * columns + column; a section starts a row)
+    // and the section it opens or belongs to, both set by Rust.
+    slot: int,
+    sec: int,
+}
+
+/// A run of the list in one band: where it starts on the grid (`slot`)
+/// and which band, by the sort (`sort` as the sort chips count).
+export struct StoreSection {
+    sort: int,
+    tier: int,
+    slot: int,
+    // First grid place after it (padding of its last row included or not).
+    end: int,
 }
 
 export struct Category {
@@ -36,48 +52,62 @@ export struct DownloadRow {
     error: string,
 }
 
-/// A mod on the counter: picture, type pip, downloads, "Installed".
+/// A mod on the counter: a small cream card with rounded corners, a square
+/// picture on top and the name in bold under it; type pip, downloads,
+/// "Installed".
 component Tile inherits Rectangle {
     in property <StoreCard> card;
     // Rank in its page: tiles arrive one after another.
     in property <int> order: 0;
+    // Place on the counter (`cols` to a row), for the arrow keys.
+    in property <int> index: 0;
+    in property <int> count: 0;
+    in property <int> cols: 1;
+    // Another tile is pointed at or focused: this one steps back.
+    in property <bool> dim: false;
+    out property <bool> hot: hit.hover || (hit.focused && Focus.by-key);
     callback clicked;
 
-    property <float> enter: 0;
-    animate enter { duration: Theme.slow; delay: root.order * 28ms; easing: Theme.ease; }
-    init => { self.enter = 1; }
-
-    // Hover lifts the paper off a hard black shadow, as the app's titles.
-    Rectangle {
-        y: (1 - root.enter) * 16px;
-        width: parent.width;
-        height: parent.height;
-        background: Theme.black;
-        opacity: root.enter;
+    accessible-role: button;
+    accessible-label: root.card.name + (root.card.installed ? ", " + @tr("Installed") : "") + (root.card.veiled ? ", " + @tr("Sensitive content") : "");
+    accessible-description: root.card.author != "" ? @tr("by {}", root.card.author) : root.card.category;
+    accessible-action-default => {
+        hit.press();
     }
+    property <float> enter: 0;
+    animate enter { duration: Theme.slow; delay: Theme.stagger(root.order); easing: Theme.ease; }
+    init => { self.enter = 1; }
+    property <float> fade: root.dim ? 0.6 : 1;
+    animate fade { duration: Theme.fast; easing: Theme.ease; }
+
+    // Hover lights the card and grows it a hair (not with "Reduce motion");
+    // no shadow, so a full grid stays cheap to repaint.
     surface := Rectangle {
-        x: touch.has-hover ? -4px : 0px;
-        y: (touch.has-hover ? -5px : 0px) + (1 - root.enter) * 16px;
-        opacity: root.enter;
+        y: (1 - root.enter) * 12px;
+        opacity: root.enter * root.fade;
         width: parent.width;
         height: parent.height;
-        background: Theme.paper-tile;
-        border-width: 1px;
-        border-color: touch.has-hover ? Theme.black : Theme.paper-rule;
-        animate x, y { duration: Theme.fast; easing: Theme.ease; }
-        animate border-color { duration: Theme.fast; easing: Theme.ease; }
+        transform-origin: { x: self.width / 2, y: self.height / 2 };
+        transform-scale: root.hot && !Theme.reduce-motion ? 1.06 : 1;
+        animate transform-scale { duration: Theme.fast; easing: Theme.ease; }
+        border-radius: 4px;
+        background: root.hot ? Theme.cream : Theme.paper-tile;
+        animate background { duration: Theme.fast; easing: Theme.ease; }
 
-        VerticalLayout {
-            padding: Theme.space-xs;
-            spacing: Theme.space-xs;
-        Rectangle {
-            height: (root.width - 12px) * 9 / 16;
-            background: Kinds.color(root.card.kind).darker(0.4);
+        // Square picture, on a slightly darker backing.
+        pic := Rectangle {
+            x: 3px;
+            y: 3px;
+            width: parent.width - 6px;
+            height: self.width;
+            border-radius: 3px;
             clip: true;
-            // The pip waits under the picture, which fades in over it.
-            Pip {
-                kind: root.card.kind;
-                size: 32px;
+            background: Theme.paper.darker(0.05);
+            // No picture (yet, or ever for sounds): the type's icon, calm.
+            Icon {
+                source: Kinds.icon(root.card.kind);
+                size: parent.width * 0.36;
+                color: Kinds.color(root.card.kind).darker(0.15);
             }
             FadeImage {
                 width: parent.width;
@@ -86,45 +116,62 @@ component Tile inherits Rectangle {
                 image-fit: cover;
             }
             Pip {
-                x: parent.width - self.width - 4px;
-                y: 4px;
+                x: parent.width - self.width - 3px;
+                y: 3px;
                 kind: root.card.kind;
-                size: 20px;
+                size: 16px;
             }
-            if root.card.installed: Rectangle {
-                x: 0;
-                y: 0;
-                width: done.preferred-width + 14px;
+            if root.card.veiled: Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: veil-text.preferred-width + 2 * Theme.space-s;
                 height: 20px;
-                background: Theme.blue;
-                done := Text {
-                    text: @tr("Installed").to-uppercase();
-                    color: Theme.black;
+                border-radius: 3px;
+                background: Theme.black;
+                veil-text := Text {
+                    accessible-role: none;
+                    text: @tr("Sensitive").to-uppercase();
+                    color: Theme.cream;
                     font-size: Theme.text-label;
                     font-weight: 800;
                     letter-spacing: Theme.track-label;
                     font-family: Theme.font-family;
                 }
             }
-            if root.card.stat != "0": Rectangle {
-                x: parent.width - self.width - 4px;
-                y: parent.height - self.height - 4px;
-                width: stat.preferred-width + 20px;
-                height: 20px;
-                Tilt {
-                    paint: Theme.black;
+            if root.card.installed: Rectangle {
+                x: 0;
+                y: 0;
+                width: done.preferred-width + 10px;
+                height: 16px;
+                background: Theme.blue;
+                done := Text {
+                    accessible-role: none;
+                    text: @tr("Installed").to-uppercase();
+                    color: Theme.black;
+                    font-size: Theme.text-label;
+                    font-weight: 800;
+                    font-family: Theme.font-family;
                 }
+            }
+            if root.card.stat != "0": Rectangle {
+                x: parent.width - self.width - 3px;
+                y: parent.height - self.height - 3px;
+                width: stat.preferred-width;
+                height: 16px;
+                border-radius: 3px;
+                background: Theme.black.with-alpha(0.8);
                 stat := HorizontalLayout {
-                    padding-left: Theme.space-s;
-                    padding-right: Theme.space-s;
-                    spacing: Theme.space-xs;
+                    padding-left: Theme.space-xs;
+                    padding-right: Theme.space-xs;
+                    spacing: 2px;
                     Icon {
                         y: (parent.height - self.height) / 2;
                         source: root.card.stat-downloads ? @image-url("icons/dl.svg") : @image-url("icons/qol.svg");
-                        size: 11px;
+                        size: 9px;
                         color: Theme.cyan;
                     }
                     Text {
+                        accessible-role: none;
                         text: root.card.stat;
                         color: Theme.cyan;
                         font-size: Theme.text-label;
@@ -135,28 +182,170 @@ component Tile inherits Rectangle {
                 }
             }
         }
-        Text {
-            text: root.card.name.to-uppercase();
-            color: Theme.black;
-            font-size: Theme.text-body;
+        // Two lines at most, centred under the picture.
+        name := Text {
+            // Top-aligned in a box that is centred itself: centring the text would
+            // drop the first line of a name longer than the box.
+            property <length> room: parent.height - pic.y - pic.height - 4px;
+            accessible-role: none;
+            x: 3px;
+            y: pic.y + pic.height + 2px + (self.room - self.height) / 2;
+            width: parent.width - 6px;
+            height: min(self.room, self.preferred-height);
+            text: root.card.name;
+            color: Theme.paper-ink;
+            font-size: Theme.text-label;
             font-weight: 800;
             font-family: Theme.font-family;
+            wrap: word-wrap;
             overflow: elide;
-        }
-        Text {
-            text: root.card.author != "" ? @tr("by {}", root.card.author) : root.card.category;
-            color: Theme.smoke;
-            font-size: Theme.text-label;
-            font-family: Theme.font-family;
-            overflow: elide;
-        }
+            horizontal-alignment: center;
         }
     }
 
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
+    hit := Hit {
+        group: 8;
+        index: root.index;
+        count: root.count;
+        cols: root.cols;
+        activated => {
             root.clicked();
+        }
+    }
+}
+
+/// The counter's sign: a dark banner with notched ends and a thin inner
+/// line, the store's name in big light capitals, a spaced line under it.
+component Plaque inherits Rectangle {
+    in property <string> title;
+    in property <string> line;
+    in property <length> font-size: Theme.text-title;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title;
+    // Depth of the notch at each end.
+    property <length> notch: root.font-size * 0.7;
+    title-text := Text {
+        accessible-role: none;
+        visible: false;
+        text: root.title.to-uppercase();
+        font-size: root.font-size * 1.3;
+        font-weight: 900;
+        font-family: Theme.font-family;
+        letter-spacing: 3px;
+    }
+    line-text := Text {
+        accessible-role: none;
+        visible: false;
+        text: root.line.to-uppercase();
+        font-size: Theme.text-label;
+        font-weight: 800;
+        letter-spacing: 3px;
+        font-family: Theme.font-family;
+    }
+    preferred-width: max(title-text.preferred-width, line-text.preferred-width) + 2 * root.notch + 2 * Theme.space-xl;
+    preferred-height: title-text.preferred-height + (root.line != "" ? line-text.preferred-height : 0px) + 2 * Theme.space-m;
+    min-height: self.preferred-height;
+    min-width: 60px;
+    horizontal-stretch: 0;
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        fill: Theme.paper-frame;
+        stroke-width: 0;
+        MoveTo { x: 0; y: 0; }
+        LineTo { x: root.width / 1px; y: 0; }
+        LineTo { x: (root.width - root.notch) / 1px; y: root.height / 2px; }
+        LineTo { x: root.width / 1px; y: root.height / 1px; }
+        LineTo { x: 0; y: root.height / 1px; }
+        LineTo { x: root.notch / 1px; y: root.height / 2px; }
+        Close { }
+    }
+    // The inner line, 5 px in.
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: self.width / 1px;
+        viewbox-height: self.height / 1px;
+        stroke: Theme.mute.with-alpha(0.55);
+        stroke-width: 1px;
+        MoveTo { x: 5; y: 5; }
+        LineTo { x: (root.width - 5px) / 1px; y: 5; }
+        LineTo { x: (root.width - root.notch - 4px) / 1px; y: root.height / 2px; }
+        LineTo { x: (root.width - 5px) / 1px; y: (root.height - 5px) / 1px; }
+        LineTo { x: 5; y: (root.height - 5px) / 1px; }
+        LineTo { x: (root.notch + 4px) / 1px; y: root.height / 2px; }
+        Close { }
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 0px;
+        // The capitals sit low in their line: lift the block to the eye's centre.
+        padding-bottom: root.line != "" ? 6px : 2px;
+        Text {
+            accessible-role: none;
+            text: root.title.to-uppercase();
+            color: Theme.paper;
+            font-size: root.font-size * 1.3;
+            font-weight: 900;
+            font-family: Theme.font-family;
+            letter-spacing: 3px;
+            horizontal-alignment: center;
+        }
+        if root.line != "": Text {
+            accessible-role: none;
+            text: root.line.to-uppercase();
+            color: Theme.paper-rule;
+            font-size: Theme.text-label;
+            font-weight: 800;
+            letter-spacing: 3px;
+            font-family: Theme.font-family;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+/// Opens a band of the counter: a dark tag with the band in big mint
+/// figures ("100K+", "THIS WEEK"), and what it counts beside it in capitals.
+component SectionTag inherits Rectangle {
+    in property <string> head;
+    in property <string> sub;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.head + ", " + root.sub;
+    height: 28px;
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        alignment: start;
+        Rectangle {
+            width: head-text.preferred-width + 2 * Theme.space-m;
+            border-radius: 4px;
+            background: Theme.paper-frame;
+            border-width: 1px;
+            border-color: Theme.black;
+            head-text := Text {
+                accessible-role: none;
+                text: root.head.to-uppercase();
+                color: Theme.mint;
+                font-size: Theme.text-lede;
+                font-weight: 900;
+                letter-spacing: Theme.track-label;
+                font-family: Theme.font-family;
+            }
+        }
+        // On a scrap of paper, so the box's edge stops at the words.
+        Rectangle {
+            width: sub-text.preferred-width + 2 * Theme.space-s;
+            background: Theme.paper;
+            sub-text := Text {
+                accessible-role: none;
+                text: root.sub.to-uppercase();
+                color: Theme.paper-ink;
+                font-size: Theme.text-body;
+                font-weight: 900;
+                letter-spacing: Theme.track-label;
+                font-family: Theme.font-family;
+            }
         }
     }
 }
@@ -219,15 +408,17 @@ export component DownloadDock inherits Rectangle {
                 Rectangle {
                     width: 20px;
                     accessible-role: button;
-                    accessible-label: d.error == "" ? @tr("Cancel download") : @tr("Dismiss");
+                    accessible-label: d.error == "" ? @tr("Cancel download of {}", d.name) : @tr("Dismiss {}", d.name);
+                    accessible-action-default => {
+                        cancel-hit.press();
+                    }
                     Icon {
                         source: @image-url("icons/close.svg");
                         size: 10px;
-                        color: cancel-touch.has-hover ? Theme.cream : Theme.mute;
+                        color: cancel-hit.hover ? Theme.cream : Theme.mute;
                     }
-                    cancel-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.cancel(d.name); }
+                    cancel-hit := Hit {
+                        activated => { root.cancel(d.name); }
                     }
                 }
             }
@@ -242,7 +433,9 @@ export component DownloadDock inherits Rectangle {
                 }
             }
             if d.error != "": Text {
-                text: d.error;
+                text: d.error == "game-running" ? @tr("Deadlock is running: close it to change your mods.")
+                    : d.error == "slots-full" ? @tr("Deadlock takes 99 mod files at most. Turn some mods off first.")
+                    : @tr("It could not be downloaded or installed. Details are in the log.");
                 color: Theme.ember;
                 font-size: Theme.text-label;
                 font-family: Theme.font-family;
@@ -254,6 +447,8 @@ export component DownloadDock inherits Rectangle {
 
 export component StorePage inherits Rectangle {
     in property <[StoreCard]> cards;
+    // Where the list changes band (downloads or age, by the sort).
+    in property <[StoreSection]> sections;
     // Sub-categories of the open type, when it spans several.
     in property <[Category]> categories;
     in property <[HeroTile]> heroes;
@@ -287,17 +482,31 @@ export component StorePage inherits Rectangle {
     callback clear-filters;
     callback load-more();
     // Cards to keep a thumbnail for: from..to, card indices.
-    callback view(int, int);
+    // Grid places to keep a thumbnail for (from..to), and tiles to a row.
+    callback view(int, int, int);
     callback open(int);
     callback cancel(string);
 
+    // The tile pointed at or focused (its card index); -1: none.
+    property <int> hot: -1;
+    changed cards => { self.hot = -1; }
+    pure function tag-head(t: StoreSection) -> string {
+        if (t.sort == 0) {
+            return t.tier == 0 ? "1M+" : t.tier == 1 ? "100k+" : t.tier == 2 ? "10k+" : t.tier == 3 ? "1k+" : "< 1k";
+        }
+        return t.tier == 0 ? @tr("This week") : t.tier == 1 ? @tr("This month") : t.tier == 2 ? @tr("This year") : @tr("Earlier");
+    }
+    pure function tag-sub(t: StoreSection) -> string {
+        return t.sort == 0 ? @tr("downloads") : t.sort == 1 ? @tr("New") : @tr("Updated");
+    }
     property <bool> picker: false;
+    changed picker => { Focus.picker = root.picker; }
     // Short window: a tighter heading, so cards get the height.
     property <bool> short: root.height < 600px;
     property <bool> filtered: root.query != "" || root.hero > 0 || root.hide-installed;
-    // Rail scraps shrink with a short window (8 scraps, the open one 2.33x
-    // as tall) so the rail never sets the window's minimum height.
-    property <length> scrap: clamp((root.height - 44px - 35px) / 9.33, 36px, 48px);
+    // Seven short tabs and the open one (2.2 times as tall) fit the page's
+    // height, so the tabs never set the window's minimum height.
+    property <length> tab-s: clamp((root.height - Theme.space-xl - Theme.space-l - 7 * 6px) / 9.2, 34px, 58px);
 
     HorizontalLayout {
         padding-top: Theme.space-xl;
@@ -305,56 +514,97 @@ export component StorePage inherits Rectangle {
         padding-right: Theme.space-xl;
         spacing: 0px;
 
-        // Type rails: scraps of crumpled paper; the open one is taller.
+        // Type tabs, stuck to the panel's left edge: one per type in its
+        // own colour, its icon in black, rounded on the outer side only.
+        // The open one is taller and its colour runs down the panel's edge
+        // (the strip next to them), so tab and panel read as one piece.
         VerticalLayout {
-            width: 70px;
-            spacing: Theme.space-xs;
+            width: 54px;
+            spacing: 6px;
             alignment: start;
             for k[idx] in ["", "skin", "audio", "ui", "qol", "model", "map", "other"]: Rectangle {
+                accessible-role: button;
+                accessible-label: k == "" ? @tr("Everything") : Kinds.name(k);
+                accessible-checkable: true;
+                accessible-checked: root.kind == k;
+                accessible-action-default => {
+                    rail.press();
+                }
                 property <bool> on: root.kind == k;
-                height: self.on ? root.scrap * 2.33 : root.scrap;
+                property <color> full: k == "" ? Theme.cream : Kinds.color(k);
+                height: self.on ? root.tab-s * 2.2 : root.tab-s;
                 animate height { duration: Theme.base; easing: Theme.ease; }
-
-                // Hover pulls the paper out of the rail and lifts the icon,
-                // a press squashes it, a pick pops it with an overshoot.
-                CrumpledPaper {
-                    x: parent.on ? 4px : rail.has-hover ? 6px : 10px;
-                    y: parent.on || rail.has-hover ? 0px : 1px;
-                    width: parent.on ? parent.width - 8px : parent.width - 20px;
-                    height: parent.height - 3px;
-                    // Dimmed by color, never by opacity: a see-through paper
-                    // shows its own shadow and facets, which flicker as it fades.
-                    property <color> full: k == "" ? Theme.cream : Kinds.color(k);
-                    paint: parent.on || rail.has-hover ? self.full : self.full.mix(Theme.coal, 0.84);
-                    flip: mod(idx, 2) == 1;
-                    animate x { duration: Theme.base; easing: Theme.ease; }
-                    animate y { duration: Theme.fast; easing: Theme.ease; }
-                    animate width { duration: Theme.base; easing: Theme.ease; }
-                    animate paint { duration: Theme.fast; easing: Theme.ease; }
+                Rectangle {
+                    x: parent.on ? 0px : 6px;
+                    y: rail.down ? 1px : 0px;
+                    width: parent.width - self.x;
+                    height: parent.height;
+                    border-top-left-radius: 10px;
+                    border-bottom-left-radius: 10px;
+                    clip: true;
+                    background: rail.down ? parent.full.darker(0.12)
+                        : parent.on ? parent.full
+                        : rail.hover ? parent.full.darker(0.05) : parent.full.darker(0.28);
+                    animate background { duration: Theme.fast; easing: Theme.ease; }
+                    Image {
+                        accessible-role: none;
+                        width: parent.width;
+                        height: parent.height;
+                        source: @image-url("icons/mottle.png");
+                        image-fit: fill;
+                        colorize: Theme.cream;
+                        opacity: 0.22;
+                    }
+                    Icon {
+                        source: k == "" ? @image-url("icons/store.svg") : Kinds.icon(k);
+                        size: root.kind == k ? 26px : 22px;
+                        color: Theme.paper-ink;
+                    }
                 }
-                Icon {
-                    x: (parent.width - self.width) / 2;
-                    y: (parent.height - self.height) / 2 - (rail.has-hover && !rail.pressed ? 3px : 0px);
-                    source: k == "" ? @image-url("icons/store.svg") : Kinds.icon(k);
-                    size: rail.pressed ? 18px : parent.on ? 26px : rail.has-hover ? 23px : 20px;
-                    color: Theme.black;
-                    animate y { duration: Theme.base; easing: Theme.ease; }
-                    animate size { duration: Theme.slow; easing: Theme.ease; }
-                }
-                rail := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => {
+                rail := Hit {
+                    group: 9;
+                    index: idx;
+                    count: 8;
+                    activated => {
                         root.picker = false;
                         root.set-kind(k);
                     }
                 }
             }
         }
+        // The open tab's colour, down the panel's whole edge.
+        Rectangle {
+            width: 14px;
+            background: root.kind == "" ? Theme.cream : Kinds.color(root.kind);
+            Image {
+                accessible-role: none;
+                width: parent.width;
+                height: parent.height;
+                source: @image-url("icons/mottle.png");
+                image-fit: fill;
+                colorize: Theme.cream;
+                opacity: 0.22;
+            }
+        }
 
-        // The paper.
+        // The paper: parchment with a fine hatch, in a dark frame.
         Rectangle {
             horizontal-stretch: 1;
             background: Theme.paper;
+            border-width: 3px;
+            border-color: Theme.paper-frame;
+            Image {
+                accessible-role: none;
+                x: 3px;
+                y: 3px;
+                width: parent.width - 6px;
+                height: parent.height - 6px;
+                source: @image-url("icons/hatch.png");
+                horizontal-tiling: repeat;
+                vertical-tiling: repeat;
+                colorize: Theme.paper-frame;
+                opacity: 0.07;
+            }
             VerticalLayout {
                 padding-left: Theme.space-xl;
                 padding-right: Theme.space-xl;
@@ -364,25 +614,10 @@ export component StorePage inherits Rectangle {
 
                 HorizontalLayout {
                     spacing: Theme.space-l;
-                    VerticalLayout {
-                        spacing: Theme.space-xs;
-                        HorizontalLayout {
-                            alignment: start;
-                            TitleTag {
-                                font-size: root.short ? Theme.text-section : Theme.text-title;
-                                text: @tr("The counter");
-                                paint: Theme.char;
-                                ink: Theme.cream;
-                            }
-                        }
-                        if !root.short: Text {
-                            text: @tr("Mods from GameBanana").to-uppercase();
-                            color: Theme.smoke;
-                            font-size: Theme.text-label;
-                            font-weight: 800;
-                            letter-spacing: Theme.track-title;
-                            font-family: Theme.font-family;
-                        }
+                    Plaque {
+                        font-size: root.short ? Theme.text-section : Theme.text-title;
+                        title: @tr("The counter");
+                        line: root.short ? "" : @tr("Mods from GameBanana");
                     }
                     Rectangle { horizontal-stretch: 1; }
                     TextField {
@@ -438,6 +673,9 @@ export component StorePage inherits Rectangle {
                     }
                     for c[i] in root.categories: Chip {
                         on-paper: true;
+                        group: 10;
+                        index: i;
+                        total: root.categories.length;
                         pose: mod(i, 5);
                         y: (parent.height - self.height) / 2;
                         label: c.name;
@@ -445,12 +683,17 @@ export component StorePage inherits Rectangle {
                         clicked => { root.set-category(c.id); }
                     }
                     if root.heroes.length > 0: Rectangle {
+                        accessible-role: button;
+                        accessible-label: @tr("Hero: {}", root.hero > 0 ? root.heroes[root.hero - 1].name : @tr("All heroes"));
+                        accessible-action-default => {
+                            hero-hit.press();
+                        }
                         y: (parent.height - self.height) / 2;
                         width: hero-row.preferred-width;
                         height: 30px;
                         Tilt {
                             y: hero-hit.down ? 1px : 0px;
-                            angle: hero-hit.hover ? 0 : Theme.pose(5);
+                            angle: hero-hit.lifted ? 0 : Theme.pose(5);
                             paint: root.picker || root.hero > 0 ? Theme.char : hero-hit.hover ? Theme.paper-tile : Theme.cream;
                         }
                         hero-row := HorizontalLayout {
@@ -465,6 +708,7 @@ export component StorePage inherits Rectangle {
                                 image-fit: cover;
                             }
                             Text {
+                                accessible-role: none;
                                 text: (root.hero > 0 ? root.heroes[root.hero - 1].name : @tr("All heroes")).to-uppercase();
                                 color: root.picker || root.hero > 0 ? Theme.cream : Theme.black;
                                 font-size: Theme.text-label;
@@ -481,7 +725,6 @@ export component StorePage inherits Rectangle {
                             }
                         }
                         hero-hit := Hit {
-                            spoken: root.hero > 0 ? root.heroes[root.hero - 1].name : @tr("All heroes");
                             activated => { root.picker = !root.picker; }
                         }
                     }
@@ -492,6 +735,13 @@ export component StorePage inherits Rectangle {
                 HorizontalLayout {
                     spacing: Theme.space-s;
                     Rectangle {
+                        accessible-role: checkbox;
+                        accessible-label: @tr("Hide installed");
+                        accessible-checkable: true;
+                        accessible-checked: root.hide-installed;
+                        accessible-action-default => {
+                            hide-hit.press();
+                        }
                         width: hide-row.preferred-width;
                         height: 30px;
                         hide-row := HorizontalLayout {
@@ -508,6 +758,7 @@ export component StorePage inherits Rectangle {
                                 animate background { duration: Theme.fast; easing: Theme.ease; }
                             }
                             Text {
+                                accessible-role: none;
                                 text: @tr("Hide installed");
                                 color: Theme.smoke;
                                 font-size: Theme.text-body;
@@ -515,14 +766,16 @@ export component StorePage inherits Rectangle {
                                 vertical-alignment: center;
                             }
                         }
-                        Hit {
-                            spoken: @tr("Hide installed");
+                        hide-hit := Hit {
                             activated => { root.set-hide(!root.hide-installed); }
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
                     for label[i] in [@tr("Most downloaded"), @tr("Newest"), @tr("Updated")]: Chip {
                         on-paper: true;
+                        group: 11;
+                        index: i;
+                        total: 3;
                         pose: i;
                         y: (parent.height - self.height) / 2;
                         label: label;
@@ -550,13 +803,30 @@ export component StorePage inherits Rectangle {
                     font-family: Theme.font-family;
                 }
 
+                // The scroll area is 4 px bigger each side than the tiles (their focus rings).
+                Rectangle {
+                vertical-stretch: 1;
                 grid := SmoothFlick {
-                    property <int> cols: max(1, floor((self.width + 14px) / 204px));
-                    property <length> gap: 14px;
-                    property <length> card-w: (self.width - (cols - 1) * gap) / cols;
-                    property <length> card-h: (card-w - 12px) * 9 / 16 + 58px;
+                    x: -4px;
+                    y: -4px;
+                    width: parent.width + 8px;
+                    height: parent.height + 8px;
+                    bleed: 4px;
+                    property <length> gap: 8px;
+                    // Tiles sit in a box per band, this far from its edge.
+                    property <length> pad: root.sections.length > 0 ? 16px : 0px;
+                    property <int> cols: max(1, floor((self.inner-width - 2 * pad + gap) / (112px + gap)));
+                    property <length> card-w: (self.inner-width - 2 * pad - (cols - 1) * gap) / cols;
+                    // Square picture, two lines of name.
+                    property <length> card-h: card-w + 34px;
+                    // A band's tag sits on its box's top edge; the tiles start
+                    // `head` under the band's top, the next band `tag-h` later.
+                    property <length> head: 44px;
+                    property <length> tag-h: head + pad + 18px - gap;
+                    property <int> slots: root.cards.length == 0 ? 0 : root.cards[root.cards.length - 1].slot + 1;
                     // Two rows of ghost tiles while the first page loads.
-                    content-height: max(ceil(root.cards.length / cols), root.cards.length == 0 && root.loading ? 2 : 0) * (card-h + gap) + 28px;
+                    content-height: max(ceil(self.slots / cols), root.cards.length == 0 && root.loading ? 2 : 0) * (card-h + gap)
+                        + root.sections.length * tag-h + 28px + 8px;
                     // Ask for the next batch three rows before the end shows.
                     property <bool> near-end: self.height - self.content-y >= self.content-height - 3 * (card-h + gap);
                     // A timer, not `changed`: on a big window the list can already be
@@ -571,21 +841,64 @@ export component StorePage inherits Rectangle {
                     // Rows on screen plus one above and one below keep their
                     // thumbnails, whatever the screen size; the rest are dropped.
                     property <length> row-h: max(1px, card-h + gap);
-                    property <int> first-row: max(0, floor(-self.content-y / self.row-h));
+                    // Tags push rows down: counting them all keeps the first row safe.
+                    property <int> first-row: max(0, floor((-self.content-y - root.sections.length * self.tag-h) / self.row-h));
                     property <int> last-row: floor((-self.content-y + self.height) / self.row-h);
                     property <int> keep-from: max(0, self.first-row - 1) * cols;
                     property <int> keep-to: (self.last-row + 2) * cols;
-                    init => { root.view(self.keep-from, self.keep-to); }
-                    changed keep-from => { root.view(self.keep-from, self.keep-to); }
-                    changed keep-to => { root.view(self.keep-from, self.keep-to); }
+                    init => { root.view(self.keep-from, self.keep-to, self.cols); }
+                    changed keep-from => { root.view(self.keep-from, self.keep-to, self.cols); }
+                    changed keep-to => { root.view(self.keep-from, self.keep-to, self.cols); }
+                    changed cols => { root.view(self.keep-from, self.keep-to, self.cols); }
 
+                    // Each band: an inset box with a darker edge and a thin
+                    // rule, its tag over the top-left corner.
+                    for t[k] in root.sections: Rectangle {
+                        x: 0;
+                        y: floor(t.slot / grid.cols) * (grid.card-h + grid.gap) + k * grid.tag-h;
+                        width: grid.inner-width;
+                        height: ceil((t.end - t.slot) / grid.cols) * (grid.card-h + grid.gap) - grid.gap + grid.head + grid.pad;
+                        Rectangle {
+                            y: 14px;
+                            height: parent.height - 14px;
+                            border-radius: 3px;
+                            border-width: 6px;
+                            border-color: Theme.paper-frame.with-alpha(0.12);
+                            Rectangle {
+                                x: 6px;
+                                y: 6px;
+                                width: parent.width - 12px;
+                                height: parent.height - 12px;
+                                border-width: 1px;
+                                border-color: Theme.paper-frame.with-alpha(0.5);
+                            }
+                        }
+                        SectionTag {
+                            x: Theme.space-s;
+                            y: 0;
+                            head: root.tag-head(t);
+                            sub: root.tag-sub(t);
+                        }
+                    }
                     for c[i] in root.cards: Tile {
-                        x: mod(i, grid.cols) * (grid.card-w + grid.gap);
-                        y: floor(i / grid.cols) * (grid.card-h + grid.gap);
+                        x: grid.pad + mod(c.slot, grid.cols) * (grid.card-w + grid.gap);
+                        y: floor(c.slot / grid.cols) * (grid.card-h + grid.gap) + (root.sections.length > 0 ? c.sec * grid.tag-h + grid.head : 0px);
                         width: grid.card-w;
                         height: grid.card-h;
                         card: c;
+                        // Arrow keys walk grid places; Down onto the gap after a short row does nothing.
+                        index: c.slot;
+                        count: grid.slots;
+                        cols: grid.cols;
                         order: min(mod(i, 50), 16);
+                        dim: root.hot >= 0 && root.hot != i;
+                        changed hot => {
+                            if (self.hot) {
+                                root.hot = i;
+                            } else if (root.hot == i) {
+                                root.hot = -1;
+                            }
+                        }
                         clicked => {
                             root.open(c.id);
                         }
@@ -595,11 +908,11 @@ export component StorePage inherits Rectangle {
                     property <bool> pulse: false;
                     Timer {
                         interval: 900ms;
-                        running: root.cards.length == 0 && root.loading;
+                        running: root.cards.length == 0 && root.loading && !Theme.reduce-motion;
                         triggered => { grid.pulse = !grid.pulse; }
                     }
                     if root.cards.length == 0 && root.loading: Rectangle {
-                        width: grid.width;
+                        width: grid.inner-width;
                         height: grid.content-height;
                         for i in 2 * grid.cols: Rectangle {
                             x: mod(i, grid.cols) * (grid.card-w + grid.gap);
@@ -607,22 +920,22 @@ export component StorePage inherits Rectangle {
                             width: grid.card-w;
                             height: grid.card-h;
                             background: Theme.paper-tile;
-                            border-width: 1px;
-                            border-color: Theme.paper-rule;
-                            opacity: grid.pulse ? 0.45 : 0.9;
+                            border-radius: 4px;
+                            opacity: grid.pulse && !Theme.reduce-motion ? 0.45 : 0.9;
                             animate opacity { duration: Theme.slow; easing: Theme.ease; }
                             Rectangle {
-                                x: 6px;
-                                y: 6px;
-                                width: parent.width - 12px;
-                                height: (parent.width - 12px) * 9 / 16;
+                                x: 3px;
+                                y: 3px;
+                                width: parent.width - 6px;
+                                height: self.width;
+                                border-radius: 3px;
                                 background: Theme.paper-rule;
                             }
                         }
                     }
                     if root.cards.length == 0 && root.ended && !root.loading && root.error == "": VerticalLayout {
                         y: 40px;
-                        width: grid.width;
+                        width: grid.inner-width;
                         spacing: Theme.space-m;
                         alignment: start;
                         Text {
@@ -641,11 +954,17 @@ export component StorePage inherits Rectangle {
                         if root.filtered: HorizontalLayout {
                             alignment: start;
                             Rectangle {
+                                accessible-role: button;
+                                accessible-label: @tr("Remove the filters");
+                                accessible-action-default => {
+                                    clear-hit.press();
+                                }
                                 width: clear.preferred-width + 44px;
                                 height: 40px;
-                                background: clear-touch.has-hover ? Theme.ash : Theme.char;
+                                background: clear-hit.hover ? Theme.ash : Theme.char;
                                 animate background { duration: Theme.fast; easing: Theme.ease; }
                                 clear := Text {
+                                    accessible-role: none;
                                     text: @tr("Remove the filters").to-uppercase();
                                     color: Theme.cream;
                                     font-size: Theme.text-label;
@@ -653,23 +972,23 @@ export component StorePage inherits Rectangle {
                                     letter-spacing: Theme.track-label;
                                     font-family: Theme.font-family;
                                 }
-                                clear-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.clear-filters(); }
+                                clear-hit := Hit {
+                                    activated => { root.clear-filters(); }
                                 }
                             }
                         }
                     }
 
                     Text {
-                        y: grid.content-height - 24px;
-                        width: grid.width;
+                        y: grid.content-height - 24px - 8px;
+                        width: grid.inner-width;
                         text: root.loading && root.cards.length > 0 ? @tr("Loading…") : root.ended && root.cards.length > 0 ? @tr("That's all.") : "";
                         color: Theme.smoke;
                         font-size: Theme.text-label;
                         font-family: Theme.font-family;
                         horizontal-alignment: center;
                     }
+                }
                 }
 
             }
@@ -678,7 +997,10 @@ export component StorePage inherits Rectangle {
 
     // Hero picker, over the list.
     if root.picker: TouchArea {
-        clicked => { root.picker = false; }
+        clicked => {
+            Focus.by-key = false;
+            root.picker = false;
+        }
     }
     if root.picker: Rectangle {
         x: 96px + 26px;
@@ -687,12 +1009,18 @@ export component StorePage inherits Rectangle {
         height: pick.preferred-height;
         Panel { }
         TouchArea { }
+        Trap {
+            width: parent.width;
+            height: parent.height;
+            layer: 1;
+            dismiss => { root.picker = false; }
         pick := VerticalLayout {
             padding: Theme.space-m;
             spacing: Theme.space-s;
             property <int> per-row: max(1, floor((parent.width - 28px + 4px) / 38px));
             HorizontalLayout {
                 Text {
+                    accessible-role: none;
                     text: @tr("Heroes").to-uppercase();
                     color: Theme.mute;
                     font-size: Theme.text-label;
@@ -701,16 +1029,24 @@ export component StorePage inherits Rectangle {
                     font-family: Theme.font-family;
                     horizontal-stretch: 1;
                 }
-                Text {
-                    text: @tr("All heroes").to-uppercase();
-                    color: all-touch.has-hover ? Theme.cream : Theme.link;
-                    font-size: Theme.text-label;
-                    font-weight: 800;
-                    letter-spacing: Theme.track-label;
-                    font-family: Theme.font-family;
-                    all-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
+                Rectangle {
+                    accessible-role: button;
+                    accessible-label: @tr("All heroes");
+                    accessible-action-default => {
+                        all-hit.press();
+                    }
+                    width: all-text.preferred-width;
+                    all-text := Text {
+                        accessible-role: none;
+                        text: @tr("All heroes").to-uppercase();
+                        color: all-hit.hover ? Theme.cream : Theme.link;
+                        font-size: Theme.text-label;
+                        font-weight: 800;
+                        letter-spacing: Theme.track-label;
+                        font-family: Theme.font-family;
+                    }
+                    all-hit := Hit {
+                        activated => {
                             root.picker = false;
                             root.set-hero(0);
                         }
@@ -720,6 +1056,13 @@ export component StorePage inherits Rectangle {
             Rectangle {
                 height: ceil(root.heroes.length / pick.per-row) * 38px;
                 for h[i] in root.heroes: Rectangle {
+                    accessible-role: button;
+                    accessible-label: h.name;
+                    accessible-checkable: true;
+                    accessible-checked: root.hero == i + 1;
+                    accessible-action-default => {
+                        face.press();
+                    }
                     x: mod(i, pick.per-row) * 38px;
                     y: floor(i / pick.per-row) * 38px;
                     width: 34px;
@@ -731,6 +1074,7 @@ export component StorePage inherits Rectangle {
                         source: h.mini;
                     }
                     if h.mini.width == 0: Text {
+                        accessible-role: none;
                         text: h.name;
                         color: Theme.mute;
                         font-size: Theme.text-label;
@@ -741,17 +1085,21 @@ export component StorePage inherits Rectangle {
                     }
                     Rectangle {
                         border-width: root.hero == i + 1 ? 2px : 1px;
-                        border-color: root.hero == i + 1 ? Theme.blue : face.has-hover ? Theme.mute : Theme.smoke;
+                        border-color: root.hero == i + 1 ? Theme.blue : face.hover ? Theme.mute : Theme.smoke;
                     }
-                    face := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
+                    face := Hit {
+                        group: 12;
+                        index: i;
+                        count: root.heroes.length;
+                        cols: pick.per-row;
+                        activated => {
                             root.picker = false;
                             root.set-hero(i + 1);
                         }
                     }
                 }
             }
+        }
         }
     }
 }

@@ -38,8 +38,13 @@ pub struct ModSummary {
     /// Shown when the download count could not be fetched.
     pub likes: u64,
     pub updated: i64,
+    /// When it was first posted; 0 when unknown.
+    pub added: i64,
     /// Submitter's name; empty when unknown.
     pub author: String,
+    /// GameBanana hides or warns before showing it (adult or suggestive
+    /// content ratings): its pictures are veiled unless the player opts out.
+    pub sensitive: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -379,6 +384,10 @@ fn summary_from(record: &Value) -> Option<ModSummary> {
         .iter()
         .find_map(|key| record.get(*key)?.as_i64())
         .unwrap_or(0);
+    let added = record
+        .get("_tsDateAdded")
+        .and_then(Value::as_i64)
+        .unwrap_or(0);
     let author = record
         .get("_aSubmitter")
         .and_then(|s| s.get("_sName"))
@@ -389,13 +398,25 @@ fn summary_from(record: &Value) -> Option<ModSummary> {
         id,
         name,
         author,
+        sensitive: sensitive(record),
         thumb: thumb_url(record.get("_aPreviewMedia")),
         category,
         subcategory,
         downloads,
         likes,
         updated,
+        added,
     })
+}
+
+/// `_sInitialVisibility` is "show", "warn" or "hide": GameBanana's own call
+/// from the content ratings the submitter ticked (nudity hides, skimpy
+/// attire warns, crude language still shows).
+fn sensitive(record: &Value) -> bool {
+    matches!(
+        record.get("_sInitialVisibility").and_then(Value::as_str),
+        Some("warn" | "hide")
+    )
 }
 
 fn file_from(value: &Value) -> Option<GbFile> {
@@ -565,6 +586,8 @@ mod tests {
         let list = parse_list(include_str!("../tests/fixtures/gb_search.json")).unwrap();
         assert!(list.len() >= 5);
         assert!(list.iter().any(|s| s.name.to_lowercase().contains("haze")));
+        // A real answer: two "warn" and two "hide" among the records.
+        assert_eq!(list.iter().filter(|s| s.sensitive).count(), 4);
     }
 
     #[test]
@@ -579,6 +602,21 @@ mod tests {
             assert!(file.size > 0);
         }
         assert!(!profile.images.is_empty());
+    }
+
+    #[test]
+    fn warned_and_hidden_mods_are_sensitive() {
+        let list = parse_list(
+            r#"{"_aRecords": [
+                {"_idRow": 1, "_sName": "a", "_sInitialVisibility": "show"},
+                {"_idRow": 2, "_sName": "b", "_sInitialVisibility": "warn"},
+                {"_idRow": 3, "_sName": "c", "_sInitialVisibility": "hide"},
+                {"_idRow": 4, "_sName": "d"}
+            ]}"#,
+        )
+        .unwrap();
+        let flags: Vec<bool> = list.iter().map(|s| s.sensitive).collect();
+        assert_eq!(flags, [false, true, true, false]);
     }
 
     #[test]

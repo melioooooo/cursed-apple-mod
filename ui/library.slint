@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, FadeImage, Icon, Message, Pip, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Hit, Icon, Message, Pip, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
 
 export struct ModRow {
     id: string,
@@ -40,53 +40,71 @@ export struct TrashRow {
 component HeroPortrait inherits Rectangle {
     in property <HeroTile> tile;
     in property <bool> current;
+    // Place in the grid, for the arrow keys.
+    in property <int> index;
+    in property <int> count;
+    in property <int> cols;
     callback clicked;
+    accessible-role: button;
+    accessible-label: root.tile.name;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => {
+        hit.press();
+    }
     width: 68px;
     height: 48px;
-    background: Theme.ash;
-    clip: true;
-    opacity: root.current || touch.has-hover || root.tile.kinds.length > 0 ? 1 : 0.45;
+    opacity: root.current || hit.hover || root.tile.kinds.length > 0 ? 1 : 0.45;
     animate opacity { duration: Theme.fast; easing: Theme.ease; }
 
-    if root.tile.mini.width > 0: Image {
-        x: (parent.width - self.width) / 2;
-        width: parent.height;
-        height: parent.height;
-        source: root.tile.mini;
-    }
-    if root.tile.mini.width == 0: Text {
-        x: 2px;
-        y: 1px;
-        width: parent.width - 4px;
-        height: parent.height - 15px;
-        text: root.tile.name.to-uppercase();
-        color: Theme.mute;
-        font-size: Theme.text-label;
-        font-weight: 800;
-        font-family: Theme.font-family;
-        // Whole names, broken at the space: never cut, never mid-word.
-        wrap: word-wrap;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    HorizontalLayout {
-        x: 1px;
-        y: parent.height - 14px;
-        spacing: 1px;
-        alignment: start;
-        for k in root.tile.kinds: Pip {
-            kind: k;
-            size: 13px;
+    // The picture clips; the focus ring (outside the shape) must not.
+    Rectangle {
+        background: Theme.ash;
+        clip: true;
+        if root.tile.mini.width > 0: Image {
+            x: (parent.width - self.width) / 2;
+            width: parent.height;
+            height: parent.height;
+            source: root.tile.mini;
+        }
+        if root.tile.mini.width == 0: Text {
+            accessible-role: none;
+            x: 2px;
+            y: 1px;
+            width: parent.width - 4px;
+            height: parent.height - 15px;
+            text: root.tile.name.to-uppercase();
+            color: Theme.mute;
+            font-size: Theme.text-label;
+            font-weight: 800;
+            font-family: Theme.font-family;
+            // Whole names, broken at the space: never cut, never mid-word.
+            wrap: word-wrap;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        HorizontalLayout {
+            x: 1px;
+            y: parent.height - 14px;
+            spacing: 1px;
+            alignment: start;
+            for k in root.tile.kinds: Pip {
+                kind: k;
+                size: 13px;
+            }
+        }
+        Rectangle {
+            border-width: root.current ? 3px : 1px;
+            border-color: root.current ? Theme.blue : hit.hover ? Theme.mute : Theme.smoke;
+            animate border-color { duration: Theme.fast; easing: Theme.ease; }
         }
     }
-    Rectangle {
-        border-width: root.current ? 3px : 1px;
-        border-color: root.current ? Theme.blue : touch.has-hover ? Theme.mute : Theme.smoke;
-        animate border-color { duration: Theme.fast; easing: Theme.ease; }
-    }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
+    hit := Hit {
+        group: 2;
+        index: root.index;
+        count: root.count;
+        cols: root.cols;
+        activated => {
             root.clicked();
         }
     }
@@ -100,20 +118,39 @@ component ModLine inherits Rectangle {
     in property <bool> compact;
     // Short window: lower rows, so more of them show.
     in property <bool> short;
+    // Place in the list (`cols` to a row), for the arrow keys.
+    in property <int> count;
+    in property <int> cols;
     callback toggle;
     callback update;
     callback put-first;
     callback open;
+    // The second line: what needs doing, else the hero, else On / Off.
+    property <string> line2: root.entry.choose ? @tr("New files on GameBanana: pick yours.")
+        : root.entry.update ? @tr("A new version is on GameBanana.")
+        : root.entry.beaten-by != "" ? @tr("Partly hidden by {}", root.entry.beaten-by)
+        : root.entry.beats != "" ? @tr("Takes over part of {}", root.entry.beats)
+        : root.show-hero ? (root.entry.hero != "" ? root.entry.hero : @tr("No hero"))
+        : root.entry.enabled ? @tr("On") : @tr("Off");
+    accessible-role: list-item;
+    accessible-label: root.entry.name + ", " + (root.entry.enabled ? @tr("On") : @tr("Off"));
+    accessible-description: root.line2;
+    accessible-action-default => {
+        hit.press();
+    }
     height: root.short ? 62px : 74px;
 
     Tilt {
         angle: Theme.tilt-bar;
-        paint: touch.has-hover ? Theme.ash : Theme.char;
+        paint: hit.hover ? Theme.ash : Theme.char;
         animate paint { duration: Theme.fast; easing: Theme.ease; }
     }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => {
+    hit := Hit {
+        group: 7;
+        index: root.index;
+        count: root.count;
+        cols: root.cols;
+        activated => {
             root.open();
         }
     }
@@ -157,6 +194,7 @@ component ModLine inherits Rectangle {
             HorizontalLayout {
                 spacing: Theme.space-s;
                 Text {
+                    accessible-role: none;
                     text: root.entry.name.to-uppercase();
                     color: root.entry.enabled ? Theme.cream : Theme.mute;
                     font-size: Theme.text-lede;
@@ -166,6 +204,7 @@ component ModLine inherits Rectangle {
                     animate color { duration: Theme.base; easing: Theme.ease; }
                 }
                 if !root.compact: Text {
+                    accessible-role: none;
                     text: Kinds.one(root.entry.kind).to-uppercase();
                     color: Kinds.color(root.entry.kind);
                     font-size: Theme.text-label;
@@ -178,13 +217,8 @@ component ModLine inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
             Text {
-                property <string> where: root.entry.hero != "" ? root.entry.hero : @tr("No hero");
-                text: root.entry.choose ? @tr("New files on GameBanana: pick yours.")
-                    : root.entry.update ? @tr("A new version is on GameBanana.")
-                    : root.entry.beaten-by != "" ? @tr("Partly hidden by {}", root.entry.beaten-by)
-                    : root.entry.beats != "" ? @tr("Takes over part of {}", root.entry.beats)
-                    : root.show-hero ? where
-                    : root.entry.enabled ? @tr("On") : @tr("Off");
+                accessible-role: none;
+                text: root.line2;
                 color: root.entry.update ? Theme.yellow
                     : root.entry.beaten-by != "" ? Theme.ember : Theme.mute;
                 font-size: Theme.text-body;
@@ -195,6 +229,7 @@ component ModLine inherits Rectangle {
         if root.entry.update: ActionButton {
             y: (parent.height - self.height) / 2;
             label: root.entry.choose ? @tr("Choose a new version") : @tr("Update");
+            spoken: root.entry.choose ? @tr("Choose a new version of {}", root.entry.name) : @tr("Update {}", root.entry.name);
             icon: @image-url("icons/refresh.svg");
             primary: true;
             pose: root.index;
@@ -206,7 +241,7 @@ component ModLine inherits Rectangle {
             y: (parent.height - self.height) / 2;
             // Narrow list: the arrow alone, so the name keeps its room.
             label: root.compact ? "" : @tr("Put first");
-            spoken: @tr("Put first");
+            spoken: @tr("Put {} first", root.entry.name);
             pose: root.index + 2;
             icon: root.compact ? @image-url("icons/first.svg") : @image-url("");
             clicked => {
@@ -216,6 +251,7 @@ component ModLine inherits Rectangle {
         Switch {
             y: (parent.height - self.height) / 2;
             pose: root.index + 4;
+            spoken: root.entry.name;
             checked: root.entry.enabled;
             toggled => {
                 root.toggle();
@@ -244,6 +280,7 @@ export component LibraryPage inherits Rectangle {
     in property <int> total;
     in property <int> updates-auto;
     in property <int> updates-choose;
+    in property <bool> checking;
     in property <bool> has-game: true;
     in property <bool> busy;
     in property <[TrashRow]> trash;
@@ -259,6 +296,7 @@ export component LibraryPage inherits Rectangle {
     callback open(string);
     callback find-more;
     callback update-all;
+    callback check-updates;
 
     property <bool> picked-hero: root.hero != "" && root.hero != "misc";
     property <string> hero-name: root.hero == "" ? @tr("All my mods")
@@ -300,7 +338,8 @@ export component LibraryPage inherits Rectangle {
                 Text {
                     text: @tr("Choose a hero").to-uppercase();
                     color: Theme.mute;
-                    font-size: Theme.text-section;
+                    // Whole in the narrowest panel, in French too.
+                    font-size: root.panel < 300px ? Theme.text-lede : Theme.text-section;
                     font-weight: 900;
                     font-family: Theme.font-family;
                 }
@@ -311,6 +350,9 @@ export component LibraryPage inherits Rectangle {
                         y: 4px + floor(i / root.cols) * 52px;
                         tile: h;
                         current: root.hero == h.key;
+                        index: i;
+                        count: root.heroes.length;
+                        cols: root.cols;
                         clicked => {
                             root.filter("hero", h.key);
                         }
@@ -323,6 +365,10 @@ export component LibraryPage inherits Rectangle {
                         tint: Theme.blue;
                         label: @tr("All heroes");
                         count: "" + root.all-count;
+                        group: 3;
+                        index: 0;
+                        total: 2;
+                        cols: 1;
                         current: root.hero == "";
                         clicked => {
                             root.filter("hero", "");
@@ -333,6 +379,10 @@ export component LibraryPage inherits Rectangle {
                         pose: 2;
                         tint: Theme.blue;
                         label: @tr("No hero");
+                        group: 3;
+                        index: 1;
+                        total: 2;
+                        cols: 1;
                         current: root.hero == "misc";
                         clicked => {
                             root.filter("hero", "misc");
@@ -383,27 +433,40 @@ export component LibraryPage inherits Rectangle {
                         root.browse-file();
                     }
                 }
+                ActionButton {
+                    label: root.checking ? @tr("Checking…") : root.compact || root.list-room < 760px ? "" : @tr("Check for updates");
+                    spoken: root.checking ? @tr("Checking…") : @tr("Check for updates");
+                    icon: @image-url("icons/refresh.svg");
+                    pose: 1;
+                    active: !root.checking;
+                    clicked => {
+                        root.check-updates();
+                    }
+                }
             }
             if root.trash.length > 0: HorizontalLayout {
                 alignment: end;
                 Rectangle {
+                    accessible-role: button;
+                    accessible-label: @tr("Trash ({})", root.trash.length);
+                    accessible-action-default => {
+                        trash-hit.press();
+                    }
                     width: trash-link.preferred-width + 12px;
                     height: 22px;
                     trash-link := Text {
+                        accessible-role: none;
                         x: 6px;
                         height: parent.height;
                         text: @tr("Trash ({})", root.trash.length);
-                        color: trash-touch.has-hover ? Theme.cream : Theme.link;
+                        color: trash-hit.hover ? Theme.cream : Theme.link;
                         font-size: Theme.text-label;
                         font-weight: 800;
                         font-family: Theme.font-family;
                         vertical-alignment: center;
-                        accessible-role: button;
-                        accessible-label: @tr("Trash");
                     }
-                    trash-touch := TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => {
+                    trash-hit := Hit {
+                        activated => {
                             root.open-trash();
                         }
                     }
@@ -481,9 +544,19 @@ export component LibraryPage inherits Rectangle {
             Rectangle {
                 min-width: 0px;
                 height: filters.preferred-height;
-                clip: true;
-            filters := VerticalLayout {
-                spacing: Theme.space-s;
+                // Clips to the column, 4 px wider each side so a focus ring shows whole.
+                Rectangle {
+                    x: -4px;
+                    y: -4px;
+                    width: parent.width + 8px;
+                    height: parent.height + 8px;
+                    clip: true;
+                filters := VerticalLayout {
+                    x: 4px;
+                    y: 4px;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    spacing: Theme.space-s;
                 // Type filters: one row when it fits, else two, and icons
                 // alone only when even two rows of names would not fit.
                 HorizontalLayout {
@@ -491,6 +564,9 @@ export component LibraryPage inherits Rectangle {
                     alignment: start;
                     for k[i] in root.split-kinds ? Kinds.all-first : Kinds.all: Chip {
                         pose: i;
+                        group: 4;
+                        index: i;
+                        total: root.split-kinds ? 4 : 7;
                         count: root.tags.length > i ? "" + root.tags[i].n : "";
                         label: root.compact ? "" : Kinds.name(k);
                         tip: Kinds.name(k);
@@ -509,6 +585,9 @@ export component LibraryPage inherits Rectangle {
                     alignment: start;
                     for k[j] in Kinds.all-rest: Chip {
                         pose: j + 3;
+                        group: 5;
+                        index: j;
+                        total: 3;
                         count: root.tags.length > j + 4 ? "" + root.tags[j + 4].n : "";
                         label: root.compact ? "" : Kinds.name(k);
                         tip: Kinds.name(k);
@@ -532,6 +611,9 @@ export component LibraryPage inherits Rectangle {
                         { id: "check", label: @tr("To check") },
                     ]: Chip {
                         pose: i + 1;
+                        group: 6;
+                        index: i;
+                        total: 4;
                         label: s.label;
                         count: root.counts[i];
                         current: root.status == s.id;
@@ -541,16 +623,27 @@ export component LibraryPage inherits Rectangle {
                         }
                     }
                 }
-            }
+                }
+                }
             }
 
+            // The scroll area is 4 px bigger each side than the list (the rows' focus rings).
+            Rectangle {
+                vertical-stretch: 1;
             SmoothFlick {
-                content-height: list.preferred-height;
+                x: -4px;
+                y: -4px;
+                width: parent.width + 8px;
+                height: parent.height + 8px;
+                bleed: 4px;
+                content-height: list.preferred-height + 8px;
                 list := VerticalLayout {
                     alignment: start;
                     spacing: Theme.space-s;
                     // Two columns of rows on a wide list, one otherwise.
                     Rectangle {
+                        accessible-role: AccessibleRole.list;
+                        accessible-label: root.hero-name;
                         property <int> cols: root.row-cols;
                         property <length> row-h: root.short ? 62px : 74px;
                         height: ceil(root.rows.length / self.cols) * (self.row-h + Theme.space-s);
@@ -560,6 +653,8 @@ export component LibraryPage inherits Rectangle {
                         width: (parent.width - (parent.cols - 1) * Theme.space-s) / parent.cols;
                         entry: row;
                         index: i;
+                        count: root.rows.length;
+                        cols: root.row-cols;
                         show-hero: !root.picked-hero;
                         compact: root.compact-rows;
                         short: root.short;
@@ -600,6 +695,7 @@ export component LibraryPage inherits Rectangle {
                         }
                     }
                 }
+            }
             }
         }
     }

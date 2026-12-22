@@ -102,6 +102,13 @@ fn excerpt_of(contents: &str) -> String {
         } else if let Some(n) = close().filter(|&n| {
             (chars[i] == '[' && is_tag(&inner(n))) || (chars[i] == '{' && is_placeholder(&inner(n)))
         }) {
+            // A paragraph or a list item ends a line: its words must not touch the next ones.
+            if matches!(
+                inner(n).trim_start_matches('/'),
+                "p" | "br" | "li" | "list" | "h1" | "h2" | "h3"
+            ) {
+                space = !out.is_empty();
+            }
             i += n + 1;
             continue;
         } else {
@@ -254,6 +261,10 @@ mod tests {
             body,
         )]));
         assert_eq!(items[0].excerpt, "Hello [ General ] world");
+        assert_eq!(
+            excerpt_of("[p]Hotfix:[/p][p]- [b]Wi[/b]ngs[/p]"),
+            "Hotfix: - Wings"
+        );
         let long = format!("[p]{}[/p]", "é".repeat(500));
         let items = parse(&feed(&[post(
             "steam_community_announcements",

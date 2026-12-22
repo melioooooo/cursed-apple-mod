@@ -1,6 +1,6 @@
 # Cursed Apple's Mods
 
-A light mod manager for **Deadlock**, on Windows and Linux. Native (Rust + Slint), no embedded browser, under 40 MB of RAM in a window (about 39 MB RSS measured on Linux). **Early version.**
+A light mod manager for **Deadlock**, on Windows and Linux. Native (Rust + Slint), no embedded browser, under 40 MB of RAM in a window (33–39 MB RSS measured on Linux for Home, My mods and Store). **Early version.**
 
 **[Download the latest release](https://github.com/melioooooo/cursed-apple-mod/releases/latest)** · [En français](#en-français)
 
@@ -10,6 +10,7 @@ A light mod manager for **Deadlock**, on Windows and Linux. Native (Rust + Slint
 - **FPS** — five levels of our own plus community configs, each explained before you apply it.
 - **Share** — save your setup to a small `.cursed` file, or load a friend's and get it as a new profile.
 - **Profiles** — keep several setups (enabled mods and their order) and switch from the sidebar.
+- **Window** — remembers its size and place, and comes back on screen when a display changes.
 - **Trash** — removed mods stay 7 days and can be restored.
 
 English and French.
@@ -56,6 +57,10 @@ Versions up to v0.2.3 only showed a link to GitHub: install the first version wi
 
 There is no shortcut for Play.
 
+## Window
+
+At the next launch the app opens at the size and place you left it. If that screen is gone or smaller, the window is moved or shrunk to fit the screens that exist now; it never goes below 860 × 480. Windows and X11 remember the place too; under Wayland the compositor places windows, so only the size is restored.
+
 ## 1-click install from GameBanana
 
 The app opens `cursed-apple-mod:` links: it registers itself for them on its first launch (Linux: the menu entry; Windows: your user's registry). A link of GameBanana's 1-click shape, `cursed-apple-mod:https://gamebanana.com/mmdl/<file>,Mod,<mod>`, opens the mod in the Store and installs that file, in the window already open if there is one. GameBanana shows the button once the app is registered as a Deadlock mod manager there.
@@ -70,6 +75,8 @@ It only talks to GameBanana, and to GitHub: once per launch to see whether a new
 
 **Undo everything:** disable your mods in the app, then in Steam use *Verify integrity of game files* to get a clean `gameinfo.gi`, and uninstall the app (Linux: `cursed-apple-mod-uninstall`; Windows: *Settings → Apps*). Uninstalling keeps your mods and settings; delete the app's two folders yourself, or run `cursed-apple-mod-uninstall --purge` on Linux, to remove them too.
 
+**Security:** see [SECURITY.md](SECURITY.md) to report a vulnerability privately. The binaries are not code-signed, and app updates trust the SHA-256 checksums published with the same GitHub release.
+
 ## After a Deadlock update
 
 For the maintainer. The app reads `compat.json` on master (the last Deadlock build someone checked) and warns players whose installed build is newer. Play a match with mods on the new build (*Settings* shows the build number), then edit `tested_build` in `compat.json` on GitHub. No release needed.
@@ -78,9 +85,9 @@ For the maintainer. The app reads `compat.json` on master (the last Deadlock bui
 
     cargo run --release
 
-Linux needs the fontconfig and xkbcommon development packages (Fedora: `fontconfig-devel libxkbcommon-devel`; Debian/Ubuntu: `libfontconfig1-dev libxkbcommon-dev`; Arch: `fontconfig libxkbcommon`). The default renderer is software to keep memory low; `SLINT_BACKEND=winit-femtovg` opts into GPU rendering.
+The toolchain is pinned in `rust-toolchain.toml` (Rust 1.100.1 with rustfmt and clippy). Linux needs the fontconfig and xkbcommon development packages (Fedora: `fontconfig-devel libxkbcommon-devel`; Debian/Ubuntu: `libfontconfig1-dev libxkbcommon-dev`; Arch: `fontconfig libxkbcommon`). The default renderer is software to keep memory low; `SLINT_BACKEND=winit-femtovg` opts into GPU rendering.
 
-The release installers are built by the CI: `packaging/make-linux-installer.sh <binary> <version> <output.run>` makes the Linux installer, and Inno Setup 6 with `packaging/cursed-apple-mod.iss` makes the Windows one (see `.github/workflows/ci.yml`). The app icon comes from `packaging/cursed-apple-mod.svg` (identical to `ui/brand/icon.png`, the in-window icon); `packaging/make-windows-icon.sh` rebuilds `packaging/cursed-apple-mod-icon.obj` from the `.ico`, which `build.rs` links into the Windows binary so Explorer, shortcuts and the taskbar show it too.
+CI runs `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` and `cargo audit` on Linux, then builds and tests the Windows and Linux installers. The release installers are built by the CI: `packaging/make-linux-installer.sh <binary> <version> <output.run>` makes the Linux installer, and Inno Setup 6 with `packaging/cursed-apple-mod.iss` makes the Windows one (see `.github/workflows/ci.yml`). The app icon comes from `packaging/cursed-apple-mod.svg` (identical to `ui/brand/icon.png`, the in-window icon); `packaging/make-windows-icon.sh` rebuilds `packaging/cursed-apple-mod-icon.obj` from the `.ico`, which `build.rs` links into the Windows binary so Explorer, shortcuts and the taskbar show it too.
 
 ## Licences
 
@@ -92,7 +99,7 @@ Deadlock, its fonts and its hero art belong to Valve. The app reads them from th
 
 ## En français
 
-Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ 40 Mo de RAM en fenêtre (à peu près 39 Mo RSS mesurés sous Linux). **Encore jeune : signale les bugs dans les issues GitHub.**
+Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ 40 Mo de RAM en fenêtre (33 à 39 Mo RSS mesurés sous Linux pour l'Accueil, Mes mods et la Boutique). **Encore jeune : signale les bugs dans les issues GitHub.**
 
 **[Télécharger la dernière version](https://github.com/melioooooo/cursed-apple-mod/releases/latest)**
 
@@ -114,5 +121,9 @@ Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ
 **Quoi de neuf** : après une mise à jour de l'appli, le premier lancement affiche une fois les notes de version (rien au tout premier lancement ni hors ligne).
 
 **Images et polices** : au premier lancement avec Deadlock installé, l'appli importe automatiquement les portraits des héros et les polices du jeu dans son dossier de données (`assets/`) ; rien n'est livré avec l'appli.
+
+**Fenêtre** : l'appli se rouvre à la taille et à la place où tu l'as laissée. Si l'écran a disparu ou rétréci, la fenêtre est remise dedans (minimum 860 × 480). Sous Wayland, c'est le compositeur qui place les fenêtres : seule la taille est restaurée.
+
+**Sécurité** : voir [SECURITY.md](SECURITY.md) pour signaler une faille en privé. Les binaires ne sont pas signés et la mise à jour de l'appli fait confiance aux empreintes SHA-256 publiées avec la même release GitHub.
 
 **Tout annuler :** désactive tes mods dans l'appli, lance *Vérifier l'intégrité des fichiers du jeu* dans Steam, puis désinstalle l'appli (Linux : `cursed-apple-mod-uninstall` ; Windows : *Paramètres → Applications*). La désinstallation garde tes mods et tes réglages ; supprime toi-même les deux dossiers de l'appli (voir plus haut), ou lance `cursed-apple-mod-uninstall --purge` sous Linux, pour les effacer aussi.

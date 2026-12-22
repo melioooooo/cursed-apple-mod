@@ -1,6 +1,6 @@
 # Cursed Apple's Mods — où on en est
 
-Mis à jour le 2026-12-19. Branche de travail : `feat/mod-updates-and-tilt` (5 tâches sur 13 faites, reprise à la tâche 6 : voir [`docs/superpowers/handoff.md`](superpowers/handoff.md)). La **v0.3.3** est commitée sur `master` mais ni taguée ni publiée (`docs/releases/v0.3.3.md`). Dernière release publiée : **`v0.3.2`** (correctifs Boutique, « Sans mods », Quoi de neuf ; voir `docs/releases/v0.3.2.md`). Avant : **`v0.3.1`** (tag sur `ff7dbbd`, CI `50110735869` verte, fichiers vérifiés) : corrections P1 de l'audit (fichiers corrompus, i18n, mise en page, CI, plafonds) ; détail dans le handoff et `docs/releases/v0.3.1.md`. **Audit et liste de fonctionnalités : [`docs/AUDIT-2026-12-17.md`](AUDIT-2026-12-17.md).**
+Mis à jour le 2026-12-21. Branche de travail : `master` (**les 13 tâches du plan du 19/12 sont faites** ; état et reprise dans [`docs/superpowers/handoff.md`](superpowers/handoff.md)). La **v0.3.4 est publiée** le 21/12/2026 (tag `v0.3.4` sur `c1672a1`, CI `50822754561` verte : audit, builds Linux et Windows, installeurs, release ; 4 fichiers + `SHA256SUMS` + notes en français ; bouton « Vérifier les mises à jour » sur Mes mods). Avant : **`v0.3.3`** (tag `v0.3.3` sur `e313656`, CI `50812261934` verte : les 13 tâches du plan, notes en français). Auparavant : **`v0.3.2`** (correctifs Boutique, « Sans mods », Quoi de neuf ; voir `docs/releases/v0.3.2.md`). Avant : **`v0.3.1`** (tag sur `ff7dbbd`, CI `50110735869` verte, fichiers vérifiés) : corrections P1 de l'audit (fichiers corrompus, i18n, mise en page, CI, plafonds) ; détail dans le handoff et `docs/releases/v0.3.1.md`. **Audit et liste de fonctionnalités : [`docs/AUDIT-2026-12-17.md`](AUDIT-2026-12-17.md).**
 
 ## Le projet en bref
 
@@ -21,6 +21,15 @@ Documents complets :
 - Design initial : [`docs/superpowers/specs/2026-12-08-cursed-apple-mod-design.md`](superpowers/specs/2026-12-08-cursed-apple-mod-design.md)
 - Plan initial (17 étapes) : [`docs/superpowers/plans/2026-12-08-cursed-apple-mod-v1.md`](superpowers/plans/2026-12-08-cursed-apple-mod-v1.md)
 - Refonte UI/UX : [`docs/superpowers/specs/2026-12-15-ui-ux-revamp-design.md`](superpowers/specs/2026-12-15-ui-ux-revamp-design.md) et [`docs/superpowers/plans/2026-12-15-ui-ux-revamp.md`](superpowers/plans/2026-12-15-ui-ux-revamp.md)
+
+## État réel au 2026-12-21
+
+- **v0.3.5 publiée le 22/12** : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.5 (tag `v0.3.5` sur `868365a`, CI `50932132568` verte ; 4 fichiers + `SHA256SUMS`). Boutique en panneau, mods sensibles voilés, vérification par mod, Accueil par urgence, logo Geist Mono Bold. 302 tests passés, 14 ignorés.
+- **v0.3.4 publiée le 21/12** : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.4 (tag `v0.3.4` sur `c1672a1`, CI `50822754561` verte ; 4 fichiers + `SHA256SUMS`). Sur Mes mods, bouton « Vérifier les mises à jour » (`e7f9699`) : relance le contrôle GameBanana des mods installés sans télécharger, ouvre le panneau des mises à jour s'il y en a, sinon indique à jour / vérification partielle / rien à vérifier ; une page illisible garde la mise à jour déjà connue. 294 tests passés, 14 ignorés.
+- **v0.3.3 publiée le 21/12** : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.3 (tag `v0.3.3` sur `e313656`, CI `50812261934` verte ; 4 fichiers + `SHA256SUMS`). Branche `feat/mod-updates-and-tilt` fusionnée dans `master` (avance rapide). Les notes françaises incluent les 13 tâches.
+- **Plan `2026-12-19-mod-updates-and-tilt.md` : tâches 1 à 13 faites et commitées** sur `feat/mod-updates-and-tilt`. En bref : encart de mise à jour au lancement, boutons et onglets inclinés, avertissement de build Deadlock non testé, titres de page, Accueil vivant, placement des `pakNN` journalisé et réparé (fini les fichiers tronqués ou orphelins après une coupure), mods jamais perdus (corbeille, restauration, `library.json` illisible), import `.cursed` confirmé et borné, design system unique, mise en page adaptée à toutes les tailles, clavier et lecteur d'écran, puis tâche 13 d'hygiène.
+- **Tâche 13 (`chore: upkeep after the audit`)** : fenêtre mémorisée (taille logique + position physique dans `settings.json`, `WindowPlace::fit` la remet à l'écran si l'écran a disparu ou rétréci, minimum 860 × 480 ; sous Wayland le compositeur place la fenêtre, `CURSED_SIZE` n'est pas enregistré et a priorité) ; `wire()` de `main.rs` découpé en une fonction par page et par coquille (`wire_home`, `wire_library`, `wire_cfg`, `wire_settings`, `wire_shell`, `wire_share`, `wire_onboarding`), `store.rs` découpé en `store/{page,sheet,downloads}.rs` (code déplacé, tests répartis) ; `SECURITY.md`, `rust-toolchain.toml` (Rust 1.100.1, rustfmt + clippy), job CI `audit` (`cargo audit` avec action épinglée par SHA) ; README, STATUS et handoff à jour ; point 8 de la tâche 6 : les numéros d'emplacement ne montent plus sans fin (compaction quand un réordonnancement dépasse l'ancien maximum ou 99, test `put_first_keeps_slots_compact`), la limite des orphelins antérieurs à `slot_meta` reste telle quelle (un fichier d'un mod disparu n'est pas distinguable d'un fichier étranger : on ne le supprime pas).
+- **Vérifications** : `cargo fmt --check`, `cargo clippy --all-targets --locked -- -D warnings`, `cargo test --locked` propres (292 passés, 14 ignorés) ; `cargo audit` (0.23.0) : aucune vulnérabilité, 8 avertissements « unmaintained/yanked » dans des dépendances transitives. Binaire Linux release : 20,5 Mo. Rien d'essayé sous Windows ni dans le vrai Deadlock depuis la tâche 12 ; la fenêtre mémorisée n'a pas été vue à l'écran (seulement `WindowPlace::fit` testé).
 
 ## État réel au 2026-12-16
 
@@ -68,7 +77,17 @@ Reste à faire pour cette étape : essai de l'installeur Windows sur une vraie m
 
 ## Mesures RAM
 
-Binaire release, Fedora X11, rendu logiciel, fenêtre **1200×800**, `smaps_rollup` (kB Linux ; Mo = /1024).
+**21/12/2026 — build release local, 1200×800, rendu logiciel, X11 (`env -u WAYLAND_DISPLAY`), `smaps_rollup`, 3 lancements, faux jeu + profil à 3 mods, mêmes fixtures pour les deux builds.** Accueil et Mes mods lus à 6 s, Boutique à 10 s (chargement réseau des miniatures).
+
+| Page | v0.3.2 (e850f41) | `feat/mod-updates-and-tilt` du 21/12 (tâche 13 incluse) | Écart |
+|---|---|---|---|
+| Accueil | 35,8–36,0 Mo RSS (35840–36040 kB ; ~30,0 Mo PSS) | **35,3–35,7 Mo RSS** (35296–35736 kB ; ~30,0 Mo PSS) | −0,2 Mo |
+| Mes mods | 37,6–37,7 Mo RSS (37656–37700 kB ; ~32,3 Mo PSS) | **33,9–34,2 Mo RSS** (33908–34220 kB ; ~28,8 Mo PSS) | −3,6 Mo |
+| Boutique | 42,2–42,4 Mo RSS (42284–42436 kB ; ~37,0 Mo PSS) | **39,5–39,7 Mo RSS** (39500–39716 kB ; ~34,4 Mo PSS) | −2,7 Mo |
+
+La cible ≤ ~50 Mo est tenue partout, avec plus de 10 Mo de marge au pire (Boutique).
+
+Mesures antérieures (contexte) : binaire release, Fedora X11, rendu logiciel, fenêtre **1200×800**, `smaps_rollup` (kB Linux ; Mo = /1024).
 
 | Moment | Avant refonte (STATUS 2026-12-10) | Après refonte (2026-12-16) |
 |---|---|---|
@@ -95,18 +114,42 @@ La cible **≤ ~50 Mo RSS** est tenue en fenêtre, avec ~11 Mo de marge. Le rend
 - **Quoi de neuf** : `Settings.last_seen: Option<String>` est toujours enregistré au lancement avec la version courante ; `should_show` n'affiche que si une version plus récente a été vue et que ce n'est pas un premier lancement ; `notes` lit le corps de la release GitHub `v{version}` et `plain_notes` simplifie le Markdown (titres sans `#`, listes en `•`) ; hors ligne, rien. Les notes ne s'affichent pas pour une mise à jour depuis une version qui ne retenait pas `last_seen`.
 - **DA « La planque »** (plan `2026-12-15-da-planque.md`, commits D1–D6) : jetons charbon/crème/bleu/jaune/braise/cyan, formes inclinées en `Path` (le texte reste droit), titres sur étiquette papier déchirée, couleurs et pictos par type de mod (nouveau type « Modèles »), barre latérale 236 ↔ 84 px, Accueil avec loadout en captures, Mes mods en choix du héros, Boutique « Le comptoir » avec rails de type, fiche de mod par-dessus la fenêtre floutée, polices du jeu lues dans l'installation.
 - **Animations** : `Reveal` 300 ms `ease-out` sur chaque changement de page (Accueil inclus) ; survol des cartes : bord animé 140 ms et soulèvement de 3 px 160 ms (Accueil et Boutique) ; interrupteurs : position/peinture/fond animés ; barres de progression : largeur animée 200–220 ms `ease-out` ; `NoticeBar` : hauteur animée 200 ms. Toutes dans 120–360 ms, aucune boucle au repos.
-- **Rails de la Boutique** : le composant `CrumpledPaper` (`ui/widgets.slint`) dessine des morceaux de papier froissé en `Path` (bord irrégulier, ombre, facettes claires/sombres, pliage en bas, miroir selon l'index) ; l'icône reste droite et centrée, la hauteur, la largeur, la position et l'opacité s'animent en 160–220 ms.
+- **Rails de la Boutique** : onglets inclinés comme ceux de la barre latérale (`Tilt`, une pose par onglet), `ash` au repos avec l'icône à la couleur du type, `smoke-lit` et à plat au survol, couleur du type et icône noire quand il est ouvert (plus haut) ; appui 1 px plus bas, rien d'autre ne bouge. Les tuiles s'éclaircissent et se bordent de noir au survol, sans ombre ni soulèvement. (`CrumpledPaper` et ses couleurs `paper-shadow/light/fold` sont supprimés.)
+- **Mods sensibles** : `_sInitialVisibility` de GameBanana (« show », « warn », « hide », présent dans les listes, la recherche et la fiche) ; « warn » et « hide » voilent les images (`images::veil` : réduite à 6 px de large puis agrandie et assombrie, les vrais pixels ne s'affichent jamais) dans la grille, la fiche et « Tout juste sortis » de l'Accueil. Sur la fiche, « Afficher quand même » lève le voile pour ce mod jusqu'à la fermeture de l'appli. Réglages, « Flouter les mods sensibles » (`show_sensitive`, faux par défaut).
 - **Images et polices** : au démarrage (ou dès qu'un dossier de jeu est choisi), les 4 fichiers de police utiles (Reaver regular/semibold/bold, VALVE Pulp bold) et les cartes de héros (`_card_psd.vtex_c` → PNG) sont copiés dans `data/assets/fonts/` et `data/assets/heroes/` ; les lancements suivants lisent ces copies, même sans dossier de jeu résolu. Un tampon `.source` invalide le cache quand le `pak01_dir.vpk` change. Aucun fichier Valve n'est versionné ni livré.
 - **Réglages** : chemins de données et de cache rangés dans un bloc « Avancé » replié ; dossier du jeu, langue, version, journal restent visibles.
 
-## Vérifications restantes
+## Vérifications restantes — checklist de l'utilisateur (vrai Windows, vrai jeu)
 
-- Installeur Windows jamais lancé sur une vraie machine (seulement la CI : installation silencieuse, `--version`, registre, désinstallation) ; icône et raccourcis à regarder à l'œil.
-- Mise à jour réelle depuis la fenêtre (téléchargement GitHub, remplacement, relance, « Quoi de neuf ») non encore vue : le flux a été validé avec un faux serveur ; il faut une release plus récente que la version installée (ou un tag de test).
+Rien de ce qui suit n'a été vu par une personne sur une vraie machine Windows ni dans le vrai Deadlock depuis les tâches 6 à 13 ; la CI ne compile et n'installe que sous Windows (installation silencieuse, `--version`, registre, icône, désinstallation). À cocher au fur et à mesure :
+
+**Vrai Windows (machine ou VM avec Deadlock installé)**
+- [ ] Lancer `cursed-apple-mod-setup-windows-x86_64.exe` : SmartScreen, installation par utilisateur (pas d'admin), raccourci menu Démarrer, raccourci bureau optionnel, icône dans le menu, le bureau et la barre des tâches, entrée dans *Paramètres → Applications*.
+- [ ] Premier lancement : détection Steam/Deadlock (chemins avec espaces), import des portraits et polices dans `%LOCALAPPDATA%\cursed-apple-mod\`, onboarding, bascule FR/EN, dossier du jeu choisi à la main via le sélecteur PowerShell.
+- [ ] Ajouter un `.vpk` et une archive depuis le PC (sélecteur PowerShell lisible, pas caché derrière la fenêtre) ; enregistrer un `.cursed` (*Enregistrer sous*) et en charger un ; manette/lecteur d'écran Windows (Narrateur) au clavier.
+- [ ] Lecture d'un aperçu sonore (MediaPlayer Windows) ; ouvrir le journal et un lien externe depuis Réglages (`rundll32`/`explorer`, chemins et URL avec `&` ou espaces).
+- [ ] Lien `cursed-apple-mod:` depuis un navigateur : première confirmation, mod ouvert dans la fenêtre déjà ouverte, rien d'installé sans accord ; protocole enregistré et retiré proprement à la désinstallation.
+- [ ] Installer, activer, réordonner (« Passer devant »), changer de profil, mettre à jour, supprimer puis restaurer depuis la corbeille (noms de fichiers avec espaces/accents) ; vérifier `game/citadel/addons/` et `gameinfo.gi` (copie `.cursed-backup`).
+- [ ] Taille et position de la fenêtre mémorisées après fermeture/réouverture ; écran débranché ou résolution changée → fenêtre ramenée dedans ; échelle Windows 125 %, 150 %, 200 % ; multi-écrans et coordonnées négatives ; plein écran 1920 × 1080 (RAM à revérifier).
+- [ ] Désinstaller : données et mods conservés ; réinstaller et retrouver ses mods.
+- [ ] Mise à jour réelle depuis la fenêtre (nécessite une release plus récente que la version installée) : téléchargement, SHA-256, remplacement, relance, « Quoi de neuf ».
+- [ ] Faire un essai avec Deadlock lancé : toute action sur les mods est refusée pendant que le jeu tourne (`tasklist`), reprise à la fermeture.
+
+**Vrai Deadlock (Linux et Windows)**
+- [ ] Lancer le jeu par **Jouer** avec des mods (skin, audio, interface, modèle, plusieurs fichiers) : les mods sont visibles en partie, le loadout/les sons/le HUD correspondent.
+- [ ] « Sans mods » : le jeu démarre sans mods, puis les mods sont remis au retour (vérifier `addons/` et le relancement Steam).
+- [ ] Crans et configs FPS : appliquer chaque niveau et une config communautaire, vérifier `gameinfo.gi` (bloc `ConVars`, commentaires d'origine restaurés) et l'effet en jeu ; « Réparer » et « Jouer » remettent les réglages.
+- [ ] Mise à jour du jeu par Steam : avertissement de nouveau build (non testé), `gameinfo.gi` réappliqué, mods toujours chargés ; vérifier la notice `Steam met à jour` et la restauration après mise à jour.
+- [ ] Deux mods qui partagent des fichiers : l'avertissement de conflit s'affiche, « Passer devant » change bien le gagnant.
+- [ ] Disque plein ou coupure pendant une copie (deux disques si possible) : pas de `pakNN` tronqué dans `addons/`, reprise au lancement suivant.
+- [ ] Compte rendu : noter la version testée, Windows/SteamOS, X11/Wayland, et joindre `cursed-apple-mod.log` en cas de souci.
+
+**Autres points connus**
 - v0.2.3 et avant ne savent pas se mettre à jour seules : la v0.3.0 s'installe une fois avec l'installeur.
-- Deadlock est installé sur la machine de dev : les 44 portraits de héros et les 4 polices du jeu ont été importés et vérifiés (`assets::tests::real`, captures Mes mods / Boutique avec les vrais visuels). Restent à confirmer sur une machine de test : le flou derrière la fiche, les crans et configs FPS en jeu, la comparaison du `gameinfo.gi` réel, la bascule FR sur session déverrouillée, et le lancement après téléchargement des binaires publiés dans la release v0.2.0 (Linux/Windows).
+- Deadlock est installé sur la machine de dev : les 44 portraits de héros et les 4 polices du jeu ont été importés et vérifiés (`assets::tests::real`, captures Mes mods / Boutique avec les vrais visuels). Restent à confirmer sur une machine de test : le flou derrière la fiche, les crans et configs FPS en jeu, la comparaison du `gameinfo.gi` réel, la bascule FR sur session déverrouillée.
 - Windows n'a jamais été essayé par une personne (dialogue de fichier, lecture audio, chemins) ; seuls les tests unitaires et la CI tournent.
 - RAM plein écran 1080p non remesurée après la refonte ; pics d'animation non mesurés.
+- Limite connue laissée telle quelle (tâche 6 point 8) : un `pakNN` placé par une version antérieure à `slot_meta` dont le mod n'existe plus dans `store/` ne peut pas être distingué d'un fichier étranger ; il reste dans `addons/` (seuls les orphelins dont le contenu correspond encore à un fichier de `store/` sont retirés quand `library.json` est illisible).
 
 ## Historique utile (2026-12-08 → 2026-12-14)
 

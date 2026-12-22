@@ -5,16 +5,17 @@ import { NewsItem } from "news.slint";
 import { PicTile } from "cards.slint";
 import { Palette } from "std-widgets.slint";
 export { Labels } from "widgets.slint";
-import { ActionButton, Hit, Message, Modal, Panel, Reveal, SmoothFlick, Tilt } from "widgets.slint";
+export { Motion } from "theme.slint";
+export { Focus } from "widgets.slint";
+import { ActionButton, Focus, Hit, Message, Modal, Panel, Reveal, Scroller, SmoothFlick, Tilt, Trap } from "widgets.slint";
 import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slint";
-import { StorePage, StoreCard, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
+import { StorePage, StoreCard, StoreSection, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
 import { SharePage, SharePreview } from "share.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 import { ModSheet } from "sheet.slint";
 import { UntestedPrompt, UpdatePrompt, UpdateRow } from "updates.slint";
-import { ScrollView } from "std-widgets.slint";
 
 
 component ProfileMenuRow inherits Rectangle {
@@ -22,8 +23,18 @@ component ProfileMenuRow inherits Rectangle {
     in property <bool> current: false;
     in property <bool> danger: false;
     in property <bool> enabled: true;
+    in property <int> index;
+    in property <int> count;
     callback clicked;
 
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => {
+        hit.press();
+    }
     height: 34px;
     Tilt {
         y: hit.down ? 1px : 0px;
@@ -31,6 +42,7 @@ component ProfileMenuRow inherits Rectangle {
         paint: root.current ? Theme.blue : hit.hover ? Theme.ash : transparent;
     }
     Text {
+        accessible-role: none;
         x: 10px;
         width: parent.width - 20px;
         height: parent.height;
@@ -46,7 +58,9 @@ component ProfileMenuRow inherits Rectangle {
     }
     hit := Hit {
         enabled: root.enabled;
-        spoken: root.label;
+        group: 20;
+        index: root.index;
+        count: root.count;
         activated => {
             root.clicked();
         }
@@ -63,6 +77,7 @@ component ProfileField inherits Rectangle {
     border-width: field.has-focus ? 2px : 1px;
     border-color: field.has-focus ? Theme.blue : Theme.smoke;
     if root.text == "": Text {
+        accessible-role: none;
         x: 12px;
         height: parent.height;
         text: root.placeholder;
@@ -72,6 +87,7 @@ component ProfileField inherits Rectangle {
         vertical-alignment: center;
     }
     field := TextInput {
+        accessible-label: root.placeholder;
         x: 12px;
         width: parent.width - 24px;
         height: parent.height;
@@ -86,6 +102,12 @@ component ProfileField inherits Rectangle {
         accepted => { root.accepted(field.text); }
     }
     init => { field.focus(); }
+    property <int> probe: Focus.probe;
+    changed probe => {
+        if (field.has-focus) {
+            Focus.holder = 0;
+        }
+    }
 }
 
 /// The profile menu, above the sidebar's profile selector.
@@ -112,23 +134,14 @@ component ProfileMenu inherits Rectangle {
     height: body.preferred-height;
     Panel { }
 
-    init => {
-        if (root.mode == 0) {
-            key.focus();
-        }
-    }
-
-    key := FocusScope {
+    Trap {
         x: 0;
         y: 0;
         width: parent.width;
         height: parent.height;
-        key-pressed(event) => {
-            if (event.text == Key.Escape) {
-                root.close();
-                return accept;
-            }
-            reject
+        layer: 1;
+        dismiss => {
+            root.close();
         }
         body := VerticalLayout {
             width: parent.width;
@@ -139,19 +152,27 @@ component ProfileMenu inherits Rectangle {
                 for name[i] in root.names: ProfileMenuRow {
                     label: name;
                     current: i == root.current;
+                    index: i;
+                    count: root.names.length + 3;
                     clicked => { root.pick(i); }
                 }
                 Rectangle { height: 1px; background: Theme.smoke; }
                 ProfileMenuRow {
                     label: @tr("New profile…");
+                    index: root.names.length;
+                    count: root.names.length + 3;
                     clicked => { root.set-mode(1); }
                 }
                 ProfileMenuRow {
                     label: @tr("Rename");
+                    index: root.names.length + 1;
+                    count: root.names.length + 3;
                     clicked => { root.set-mode(2); }
                 }
                 ProfileMenuRow {
                     label: @tr("Delete");
+                    index: root.names.length + 2;
+                    count: root.names.length + 3;
                     danger: true;
                     enabled: root.names.length > 1;
                     clicked => { root.set-mode(3); }
@@ -231,7 +252,6 @@ export component AppWindow inherits Window {
     in-out property <int> home-mod-count: 0;
     in-out property <string> home-fps-name;
     in-out property <[ProblemRow]> home-problems;
-    in-out property <bool> home-untested;
     in-out property <[PicTile]> home-loadout;
     in-out property <[PicTile]> home-fresh;
     in-out property <NewsItem> home-news-latest;
@@ -242,7 +262,12 @@ export component AppWindow inherits Window {
     callback open-news(string);
     // Home appears (true) or is left (false).
     callback home-shown(bool);
-    changed page => { root.home-shown(root.page == 0); }
+    changed page => {
+        root.home-shown(root.page == 0);
+        // The page that held the focus is gone.
+        Focus.picker = false;
+        Focus.settle();
+    }
     callback open-mod(string);
     callback home-refresh();
     callback play(bool);
@@ -263,7 +288,9 @@ export component AppWindow inherits Window {
     in-out property <int> update-count: 0;
     in-out property <int> updates-auto: 0;
     in-out property <int> updates-choose: 0;
+    in-out property <bool> updates-checking: false;
     callback update-all();
+    callback check-updates();
     in-out property <[UpdateRow]> update-rows;
     in-out property <bool> updates-open: false;
     // Play pressed with mods on and an untested Deadlock build.
@@ -274,6 +301,48 @@ export component AppWindow inherits Window {
     changed updates-open => { if (root.updates-open) { root.untested-open = false; } }
     changed whats-new => { if (root.whats-new != "") { root.untested-open = false; } }
     changed detail-open => { if (root.detail-open) { root.untested-open = false; } }
+    // The panels that are up, from the lowest: the profile menu or the Store's
+    // hero picker (1), trash (2), a mod sheet (3), What's new (4), updates (5),
+    // the untested-build question (6), the share preview (7), first launch (8),
+    // the unreadable library (9). `layer` of each Modal says its rank, and
+    // Focus.layer the highest one up, so Tab stays in it and a lost focus goes back to it.
+    property <bool> updates-shown: root.updates-open && !root.first-run && root.whats-new == "" && !root.detail-open;
+    property <bool> untested-shown: root.untested-open && !root.first-run && root.whats-new == "" && !root.updates-open && !root.detail-open;
+    property <int> top-layer: root.library-broken ? 9 : root.first-run ? 8 : root.share-preview-open ? 7
+        : root.untested-shown ? 6 : root.updates-shown ? 5 : root.whats-new != "" ? 4
+        : root.detail-open ? 3 : root.trash-open ? 2 : root.profile-menu || Focus.picker ? 1 : 0;
+    property <int> open-count: (root.library-broken ? 1 : 0) + (root.first-run ? 1 : 0) + (root.share-preview-open ? 1 : 0)
+        + (root.untested-shown ? 1 : 0) + (root.updates-shown ? 1 : 0) + (root.whats-new != "" ? 1 : 0)
+        + (root.detail-open ? 1 : 0) + (root.trash-open ? 1 : 0) + (root.profile-menu || Focus.picker ? 1 : 0);
+    property <int> seen-open: 0;
+    changed top-layer => {
+        Focus.layer = root.top-layer;
+        // One panel may have taken another's place with no change in the count.
+        Focus.settle();
+    }
+    changed open-count => {
+        if (root.open-count > 0 && root.seen-open == 0) {
+            // The first panel: remember where the player was, or the control
+            // that was pressed to open it (a click does not move the focus).
+            Focus.base = Focus.armed ? Focus.pressed : Focus.current;
+        } else if (root.open-count == 0 && root.seen-open > 0) {
+            // The last one, however many closed together: back to that place.
+            Focus.back-to = Focus.base;
+            Focus.back-token += 1;
+            Focus.settle();
+        } else if (root.open-count < root.seen-open) {
+            Focus.settle();
+        }
+        root.seen-open = root.open-count;
+    }
+    property <bool> window-active: Focus.active;
+    changed window-active => {
+        // Back in the window: check what the wait skipped.
+        if (root.window-active && Focus.deferred) {
+            Focus.deferred = false;
+            Focus.settle();
+        }
+    }
     callback set-sidebar(bool);
     in-out property <[string]> profile-names: ["Principal"];
     in-out property <int> profile: 0;
@@ -344,9 +413,12 @@ export component AppWindow inherits Window {
         : code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
         : code == "import-cancelled" ? @tr("Import cancelled: {n} downloaded mod kept" | "Import cancelled: {n} downloaded mods kept" % arg.to-float())
         : code == "updates-unchecked" ? @tr("Could not check your mods for updates. Are you online?")
+        : code == "updates-none" ? @tr("No mods can be checked for updates.")
+        : code == "updates-partial" ? @tr("Could not check some mods for updates. Are you online?")
+        : code == "updates-current" ? @tr("Your mods are up to date.")
         : code == "update-failed" ? @tr("The update failed and nothing was changed. Details are in the log.")
         : code == "no-game" ? @tr("Set the Deadlock folder in Settings first.")
-        : code == "game-running" ? @tr("Deadlock is running: close it to update your mods.")
+        : code == "game-running" ? @tr("Deadlock is running: close it to change your mods.")
         : code == "no-game-first" ? @tr("Set the Deadlock folder first.")
         : code == "not-found-steam" ? @tr("No Deadlock install found through Steam. Pick the folder manually.")
         : code == "not-found-at" ? @tr("No Deadlock install at “{}”. Pick the folder that contains game/citadel.", arg)
@@ -381,7 +453,10 @@ export component AppWindow inherits Window {
         : code == "dmm-reading" ? @tr("Reading mod names from GameBanana…")
         : code == "dmm-none-left" ? @tr("No mod files were left to take over. Deadlock Mod Manager may have removed them.")
         : code == "dmm-failed" ? @tr("Takeover failed. Details are in the log.")
-        // "failed" and any code without a text: the detail as it is.
+        : code == "add-failed" ? @tr("This file could not be added: it is damaged or holds no mod (.vpk). Details are in the log.")
+        : code == "slots-full" ? @tr("Deadlock takes 99 mod files at most. Turn some mods off first.")
+        : code == "failed" ? @tr("That did not work. Details are in the log.")
+        // Any code without a text: the detail as it is.
         : arg
     }
     in-out property <bool> game-running: false;
@@ -423,6 +498,7 @@ export component AppWindow inherits Window {
     in-out property <bool> share-preview-fps: false;
 
     in-out property <[StoreCard]> store-cards;
+    in-out property <[StoreSection]> store-sections;
     in-out property <[Category]> store-categories;
     in-out property <[HeroTile]> store-heroes;
     in-out property <string> store-kind;
@@ -433,6 +509,10 @@ export component AppWindow inherits Window {
     in-out property <bool> store-ended;
     in-out property <image> detail-big;
     in-out property <bool> detail-updatable;
+    // The installed mod's own update check: "", checking, current, error,
+    // local (added from the PC) or unknown (GameBanana files not known).
+    in-out property <string> detail-check;
+    callback check-mod-update(string);
     in-out property <bool> detail-audio;
     in-out property <bool> detail-playing;
     callback store-listen();
@@ -463,6 +543,11 @@ export component AppWindow inherits Window {
     in-out property <string> detail-likes;
     in-out property <string> detail-updated;
     in-out property <bool> detail-web;
+    in-out property <bool> detail-veiled;
+    callback store-reveal();
+    // Settings: sensitive mods shown without their veil.
+    in-out property <bool> show-sensitive;
+    callback set-show-sensitive(bool);
     // The installed mod the sheet shows, if any.
     in-out property <string> detail-mod;
     in-out property <bool> detail-enabled;
@@ -479,6 +564,7 @@ export component AppWindow inherits Window {
     callback detect-game();
     callback browse-game();
     callback set-language(string);
+    callback set-reduce-motion(bool);
     callback store-search(string);
     callback store-set-sort(int);
     callback store-set-category(int);
@@ -489,7 +575,7 @@ export component AppWindow inherits Window {
     callback store-set-hide(bool);
     callback store-clear-filters();
     callback store-load-more();
-    callback store-view(int, int);
+    callback store-view(int, int, int);
     callback store-zoom(int);
     callback store-open(int);
     callback store-close-detail();
@@ -522,8 +608,40 @@ export component AppWindow inherits Window {
         y: 0;
         width: parent.width;
         height: parent.height;
+        // Holds the focus when nothing else does and carries the shortcuts, but is no stop for Tab.
+        focus-on-tab-navigation: false;
 
         init => { keys.focus(); }
+
+        // After a press, a page change or a closed panel: is a control still
+        // focused? The first tick asks them, the second reads their answer.
+        Timer {
+            interval: 60ms;
+            running: Focus.settling > 0;
+            triggered => {
+                if (!Focus.active) {
+                    // The focus item is "out" while the window is not the active
+                    // one: nothing can be told. Wait for the window to come back.
+                    Focus.settling = 0;
+                    Focus.armed = false;
+                    Focus.deferred = true;
+                } else if (Focus.settling == 2) {
+                    Focus.holder = -2;
+                    Focus.probe += 1;
+                    Focus.settling = 1;
+                } else {
+                    Focus.settling = 0;
+                    Focus.armed = false;
+                    if (Focus.holder == -2) {
+                        if (Focus.layer > 0) {
+                            Focus.rescue += 1;
+                        } else {
+                            keys.focus();
+                        }
+                    }
+                }
+            }
+        }
 
         key-pressed(event) => {
             if (root.library-broken) {
@@ -535,38 +653,31 @@ export component AppWindow inherits Window {
             if (event.text == Key.Escape) {
                 if (root.whats-new != "") {
                     root.whats-new-done();
-                    keys.focus();
                     return accept;
                 }
                 if (root.share-preview-open) {
                     root.share-preview-cancel();
-                    keys.focus();
                     return accept;
                 }
                 if (root.profile-menu) {
                     root.profile-menu = false;
                     root.profile-mode = 0;
-                    keys.focus();
                     return accept;
                 }
                 if (root.updates-open && !root.detail-open) {
                     root.updates-open = false;
-                    keys.focus();
                     return accept;
                 }
                 if (root.untested-open && !root.updates-open && !root.detail-open) {
                     root.untested-open = false;
-                    keys.focus();
                     return accept;
                 }
                 if (root.trash-open) {
                     root.trash-open = false;
-                    keys.focus();
                     return accept;
                 }
                 if (root.detail-open) {
                     root.store-close-detail();
-                    keys.focus();
                     return accept;
                 }
                 return reject;
@@ -588,19 +699,18 @@ export component AppWindow inherits Window {
             reject
         }
 
-        // Speed lines behind the pages, drawn once.
-        Path {
-        x: root.width - 1100px;
-        y: -80px;
-        width: 1220px;
-        height: 880px;
-        viewbox-width: 1100;
-        viewbox-height: 800;
-        stroke: Theme.smoke;
-        stroke-width: 1.5px;
-        opacity: 0.5;
-        commands: "M700 380L1100 40M700 380L1100 160M700 380L1100 300M700 380L1100 460M700 380L1100 620M700 380L960 900M700 380L760 900M700 380L560 900M700 380L300 900M700 380L60 820M700 380L0 600M700 380L0 360M700 380L40 120M700 380L260 0M700 380L480 0M700 380L700 0M700 380L900 0";
-    }
+        // The cursed city behind the pages, still. Whole physical pixels per
+        // picture pixel, or the dither shimmers; it always covers the window.
+        Image {
+            property <int> zoom: max(ceil(root.width / 640phx), ceil(root.height / 360phx));
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height;
+            width: self.zoom * 640phx;
+            height: self.zoom * 360phx;
+            source: @image-url("brand/night.png");
+            image-rendering: pixelated;
+            accessible-role: none;
+        }
 
     HorizontalLayout {
         Sidebar {
@@ -646,9 +756,6 @@ export component AppWindow inherits Window {
                 profile-name: root.profile >= 0 && root.profile < root.profile-names.length ? root.profile-names[root.profile] : "";
                 fps-name: root.home-fps-name;
                 problems: root.home-problems;
-                untested: root.home-untested;
-                updates-auto: root.updates-auto;
-                updates-choose: root.updates-choose;
                 loadout: root.home-loadout;
                 fresh: root.home-fresh;
                 news-latest: root.home-news-latest;
@@ -667,6 +774,7 @@ export component AppWindow inherits Window {
                 VerticalLayout {
             if root.page == 2: Reveal { StorePage {
                 cards: root.store-cards;
+                sections: root.store-sections;
                 categories: root.store-categories;
                 heroes: root.store-heroes;
                 category: root.store-category;
@@ -690,7 +798,7 @@ export component AppWindow inherits Window {
                 set-category(i) => { root.store-set-category(i); }
                 set-hero(i) => { root.store-set-hero(i); }
                 load-more => { root.store-load-more(); }
-                view(from, to) => { root.store-view(from, to); }
+                view(from, to, cols) => { root.store-view(from, to, cols); }
                 open(id) => { root.store-open(id); }
                 cancel(name) => { root.store-cancel(name); }
             } }
@@ -709,8 +817,7 @@ export component AppWindow inherits Window {
                 misc-kinds: root.lib-misc-kinds;
                 tags: root.lib-tags;
                 total: root.mod-total;
-                updates-auto: root.updates-auto;
-                updates-choose: root.updates-choose;
+                checking: root.updates-checking;
                 has-game: root.has-game;
                 trash: root.trash;
                 query <=> root.library-query;
@@ -729,6 +836,7 @@ export component AppWindow inherits Window {
                 }
                 open(id) => { root.open-mod(id); }
                 update-all => { root.update-all(); }
+                check-updates => { root.check-updates(); }
             } }
 
             if root.page == 3: Reveal { CfgPage {
@@ -789,6 +897,13 @@ export component AppWindow inherits Window {
                 set-language(lang) => {
                     root.set-language(lang);
                 }
+                set-reduce-motion(on) => {
+                    root.set-reduce-motion(on);
+                }
+                show-sensitive: root.show-sensitive;
+                set-show-sensitive(on) => {
+                    root.set-show-sensitive(on);
+                }
             } }
 
                 }
@@ -812,9 +927,9 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         clicked => {
+            Focus.by-key = false;
             root.profile-menu = false;
             root.profile-mode = 0;
-            keys.focus();
         }
     }
     if root.profile-menu: ProfileMenu {
@@ -826,22 +941,18 @@ export component AppWindow inherits Window {
         mode: root.profile-mode;
         pick(i) => {
             root.profile-menu = false;
-            keys.focus();
             root.switch-profile(i);
         }
         create(name) => {
             root.profile-menu = false;
-            keys.focus();
             root.new-profile(name);
         }
         rename(name) => {
             root.profile-menu = false;
-            keys.focus();
             root.rename-profile(name);
         }
         erase => {
             root.profile-menu = false;
-            keys.focus();
             root.delete-profile();
         }
         set-mode(m) => {
@@ -856,7 +967,6 @@ export component AppWindow inherits Window {
         close => {
             root.profile-menu = false;
             root.profile-mode = 0;
-            keys.focus();
         }
     }
 
@@ -865,10 +975,10 @@ export component AppWindow inherits Window {
         y: 0;
         width: root.width;
         height: root.height;
+        layer: 2;
         veil-closes: true;
         dismiss => {
             root.trash-open = false;
-            keys.focus();
         }
         HorizontalLayout {
             spacing: Theme.space-m;
@@ -886,7 +996,6 @@ export component AppWindow inherits Window {
                 pose: 6;
                 clicked => {
                     root.trash-open = false;
-                    keys.focus();
                 }
             }
         }
@@ -921,6 +1030,7 @@ export component AppWindow inherits Window {
                         ActionButton {
                             y: (parent.height - self.height) / 2;
                             label: @tr("Restore");
+                            spoken: @tr("Restore {}", row.name);
                             pose: i;
                             clicked => {
                                 root.restore(row.id);
@@ -956,6 +1066,7 @@ export component AppWindow inherits Window {
         files: root.detail-files;
         installed: root.detail-installed;
         updatable: root.detail-updatable;
+        check: root.detail-check;
         loading: root.detail-loading;
         offline: root.detail-offline;
         audio: root.detail-audio;
@@ -968,9 +1079,10 @@ export component AppWindow inherits Window {
         mod-id: root.detail-mod;
         enabled: root.detail-enabled;
         kind: root.detail-kind;
+        veiled: root.detail-veiled;
+        reveal => { root.store-reveal(); }
         close => {
             root.store-close-detail();
-            keys.focus();
         }
         zoom(i) => { root.store-zoom(i); }
         toggle-file(i) => { root.store-toggle-file(i); }
@@ -980,6 +1092,7 @@ export component AppWindow inherits Window {
         trash => { root.remove(root.detail-mod); }
         set-kind(k) => { root.set-kind(root.detail-mod, k); }
         web => { root.store-web(); }
+        check-update => { root.check-mod-update(root.detail-mod); }
     }
 
     if root.downloads.length > 0: DownloadDock {
@@ -998,10 +1111,10 @@ export component AppWindow inherits Window {
         y: 0;
         width: root.width;
         height: root.height;
+        layer: 4;
         panel-width: 600px;
         dismiss => {
             root.whats-new-done();
-            keys.focus();
         }
 
         Text {
@@ -1014,6 +1127,7 @@ export component AppWindow inherits Window {
 
         // Same width as the notes below, to size the panel to its text.
         notes-ghost := Text {
+            accessible-role: none;
             visible: false;
             width: 540px;
             height: 0px;
@@ -1022,7 +1136,8 @@ export component AppWindow inherits Window {
             font-family: Theme.font-family;
             wrap: word-wrap;
         }
-        notes-view := ScrollView {
+        notes-view := Scroller {
+            spoken: @tr("What's new");
             height: min(min(340px, max(120px, root.height - 280px)), notes-ghost.preferred-height + Theme.space-m);
 
             VerticalLayout {
@@ -1050,13 +1165,12 @@ export component AppWindow inherits Window {
                 primary: true;
                 clicked => {
                     root.whats-new-done();
-                    keys.focus();
                 }
             }
         }
     }
 
-    if root.updates-open && !root.first-run && root.whats-new == "" && !root.detail-open: UpdatePrompt {
+    if root.updates-shown: UpdatePrompt {
         x: 0;
         y: 0;
         width: root.width;
@@ -1067,20 +1181,17 @@ export component AppWindow inherits Window {
         update-all => {
             root.updates-open = false;
             root.update-all();
-            keys.focus();
         }
         choose(id) => {
             root.updates-open = false;
             root.update-mod(id);
-            keys.focus();
         }
         later => {
             root.updates-open = false;
-            keys.focus();
         }
     }
 
-    if root.untested-open && !root.first-run && root.whats-new == "" && !root.updates-open && !root.detail-open: UntestedPrompt {
+    if root.untested-shown: UntestedPrompt {
         x: 0;
         y: 0;
         width: root.width;
@@ -1088,7 +1199,6 @@ export component AppWindow inherits Window {
         answer(vanilla) => {
             root.untested-open = false;
             root.untested-answer(vanilla);
-            keys.focus();
         }
     }
 
@@ -1102,11 +1212,9 @@ export component AppWindow inherits Window {
         fps-on <=> root.share-preview-fps;
         confirm => {
             root.share-preview-confirm();
-            keys.focus();
         }
         cancel => {
             root.share-preview-cancel();
-            keys.focus();
         }
     }
 
@@ -1157,6 +1265,7 @@ export component AppWindow inherits Window {
         y: 0;
         width: root.width;
         height: root.height;
+        layer: 9;
         panel-width: 500px;
         escape: false;
         Text {

@@ -49,12 +49,6 @@ export component SharePage inherits Rectangle {
                         // Room for a title on two lines in a narrow window.
                         height: root.width < 1100px ? 52px : 26px;
                         spacing: Theme.space-m;
-                        Icon {
-                            y: (parent.height - self.height) / 2;
-                            source: @image-url("icons/share.svg");
-                            size: 22px;
-                            color: Theme.blue;
-                        }
                         SectionLabel {
                             text: @tr("SEND MY SETUP");
                         }
@@ -125,12 +119,6 @@ export component SharePage inherits Rectangle {
                         // Room for a title on two lines in a narrow window.
                         height: root.width < 1100px ? 52px : 26px;
                         spacing: Theme.space-m;
-                        Icon {
-                            y: (parent.height - self.height) / 2;
-                            source: @image-url("icons/dl.svg");
-                            size: 22px;
-                            color: Theme.blue;
-                        }
                         SectionLabel {
                             text: @tr("LOAD A FRIEND'S SETUP");
                         }
@@ -224,6 +212,7 @@ export component SharePreview inherits Modal {
     callback confirm();
     callback cancel();
 
+    layer: 7;
     dismiss => { root.cancel(); }
     Text {
         text: @tr("Import this setup?").to-uppercase();
@@ -268,6 +257,7 @@ export component SharePreview inherits Modal {
     if root.has-fps: HorizontalLayout {
         spacing: Theme.space-m;
         Text {
+            accessible-role: none;
             text: @tr("This file also changes your FPS settings");
             color: Theme.cream;
             font-size: Theme.text-body;
@@ -278,6 +268,7 @@ export component SharePreview inherits Modal {
         }
         Switch {
             pose: 3;
+            spoken: @tr("This file also changes your FPS settings");
             y: (parent.height - self.height) / 2;
             checked: root.fps-on;
             toggled => { root.fps-on = !root.fps-on; }

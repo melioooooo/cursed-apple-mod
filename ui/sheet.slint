@@ -1,7 +1,7 @@
 import { Theme, Kinds } from "theme.slint";
-import { ScrollView } from "std-widgets.slint";
-import { ActionButton, Chip, FadeImage, Icon, Message, Panel, Pip, Switch, Tilt } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, Scroller, Switch, Tilt, Trap } from "widgets.slint";
 import { FileRow } from "store.slint";
+import { PictureViewer } from "viewer.slint";
 
 component Checkbox inherits Rectangle {
     in property <bool> checked;
@@ -58,6 +58,9 @@ component KindPicker inherits VerticalLayout {
         spacing: Theme.space-xs;
         alignment: start;
         for k[i] in line: Chip {
+            group: line[0] == "skin" ? 15 : 16;
+            index: i;
+            total: line.length;
             pose: i + (line[0] == "skin" ? 0 : 3);
             label: Kinds.one(k);
             icon: Kinds.icon(k);
@@ -85,6 +88,8 @@ export component ModSheet inherits Rectangle {
     in property <[FileRow]> files;
     in property <bool> installed;
     in property <bool> updatable;
+    // The installed mod's own update check (see AppWindow.detail-check).
+    in property <string> check;
     in property <bool> loading;
     // GameBanana could not be reached: the page shows what the library knows.
     in property <bool> offline;
@@ -96,6 +101,8 @@ export component ModSheet inherits Rectangle {
     in property <string> likes;
     in property <string> updated;
     in property <bool> on-web;
+    // GameBanana marks it adult or suggestive: the pictures come veiled.
+    in property <bool> veiled;
     // Installed mods only.
     in property <string> mod-id;
     in property <bool> enabled;
@@ -109,6 +116,8 @@ export component ModSheet inherits Rectangle {
     callback trash;
     callback set-kind(string);
     callback web;
+    callback reveal;
+    callback check-update;
 
     property <int> current: 0;
     // Short window: one line for the name, and the stats wait in the scroll.
@@ -116,11 +125,23 @@ export component ModSheet inherits Rectangle {
     // A short sheet with files to choose: the type picker waits after the files, in the scroll, so the files show.
     property <bool> kinds-in-scroll: root.short && root.files.length > 1 && (!root.installed || root.updatable);
     property <bool> confirm: false;
+    // The picture is shown as big as the window allows.
+    property <bool> viewing: false;
     property <float> shown: 0;
     animate shown { duration: Theme.slow; easing: Theme.ease; }
     init => {
         shown = 1;
-        focus.focus();
+    }
+
+    // The same sheet can move on to another mod (a 1-click link), or lift its veil.
+    changed name => { root.restart(); }
+    changed mod-id => { root.restart(); }
+    changed veiled => { root.current = 0; }
+
+    function restart() {
+        root.confirm = false;
+        root.viewing = false;
+        root.current = 0;
     }
 
     function go(i: int) {
@@ -128,16 +149,24 @@ export component ModSheet inherits Rectangle {
         root.zoom(i);
     }
 
-    focus := FocusScope {
-        key-pressed(event) => {
-            if (event.text == Key.Escape) {
-                if (root.confirm) {
-                    root.confirm = false;
-                } else {
-                    root.close();
-                }
-                return accept;
+    Trap {
+        width: parent.width;
+        height: parent.height;
+        layer: 3;
+        dismiss => {
+            if (root.confirm) {
+                root.confirm = false;
+            } else {
+                root.close();
             }
+        }
+    // The pictures go by with the left and right arrows when no list takes them.
+    keys := FocusScope {
+        width: parent.width;
+        height: parent.height;
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
+        key-pressed(event) => {
             if (event.text == Key.LeftArrow && root.current > 0) {
                 root.go(root.current - 1);
                 return accept;
@@ -148,8 +177,6 @@ export component ModSheet inherits Rectangle {
             }
             reject
         }
-    }
-
     if root.backdrop.width > 0 && abs(root.width - root.backdrop-width) < 1px: FadeImage {
         width: parent.width;
         height: parent.height;
@@ -161,6 +188,7 @@ export component ModSheet inherits Rectangle {
     }
     TouchArea {
         clicked => {
+            Focus.by-key = false;
             root.close();
         }
     }
@@ -179,11 +207,14 @@ export component ModSheet inherits Rectangle {
             spacing: Theme.space-xl;
 
             // Gallery.
-            VerticalLayout {
+            gallery := VerticalLayout {
                 width: min(panel.width * 0.48, 520px);
                 spacing: Theme.space-s;
+                // Every preview fits the row, however many there are.
+                property <length> thumb-w: min(64px, (self.width - (root.images.length - 1) * Theme.space-xs) / max(1, root.images.length));
                 Rectangle {
-                    height: self.width * 9 / 16;
+                    // At most half the column: the description below keeps room to read.
+                    height: min(self.width * 9 / 16, (panel.height - 2 * Theme.space-xl) / 2);
                     background: Theme.black;
                     clip: true;
                     if root.images.length == 0: Pip {
@@ -196,40 +227,121 @@ export component ModSheet inherits Rectangle {
                         source: root.big.width > 0 ? root.big : root.images[root.current];
                         image-fit: contain;
                     }
+                    // The whole picture opens it big; 4 px in so the focus ring is not clipped.
+                    Rectangle {
+                        visible: root.images.length > 0 && !root.veiled;
+                        accessible-role: button;
+                        accessible-label: @tr("Enlarge picture");
+                        accessible-action-default => {
+                            enlarge.press();
+                        }
+                        x: 4px;
+                        y: 4px;
+                        width: parent.width - 8px;
+                        height: parent.height - 8px;
+                        enlarge := Hit {
+                            enabled: root.images.length > 0 && !root.veiled;
+                            activated => {
+                                root.viewing = true;
+                            }
+                        }
+                    }
                     if root.current > 0: ActionButton {
                         x: 10px;
                         y: (parent.height - self.height) / 2;
                         icon: @image-url("icons/chevron.svg");
-                        clicked => { root.go(root.current - 1); }
+                        spoken: @tr("Previous picture");
+                        clicked => {
+                            // The button goes away at the end of the strip: keep the keyboard on the sheet.
+                            if (root.current == 1) {
+                                keys.focus();
+                            }
+                            root.go(root.current - 1);
+                        }
                     }
                     if root.current < root.images.length - 1: ActionButton {
                         x: parent.width - self.width - 10px;
                         y: (parent.height - self.height) / 2;
                         icon: @image-url("icons/chevron-r.svg");
+                        spoken: @tr("Next picture");
                         pose: 1;
-                        clicked => { root.go(root.current + 1); }
+                        clicked => {
+                            if (root.current == root.images.length - 2) {
+                                keys.focus();
+                            }
+                            root.go(root.current + 1);
+                        }
+                    }
+                    // Over the veiled picture: what it is, and the choice to see it.
+                    if root.veiled: VerticalLayout {
+                        x: 56px;
+                        width: parent.width - 112px;
+                        alignment: center;
+                        spacing: Theme.space-s;
+                        Text {
+                            text: @tr("Sensitive content").to-uppercase();
+                            color: Theme.cream;
+                            font-size: Theme.text-lede;
+                            font-weight: 900;
+                            letter-spacing: Theme.track-label;
+                            font-family: Theme.font-family;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: @tr("GameBanana marks this mod as adult or suggestive.");
+                            color: Theme.cream;
+                            font-size: Theme.text-body;
+                            font-family: Theme.font-family;
+                            horizontal-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: center;
+                            ActionButton {
+                                label: @tr("Show anyway");
+                                pose: 2;
+                                clicked => {
+                                    root.current = 0;
+                                    root.reveal();
+                                }
+                            }
+                        }
                     }
                 }
                 HorizontalLayout {
                     spacing: Theme.space-xs;
                     alignment: start;
                     for img[i] in root.images: Rectangle {
-                        width: 64px;
-                        height: 36px;
-                        clip: true;
-                        FadeImage {
-                            width: parent.width;
-                            height: parent.height;
-                            source: img;
-                            image-fit: cover;
+                        accessible-role: button;
+                        accessible-label: @tr("Picture {} of {}", i + 1, root.images.length);
+                        accessible-checkable: true;
+                        accessible-checked: i == root.current;
+                        accessible-action-default => {
+                            thumb.press();
                         }
+                        width: gallery.thumb-w;
+                        height: gallery.thumb-w * 9 / 16;
+                        // The picture clips; the focus ring (outside it) must not.
                         Rectangle {
-                            border-width: i == root.current ? 2px : 1px;
-                            border-color: i == root.current ? Theme.blue : thumb.has-hover ? Theme.mute : Theme.smoke;
+                            clip: true;
+                            FadeImage {
+                                width: parent.width;
+                                height: parent.height;
+                                source: img;
+                                image-fit: cover;
+                            }
+                            Rectangle {
+                                border-width: i == root.current ? 2px : 1px;
+                                border-color: i == root.current ? Theme.blue : thumb.hover ? Theme.mute : Theme.smoke;
+                            }
                         }
-                        thumb := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.go(i); }
+                        thumb := Hit {
+                            group: 13;
+                            index: i;
+                            count: root.images.length;
+                            cols: root.images.length;
+                            activated => { root.go(i); }
                         }
                     }
                 }
@@ -240,7 +352,8 @@ export component ModSheet inherits Rectangle {
                     font-weight: 900;
                     font-family: Theme.font-family;
                 }
-                desc := ScrollView {
+                desc := Scroller {
+                    spoken: @tr("About");
                     vertical-stretch: 1;
                     VerticalLayout {
                         width: desc.visible-width;
@@ -252,7 +365,7 @@ export component ModSheet inherits Rectangle {
                             font-family: Theme.font-family;
                         }
                         if root.offline: Text {
-                            text: @tr("GameBanana cannot be reached. Check your connection.");
+                            text: @tr("This page could not be loaded: the mod may have been removed, or you are offline.");
                             color: Theme.mute;
                             font-size: Theme.text-body;
                             font-family: Theme.font-family;
@@ -282,6 +395,7 @@ export component ModSheet inherits Rectangle {
                 HorizontalLayout {
                     spacing: Theme.space-m;
                     Text {
+                        accessible-role: none;
                         text: root.name.to-uppercase();
                         color: Theme.cream;
                         font-size: root.short ? Theme.text-section : Theme.text-title;
@@ -293,10 +407,12 @@ export component ModSheet inherits Rectangle {
                     }
                     ActionButton {
                         icon: @image-url("icons/close.svg");
+                        spoken: @tr("Close");
                         clicked => { root.close(); }
                     }
                 }
-                about := ScrollView {
+                about := Scroller {
+                    spoken: root.name;
                     vertical-stretch: 1;
                     min-height: 64px;
                     VerticalLayout {
@@ -335,6 +451,40 @@ export component ModSheet inherits Rectangle {
                             }
                         }
 
+                        // The installed mod's update check, and where it stands. A short
+                        // sheet with new files to pick gives its room to the files.
+                        if root.mod-id != "" && !root.kinds-in-scroll: check-row := HorizontalLayout {
+                            spacing: Theme.space-m;
+                            property <bool> can-check: root.check != "local" && root.check != "unknown";
+                            // The scroll area clips at its edge: room for the button's focus ring.
+                            padding-left: check-row.can-check ? 4px : 0px;
+                            padding-right: 4px;
+                            if check-row.can-check: ActionButton {
+                                y: (parent.height - self.height) / 2;
+                                label: root.check == "checking" ? @tr("Checking…") : @tr("Check for updates");
+                                spoken: root.check == "checking" ? @tr("Checking…") : @tr("Check {} for updates", root.name);
+                                icon: @image-url("icons/refresh.svg");
+                                pose: 6;
+                                active: root.check != "checking";
+                                clicked => { root.check-update(); }
+                            }
+                            Text {
+                                accessible-live-region: polite;
+                                text: root.check == "checking" ? ""
+                                    : root.updatable ? @tr("A new version is on GameBanana.")
+                                    : root.check == "current" ? @tr("Up to date.")
+                                    : root.check == "error" ? @tr("GameBanana cannot be reached. Check your connection.")
+                                    : root.check == "local" ? @tr("Added from your PC: updates cannot be checked.")
+                                    : root.check == "unknown" ? @tr("Its GameBanana files are not known: updates cannot be checked.")
+                                    : "";
+                                color: root.updatable ? Theme.yellow : root.check == "error" ? Theme.ember : Theme.mute;
+                                font-size: Theme.text-body;
+                                font-family: Theme.font-family;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                        }
                         if root.files.length > 1 && (!root.installed || root.updatable): Text {
                             text: @tr("Files: pick one or more").to-uppercase();
                             color: Theme.mute;
@@ -345,9 +495,20 @@ export component ModSheet inherits Rectangle {
                         }
                         if !root.installed || root.updatable: VerticalLayout {
                             spacing: Theme.space-xs;
+                            // The scroll area clips at the rows' edge: room for their focus ring.
+                            padding-left: 4px;
+                            padding-right: 4px;
                             for file[i] in root.files: Rectangle {
+                                accessible-role: checkbox;
+                                accessible-label: file.name;
+                                accessible-description: file.size-kb < 1024 ? @tr("{} KB", ceil(file.size-kb)) : @tr("{} MB", round(file.size-kb / 102.4) / 10);
+                                accessible-checkable: true;
+                                accessible-checked: file.checked;
+                                accessible-action-default => {
+                                    file-hit.press();
+                                }
                                 height: 34px;
-                                background: file-touch.has-hover ? Theme.ash : transparent;
+                                background: file-hit.hover ? Theme.ash : transparent;
                                 HorizontalLayout {
                                     padding-left: Theme.space-s;
                                     padding-right: Theme.space-s;
@@ -357,6 +518,7 @@ export component ModSheet inherits Rectangle {
                                         checked: file.checked;
                                     }
                                     Text {
+                                        accessible-role: none;
                                         text: file.name;
                                         color: Theme.cream;
                                         font-size: Theme.text-body;
@@ -366,6 +528,7 @@ export component ModSheet inherits Rectangle {
                                         horizontal-stretch: 1;
                                     }
                                     Text {
+                                        accessible-role: none;
                                         text: file.size-kb < 1024 ? @tr("{} KB", ceil(file.size-kb)) : @tr("{} MB", round(file.size-kb / 102.4) / 10);
                                         color: Theme.mute;
                                         font-size: Theme.text-label;
@@ -373,9 +536,11 @@ export component ModSheet inherits Rectangle {
                                         vertical-alignment: center;
                                     }
                                 }
-                                file-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => { root.toggle-file(i); }
+                                file-hit := Hit {
+                                    group: 14;
+                                    index: i;
+                                    count: root.files.length;
+                                    activated => { root.toggle-file(i); }
                                 }
                             }
                         }
@@ -400,11 +565,13 @@ export component ModSheet inherits Rectangle {
                     spacing: Theme.space-s;
                     Switch {
                         pose: 5;
+                        spoken: root.name;
                         y: (parent.height - self.height) / 2;
                         checked: root.enabled;
                         toggled => { root.toggle(); }
                     }
                     Text {
+                        accessible-role: none;
                         text: root.enabled ? @tr("On") : @tr("Off");
                         color: root.enabled ? Theme.blue : Theme.mute;
                         font-size: Theme.text-body;
@@ -416,6 +583,7 @@ export component ModSheet inherits Rectangle {
                     // Two clicks: uninstalling deletes the mod's files.
                     ActionButton {
                         label: root.confirm ? @tr("Click again to delete") : "";
+                        spoken: root.confirm ? @tr("Click again to delete") : @tr("Delete this mod");
                         icon: @image-url("icons/trash.svg");
                         danger: true;
                         pose: 3;
@@ -455,5 +623,22 @@ export component ModSheet inherits Rectangle {
                 }
             }
         }
+    }
+    // Never big while veiled: the viewer loads the real pictures.
+    if root.viewing && !root.veiled && root.images.length > 0: PictureViewer {
+        width: parent.width;
+        height: parent.height;
+        source: root.big.width > 0 ? root.big : root.images[root.current];
+        full: root.big.width > 0;
+        current: root.current;
+        count: root.images.length;
+        go(i) => { root.go(i); }
+        close => {
+            // Back on the picture, before the viewer and its focus go.
+            enlarge.focus();
+            root.viewing = false;
+        }
+    }
+    }
     }
 }

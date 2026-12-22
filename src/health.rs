@@ -59,6 +59,18 @@ impl Code {
         )
     }
 
+    /// How the home page ranks it: 0 to fix before playing (Repair does it),
+    /// 1 worth checking (playing works, a mod may not show), 2 for information.
+    pub fn level(self) -> i32 {
+        if self.blocking() {
+            0
+        } else if matches!(self, Code::Outdated | Code::SteamUpdating) {
+            2
+        } else {
+            1
+        }
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             Code::Damaged => "damaged",
@@ -358,6 +370,15 @@ mod tests {
     fn untested_game_never_blocks() {
         assert!(!Code::GameUntested.blocking());
         assert_eq!(Code::GameUntested.id(), "game-untested");
+    }
+
+    #[test]
+    fn levels_follow_what_the_player_must_do() {
+        assert_eq!(Code::Damaged.level(), 0);
+        assert_eq!(Code::Conflict.level(), 1);
+        assert_eq!(Code::GameUntested.level(), 1);
+        assert_eq!(Code::Outdated.level(), 2);
+        assert_eq!(Code::SteamUpdating.level(), 2);
     }
 
     #[test]

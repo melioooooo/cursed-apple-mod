@@ -96,7 +96,13 @@ pub struct InstalledMod {
     /// GameBanana preview picture; empty when the mod has none.
     #[serde(default)]
     pub image: Option<String>,
+    /// GameBanana marks it adult or suggestive; `None` until its page is read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sensitive: Option<bool>,
 }
+
+/// The game reads 99 numbered paks at most.
+pub const NO_SLOT: &str = "no free pak slot (1..=99)";
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 struct TrashEntry {
@@ -465,6 +471,7 @@ impl Library {
                 enabled: false,
                 order,
                 image: None,
+                sensitive: None,
             });
         }
         Ok(lib)
@@ -624,6 +631,7 @@ impl Library {
             enabled: false,
             order,
             image: None,
+            sensitive: None,
         });
         if let Err(e) = fault("add.before_save").and_then(|()| self.save()) {
             self.mods = mods_before;
@@ -837,9 +845,10 @@ impl Library {
         }
     }
 
-    pub fn set_image(&mut self, id: &str, url: String) -> io::Result<()> {
+    pub fn set_image(&mut self, id: &str, url: String, sensitive: bool) -> io::Result<()> {
         if let Some(m) = self.mods.iter_mut().find(|m| m.id == id) {
             m.image = Some(url);
+            m.sensitive = Some(sensitive);
         }
         self.save()
     }
@@ -1622,7 +1631,19 @@ impl Library {
         let previous_meta = self.slot_meta.clone();
         let wanted = self.wanted();
         let planned = match self.plan_slots(&wanted, &addons, &previous_slots, &previous_meta) {
-            Ok(planned) => planned,
+            // Reordering after the kept slots would push the new slots past
+            // the old maximum (put_first creeping towards 99): renumber
+            // compactly instead. Adding or removing a mod at the end or in a
+            // free gap stays within these bounds and keeps its old slots.
+            Ok(planned) => {
+                let previous_max = previous_slots.keys().next_back().copied().unwrap_or(0);
+                let limit = previous_max.max(wanted.len().min(MAX_SLOT as usize) as u8);
+                if planned.keys().next_back().copied().unwrap_or(0) > limit {
+                    self.plan_fresh(&wanted, &addons, &previous_slots, &previous_meta)?
+                } else {
+                    planned
+                }
+            }
             Err(e) if e.kind() == io::ErrorKind::StorageFull => {
                 self.plan_fresh(&wanted, &addons, &previous_slots, &previous_meta)?
             }
@@ -1762,9 +1783,7 @@ impl Library {
                             && !kept.contains(nn)
                             && (freed.contains(nn) || !addons.join(pak_name(*nn)).exists())
                     })
-                    .ok_or_else(|| {
-                        io::Error::new(io::ErrorKind::StorageFull, "no free pak slot (1..=99)")
-                    })?,
+                    .ok_or_else(|| io::Error::new(io::ErrorKind::StorageFull, NO_SLOT))?,
             };
             planned.insert(slot, stored.clone());
             last = slot;
@@ -1791,9 +1810,7 @@ impl Library {
                     let dest = addons.join(pak_name(*nn));
                     !dest.exists() || slot_is_ours(previous_slots, previous_meta, addons, *nn)
                 })
-                .ok_or_else(|| {
-                    io::Error::new(io::ErrorKind::StorageFull, "no free pak slot (1..=99)")
-                })?;
+                .ok_or_else(|| io::Error::new(io::ErrorKind::StorageFull, NO_SLOT))?;
             planned.insert(slot, stored.clone());
         }
         Ok(planned)
@@ -2649,6 +2666,39 @@ mod tests {
             untouched
         );
         assert!(ctx.lib.synced(&ctx.game));
+    }
+
+    #[test]
+    fn put_first_keeps_slots_compact() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        for id in &ids {
+            ctx.lib.set_enabled(id, true, &ctx.game).unwrap();
+        }
+        assert_eq!(
+            ctx.lib.placed().keys().copied().collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
+        for (round, id) in [&ids[2], &ids[1], &ids[2], &ids[0]].iter().enumerate() {
+            ctx.lib.put_first(id, &ctx.game).unwrap();
+            assert_eq!(
+                ctx.lib.placed().keys().copied().collect::<Vec<_>>(),
+                vec![1, 2, 3],
+                "round {round}"
+            );
+            let mut enabled: Vec<&InstalledMod> =
+                ctx.lib.mods.iter().filter(|m| m.enabled).collect();
+            enabled.sort_by_key(|m| m.order);
+            let expected: Vec<&PathBuf> = enabled.iter().map(|m| &m.vpks[0].stored).collect();
+            let order: Vec<&PathBuf> = ctx.lib.placed().values().collect();
+            assert_eq!(order, expected, "round {round}");
+            assert_eq!(
+                order[0],
+                &ctx.lib.mods.iter().find(|m| m.id == **id).unwrap().vpks[0].stored
+            );
+            assert!(ctx.lib.synced(&ctx.game));
+            assert_nothing_orphaned(&ctx);
+        }
     }
 
     #[test]
