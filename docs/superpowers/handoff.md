@@ -2,6 +2,8 @@
 
 ## Reprise immédiate — appli ambre, « Mes games » et site vivant, à essayer sur le PC gaming
 
+**v0.4.0 préparée** sur `feat/match-tracker` (version, `docs/releases/v0.4.0.md`). Pour publier : avancer `master` jusqu'ici, attendre la CI verte, puis pousser le tag `v0.4.0`.
+
 **Branches** (toutes sur GitHub, aucune fusionnée ni publiée : demander avant)
 - `feat/match-tracker` : l'appli à essayer. Part de `feat/raccord-site` (palette nuit et ambre du site, dessins pixel, validée par l'utilisateur) et ajoute la page **Mes games** (`src/matches.rs`, `ui/matches.slint`). 311 tests passés, 14 ignorés, `fmt` et `clippy` propres. Aucune CI sur ces branches : elle ne tourne que sur `master`, les tags et les PR.
 - `feat/site-hero` : le site, `master` (v0.3.6) déjà fusionné dedans. Interrupteur « Animations », train au scroll, ville qui réagit. Validé par l'utilisateur, **pas en ligne**.
