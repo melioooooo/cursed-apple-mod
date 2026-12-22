@@ -724,17 +724,18 @@ export component AppWindow inherits Window {
             reject
         }
 
-        // The cursed city behind the pages, still. Whole physical pixels per
-        // picture pixel, or the dither shimmers; it always covers the window.
-        Image {
-            property <int> zoom: max(ceil(root.width / 640phx), ceil(root.height / 360phx));
-            x: (parent.width - self.width) / 2;
-            y: parent.height - self.height;
-            width: self.zoom * 640phx;
-            height: self.zoom * 360phx;
-            source: @image-url("brand/night.png");
-            image-rendering: pixelated;
-            accessible-role: none;
+        // The chalk seal behind the pages (tools/oracle.py), still, in the
+        // corner; one physical pixel per picture pixel keeps the chalk sharp.
+        Rectangle {
+            background: Theme.coal;
+            Image {
+                x: parent.width - self.width;
+                y: parent.height - self.height;
+                width: 1000phx;
+                height: 960phx;
+                source: @image-url("brand/oracle.png");
+                accessible-role: none;
+            }
         }
 
     HorizontalLayout {

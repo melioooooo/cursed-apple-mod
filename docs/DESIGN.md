@@ -4,7 +4,7 @@ Une seule source : `ui/theme.slint` (`Theme`) et `ui/widgets.slint`. Aucune vale
 
 ## Règles qui ne bougent pas
 
-Rien ne bouge au repos (seuls Jouer et l'onglet de la barre latérale survolés s'animent). Pas de coin arrondi, de halo, de flou, de pulsation, de rebond. Le fond de page ne change pas : la ville de nuit (`ui/brand/night.png`, à nous, 640×360 agrandie d'un facteur entier), fixe. Les formes sont des rectangles légèrement inclinés (`Tilt`), le texte reste droit.
+Rien ne bouge au repos (seuls Jouer et l'onglet de la barre latérale survolés s'animent). Pas de coin arrondi, de halo, de flou, de pulsation, de rebond. Le fond de page ne change pas : le sceau à la craie (`ui/brand/oracle.png`, à nous : notre logo, les lunes, des cercles au trait déchiré ; dessiné par `tools/oracle.py`), fixe, calé en bas à droite, un pixel d'image par pixel d'écran, à peine plus clair que `coal`. Les formes sont des rectangles légèrement inclinés (`Tilt`), le texte reste droit.
 
 ## Chaque contrôle a son inclinaison (règle voulue)
 
