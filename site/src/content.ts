@@ -8,7 +8,7 @@ export const FILES = {
 } as const;
 export const dl = (file: string) => `${RELEASES}/download/${file}`;
 
-/** The six windows of the facade, in the order of public/scene/rooms.webp; kind colours from Kinds in ui/theme.slint. */
+/** The six windows of the facade, in the order of public/decor/hero-*.webp; kind colours from Kinds in ui/theme.slint. */
 export const ROOMS = [
   { on: true, color: "#f29a2e", kind: { en: "Skin", fr: "Skin" }, name: { en: "Rainy Night Coat", fr: "Manteau de pluie" } },
   { on: true, color: "#7bd84a", kind: { en: "Audio", fr: "Audio" }, name: { en: "Old Radio Voices", fr: "Voix de radio" } },
@@ -43,7 +43,7 @@ export interface Copy {
   };
   faq: { title: string; items: { q: string; a: string }[] };
   door: { title: string; text: string; phone: string };
-  footer: { github: string; releases: string; license: string; issues: string; fonts: string; unofficial: string; made: string };
+  footer: { github: string; releases: string; license: string; issues: string; fonts: string; unofficial: string; images: string; steam: string; made: string };
 }
 
 const linuxCode = `chmod +x ${FILES.linux.installer}\n./${FILES.linux.installer}`;
@@ -134,6 +134,8 @@ const en: Copy = {
   footer: {
     github: "Source on GitHub", releases: "Releases", license: "MIT licence", issues: "Report a problem", fonts: "Font licence",
     unofficial: "Cursed Apple's Mods is an unofficial fan project. It is not affiliated with or endorsed by Valve or GameBanana. Deadlock is a trademark of Valve Corporation.",
+    images: "The scenes and heroes around the text are made from official Deadlock images, © Valve Corporation, taken from",
+    steam: "the game's Steam page",
     made: "This site loads no trackers.",
   },
 };
@@ -224,6 +226,8 @@ const fr: Copy = {
   footer: {
     github: "Code sur GitHub", releases: "Versions", license: "Licence MIT", issues: "Signaler un problème", fonts: "Licence des polices",
     unofficial: "Cursed Apple's Mods est un projet de fan non officiel. Il n'est ni affilié à Valve ou GameBanana, ni approuvé par eux. Deadlock est une marque de Valve Corporation.",
+    images: "Les décors et les héros autour du texte sont faits à partir d'images officielles de Deadlock, © Valve Corporation, prises sur",
+    steam: "la page Steam du jeu",
     made: "Ce site ne charge aucun pisteur.",
   },
 };

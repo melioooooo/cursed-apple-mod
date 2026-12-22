@@ -1,14 +1,10 @@
 // Everything the page runs in the browser. The page itself is static HTML: it reads and downloads without this.
 import { startLife } from "./life";
 import { startSwitches } from "./motion";
-import { startScene } from "./scene";
-
-const sky = document.querySelector<HTMLElement>("[data-scene]");
-if (sky) void startScene(sky, sky.dataset.scene!);
 
 startSwitches();
 
-// The door's lights and everything in src/life.ts only move while they are (nearly) on screen.
+// The scenes only move and flicker (src/life.ts) while they are (nearly) on screen.
 const live = new IntersectionObserver((all) => { for (const e of all) e.target.classList.toggle("live", e.isIntersecting); }, { rootMargin: "160px 0px" });
 for (const el of document.querySelectorAll("[data-live]")) live.observe(el);
 startLife();
