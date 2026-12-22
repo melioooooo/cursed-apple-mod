@@ -1,17 +1,21 @@
-# Reprise du travail (état au 2026-12-22, soir)
+# Reprise du travail (état au 2026-12-22, 23h55)
 
-## Reprise immédiate — appli ambre, « Mes games » et site vivant, à essayer sur le PC gaming
+## Reprise immédiate — v0.4.1 taguée, release à vérifier
 
-**v0.4.0 publiée** le 22/12 (`master`, tag `v0.4.0`). Site en ligne : https://cursed-apple-mod.vercel.app (déployé à la main depuis `site/`). **v0.4.1** : nouveau fond, un sceau à la craie (`tools/oracle.py`), et news Steam au nouveau format `[img src="…"]`.
+**Où est quoi**
+- `master` = `feat/oracle-background` : l'appli. **v0.4.0 publiée** (Mes games, palette ambre) et vérifiée. **v0.4.1 taguée** sur `6983b77` à 23h54 : fond à la craie (`tools/oracle.py` : notre logo, sans œil dans la pomme, choix de l'utilisateur) et news Steam au nouveau format `[img src="…"]` (`src/news.rs`). 312 tests passés, 14 ignorés, `fmt` et `clippy` propres en local. Le PC a été éteint pendant le build GitHub : **résultat pas encore vu**.
+- `feat/site-hero` : le site, **en ligne** sur https://cursed-apple-mod.vercel.app (EN `/`, FR `/fr/`), projet Vercel `cursed-apple-mod`. Pas de déploiement automatique : depuis `site/`, `npx vercel deploy --prod`. `SITE_URL` est réglée côté Vercel.
 
-**Branches** (toutes sur GitHub, aucune fusionnée ni publiée : demander avant)
-- `feat/match-tracker` : l'appli à essayer. Part de `feat/raccord-site` (palette nuit et ambre du site, dessins pixel, validée par l'utilisateur) et ajoute la page **Mes games** (`src/matches.rs`, `ui/matches.slint`). 311 tests passés, 14 ignorés, `fmt` et `clippy` propres. Aucune CI sur ces branches : elle ne tourne que sur `master`, les tags et les PR.
-- `feat/site-hero` : le site, `master` (v0.3.6) déjà fusionné dedans. Interrupteur « Animations », train au scroll, ville qui réagit. Validé par l'utilisateur, **pas en ligne**.
+**À faire en premier**
+1. Vérifier la release : `gh run list -L 3`, `gh release view v0.4.1`, puis télécharger les fichiers et `sha256sum -c SHA256SUMS`, `./cursed-apple-mod-linux-x86_64 --version` → `0.4.1`. Si le run du tag a échoué, rien n'est publié et la v0.4.0 reste la dernière.
+2. Faire les essais sur le PC gaming (liste plus bas). Si un chiffre de Mes games est faux : corriger en v0.4.2.
+3. RAM à remesurer : l'image de fond est plus grande (environ 3 Mo de plus, estimés). Le site annonce environ 40 Mo.
+4. Site : captures à refaire (encore en bleu, ancien fond), et Mes games à y présenter une fois testée. À regarder sur un vrai téléphone et dans Safari.
 
 **Mes games en bref** : lit les `.meta.bz2` du cache HTTP de Steam (zstd malgré le nom), garde un petit JSON par match dans `data/matches/`. Ni réseau ni mémoire du jeu : choix confirmé par l'utilisateur le 22/12 (pas de deadlock-api.com). Il faut ouvrir les détails du match dans Deadlock pour que Steam garde le fichier. Têtes de minimap (`<codename>_mm`) et images d'objets sont extraites de `pak01`.
 
 **À faire sur le PC gaming**
-1. `git clone` ou `git fetch`, `git switch feat/match-tracker`, `cargo run --release`. Ouvrir les détails d'un match dans Deadlock, puis Mes games → Synchroniser, et comparer les chiffres avec ceux du jeu. **Jamais essayé avec un vrai fichier de match.** Un vrai fichier ne va jamais sur GitHub.
+1. `git clone` ou `git fetch`, `git switch master && git pull`, `cargo run --release` (ou l'appli installée, mise à jour). Ouvrir les détails d'un match dans Deadlock, puis Mes games → Synchroniser, et comparer les chiffres avec ceux du jeu. **Jamais essayé avec un vrai fichier de match.** Un vrai fichier ne va jamais sur GitHub.
 2. `cargo test assets::tests::real -- --ignored` : vérifie dans le vrai `pak01` que chaque héros et chaque objet a son image (58 objets sont compressés, DXT5 ou BC7, déduit de leur taille). Une image illisible est notée dans le journal : `cannot decode …`.
 3. Finir une partie sans ouvrir ses détails, et regarder si un `.meta.bz2` apparaît quand même dans `appcache/httpcache`.
 4. **Refaire les captures du site** : elles montrent encore l'appli en bleu. Il faut les polices du jeu, absentes du PC de dev. Lancer l'appli une fois sur le PC gaming les copie dans `<données de l'appli>/assets/fonts` ; donner à `SHOTS_ASSETS` une copie d'`assets` qui ne contient QUE `fonts/`. Marche à suivre et tailles : en-têtes de `site/scripts/crops.py` et `site/scripts/fake-store.py` (branche du site). `tools/shots.sh` demande Linux et KDE, et la copie modifiée de l'outil n'est pas dans le dépôt : elle est à refaire. Vérifier les cadrages : la barre latérale a un onglet de plus. Jamais de vraie Boutique ni de portraits.
