@@ -108,6 +108,53 @@ p { color: inherit; }
 .head p { max-width: 36rem; }
 @media (min-width: 900px) { .head { grid-template-columns: 1fr 1.1fr; align-items: end; } }
 .cap img { width: 100%; }
+
+/* What lives in the scenes (src/life.ts moves it, scripts/sprites.py draws it). Behind the words and pictures, and
+   everything in whole art pixels: --x from the middle and --y from the bottom give its home. */
+.props { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
+.place > .wrap { position: relative; }
+.s { position: absolute; left: calc(50% + (var(--x) + var(--dx, 0)) * 1px * var(--k)); bottom: calc((var(--y) + var(--dy, 0)) * 1px * var(--k)); width: calc(var(--w) * 1px * var(--k)); height: calc(var(--h) * 1px * var(--k)); background: calc(var(--f, 0) * var(--w) * -1px * var(--k)) calc(var(--d, 0) * var(--h) * -1px * var(--k)) / calc(var(--n, 1) * var(--w) * 1px * var(--k)) auto no-repeat; image-rendering: pixelated; font-style: normal; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.alive .tap { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+.tap::before { content: ""; position: absolute; inset: calc(-4px * var(--k)); }
+.pigeon { --w: 17; --h: 12; --n: 7; background-image: url("/scene/pigeon.webp"); }
+.cat { --w: 20; --h: 19; --n: 5; background-image: url("/scene/cat.webp"); }
+/* Its eyes are two amber dots, so they can follow the pointer and shut */
+.cat u { position: absolute; left: calc((12 + var(--ex, 0)) * 1px * var(--k)); top: calc((6 + var(--ey, 0)) * 1px * var(--k)); width: calc(1px * var(--k)); height: calc(1px * var(--k)); background: var(--lamp); box-shadow: calc(3px * var(--k)) 0 var(--lamp); }
+.cat[data-shut] u, .cat[data-arch] u { display: none; }
+.rat { --w: 18; --h: 8; --n: 4; background-image: url("/scene/rat.webp"); }
+.moth { --w: 4; --h: 4; --n: 2; background-image: url("/scene/moth.webp"); }
+.core { --w: 24; --h: 44; --n: 9; background-image: url("/scene/core.webp"); }
+.drip { --w: 5; --h: 5; --n: 3; background-image: url("/scene/drip.webp"); }
+.rat, .drip, .puff, .person { visibility: hidden; }
+[data-show] { visibility: visible; }
+/* On the roof they stand in front of the billboard's trestle; a pigeon on the wing goes behind the billboard */
+.roof .cat, .roof .pigeon:not([data-fly]) { z-index: 1; }
+/* A neighbour's window: the picture has it already, this only shows once it has been switched */
+.win { --w: 24; --h: 64; --n: 2; overflow: hidden; }
+.win[data-on] { background-image: url("/scene/window.webp"); }
+.win[data-on="0"] { --f: 0; }
+.win[data-on="1"] { --f: 1; }
+.win[data-on="0"] u { visibility: hidden; }
+.win.tap::before { inset: 0; }
+.person { --w: 16; --h: 37; --x: 0; --y: 0; --n: 2; left: calc(var(--dx, 0) * 1px * var(--k)); background-image: url("/scene/person.webp"); }
+/* the glazing bars stay in front of whoever walks by */
+.win:has(.person[data-show])::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--ink), var(--ink)) 0 calc(31px * var(--k)) / 100% calc(2px * var(--k)) no-repeat, linear-gradient(var(--ink), var(--ink)) calc(11px * var(--k)) 0 / calc(2px * var(--k)) 100% no-repeat; }
+/* A lamp that is out: the same scene drawn without its light, laid over it */
+.lamp-off { --w: 132; --h: 276; opacity: 0; }
+.off-l { background-image: url("/scene/street-off-l.webp"); }
+.off-r { background-image: url("/scene/street-off-r.webp"); }
+.bulbs-off { --w: 212; --h: 134; opacity: 0; background-image: url("/scene/bulbs-off.webp"); }
+[data-off] { opacity: 1; }
+.glass { --w: 20; --h: 34; }
+.bulb { --w: 13; --h: 20; }
+.wheel { --w: 27; --h: 27; --n: 4; background-image: url("/scene/wheel.webp"); }
+.needle { --w: 15; --h: 15; --n: 13; background-image: url("/scene/needle.webp"); }
+.puff { --w: 24; --h: 24; --n: 6; background-image: url("/scene/puff.webp"); }
+.pilot { --w: 13; --h: 13; --n: 2; background-image: url("/scene/pilot.webp"); }
+.live .pilot { animation: pilot 3.7s steps(1) infinite; }
+@keyframes pilot { 0%, 71%, 80% { background-position-x: 0; } 64%, 76% { background-position-x: calc(-13px * var(--k)); } }
+/* The machine room hangs from its ceiling: --y counts from the top there */
+.machines .s { top: calc((var(--y) - var(--dy, 0)) * 1px * var(--k)); bottom: auto; }
 /* The phone crop is one narrow column: keep its text at the page's size, on the panel's own colour */
 @media (max-width: 639px) { .poster .cap { margin-inline: -0.75rem; } .poster .cap-fps { display: block; padding: 1rem 12%; background: #191715; } }
 
@@ -116,7 +163,7 @@ p { color: inherit; }
 .board { position: relative; margin-top: calc(1.75rem + 20px * var(--k)); padding: calc(3px * var(--k)); background: #0a1215; box-shadow: 0 0 0 var(--px) var(--ink), inset 0 var(--px) 0 #685d36, inset calc(-1 * var(--px)) 0 0 #182d2e; margin-bottom: calc(34px * var(--k)); --px: calc(1px * var(--k)); }
 .board::before, .board::after { content: ""; position: absolute; left: 0; right: 0; background: url("/scene/lamps.webp") center / calc(80px * var(--k)) 100% space no-repeat; }
 .board::before { bottom: calc(100% - 1px * var(--k)); height: calc(22px * var(--k)); }
-.board::after { top: 100%; height: calc(34px * var(--k)); background-image: url("/scene/trestle.webp"); background-repeat: repeat-x; }
+.board::after { top: 100%; pointer-events: none; height: calc(34px * var(--k)); background-image: url("/scene/trestle.webp"); background-repeat: repeat-x; }
 
 /* Facade: the switches. Row one of rooms.webp is the dark room, row two the lit one. */
 .facade { padding: clamp(3rem, 6vw, 5rem) 0 clamp(1.25rem, 2.5vw, 2rem); background-image: url("/scene/facade.webp"), url("/scene/brick.webp"); background-size: calc(640px * var(--k)) auto, calc(24px * var(--k)) auto; background-repeat: no-repeat, repeat; }
@@ -165,7 +212,7 @@ p { color: inherit; }
   24%, 72% { transform: none; animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.5); }
   90%, 100% { transform: translateX(calc(600px * var(--k) + 50vw)); }
 }
-.earth { height: calc(72px * var(--k)); background: url("/scene/earth.webp") center / calc(640px * var(--k)) 100% no-repeat; }
+.earth { position: relative; height: calc(72px * var(--k)); background: url("/scene/earth.webp") center / calc(640px * var(--k)) 100% no-repeat; }
 .wall { display: grid; gap: 1.5rem; padding: clamp(1.75rem, 3.5vw, 2.75rem) 0 clamp(1.5rem, 3vw, 2.25rem); }
 .poster { padding: clamp(1.25rem, 2.2vw, 1.75rem); background: #0a1114; box-shadow: 0 0 0 calc(1px * var(--k)) #685d36, 0 0 0 calc(2px * var(--k)) var(--ink); }
 .poster h2 { font-size: clamp(1.6rem, 1.1rem + 1.25vw, 2.1rem); }
@@ -186,13 +233,15 @@ p { color: inherit; }
 /* Machine room */
 .machines { padding: calc(64px * var(--k)) 0 clamp(2rem, 4vw, 3.5rem); background: url("/scene/machines.webp") center top / calc(640px * var(--k)) auto no-repeat, var(--ink) url("/scene/machines-wall.webp") center top / calc(640px * var(--k)) auto repeat-y; }
 .machines::after { content: ""; position: absolute; inset: auto 0 0; height: calc(28px * var(--k)); background: linear-gradient(transparent, var(--ink)); }
-.machines .wrap { position: relative; z-index: 1; }
+.machines .wrap { position: relative; z-index: 1; pointer-events: none; }
+.machines .wrap > * { pointer-events: auto; }
+.machines h2 { width: fit-content; }
 .machines .note { margin: 1.25rem 0; }
 .os { display: grid; gap: 1.25rem; align-items: stretch; }
 /* Riveted cabinets: a pilot lamp, louvres, and gauges on a pipe for the facts */
 .os details { min-width: 0; border: calc(10px * var(--k)) solid transparent; border-image: url("/scene/panel.webp") 10 fill / calc(10px * var(--k)) stretch; image-rendering: pixelated; }
 .os summary { justify-content: flex-start; gap: 0.8rem; min-height: 0; padding: 0; }
-.os summary::before { content: ""; flex: none; width: calc(13px * var(--k)); height: calc(13px * var(--k)); background: url("/scene/pilot.webp") 0 0 / 100% 100%; }
+.os summary::before { content: ""; flex: none; width: calc(13px * var(--k)); height: calc(13px * var(--k)); background: url("/scene/pilot.webp") 0 0 / 200% 100%; }
 .os h3 { flex: 1; display: flex; align-items: center; gap: 1rem; }
 .os h3::after { content: ""; flex: 1; height: calc(12px * var(--k)); background: url("/scene/louvre.webp") right center / calc(6px * var(--k)) 100% repeat-x; }
 .os h3 { font-size: 1.6rem; letter-spacing: -0.025em; }
@@ -233,11 +282,11 @@ summary:hover { color: var(--glow); }
 .lights { position: absolute; inset: 0; pointer-events: none; }
 .lights > * { position: absolute; left: calc(50% + var(--x) * 1px * var(--k)); bottom: calc(var(--y) * 1px * var(--k)); width: calc(10px * var(--k)); height: calc(14px * var(--k)); opacity: 0; }
 .lights i { background: linear-gradient(#b28038 0 43%, var(--ink) 0 50%, #b28038 0); }
-.live i { animation: window 23s calc(var(--i) * -7s) steps(1) infinite; }
+.lights.live i { animation: window 23s calc(var(--i) * -7s) steps(1) infinite; }
 @keyframes window { 0% { opacity: 1; } 45% { opacity: 0; } }
 /* The right-hand lamp has a loose wire: a shade over its glass, twice in a while */
 .lights b { --x: 57; --y: 128; width: calc(7px * var(--k)); height: calc(12px * var(--k)); background: var(--wall); }
-.live b { animation: wire 11s steps(1) infinite; }
+.lights.live b { animation: wire 11s steps(1) infinite; }
 @keyframes wire { 0%, 61%, 64.5% { opacity: 0; } 60%, 63% { opacity: 0.75; } }
 .door h2 { font-size: clamp(2.4rem, 1rem + 4vw, 4.2rem); line-height: 1; }
 .door .lede { max-width: none; margin-top: 0.9rem; }

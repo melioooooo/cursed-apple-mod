@@ -124,7 +124,7 @@ const en: Copy = {
   faq: {
     title: "Questions",
     items: [
-      { q: "Deadlock just got an update. Will my mods still work?", a: "The app warns you when your game is newer than the last build someone checked. Try a launch with your mods anyway. If it works, play on. If it doesn't, start the game with No mods and wait for the next version of the app." },
+      { q: "Deadlock just got an update. Will my mods still work?", a: "The app warns you when your game is newer than the last build someone checked. Try a launch with your mods anyway. If it works, play on. If it doesn't, start the game with No mods for now. The warning goes away on its own once someone has checked the new game build, no app update needed." },
       { q: "Can it break my game?", a: "It keeps a copy of gameinfo.gi before it changes it. If you want a clean game, Verify integrity of game files in Steam restores it." },
       { q: "Is it official?", a: "No. It is a fan project, not affiliated with Valve or GameBanana." },
       { q: "Mac? Other languages?", a: "Windows and Linux only, in English and French." },
@@ -214,7 +214,7 @@ const fr: Copy = {
   faq: {
     title: "Questions",
     items: [
-      { q: "Deadlock vient d'être mis à jour. Mes mods marchent encore ?", a: "L'appli te prévient quand ton jeu est plus récent que la dernière version vérifiée. Essaie quand même de lancer avec tes mods. Si ça marche, tant mieux. Sinon, lance le jeu avec Sans mods et attends la prochaine version de l'appli." },
+      { q: "Deadlock vient d'être mis à jour. Mes mods marchent encore ?", a: "L'appli te prévient quand ton jeu est plus récent que la dernière version vérifiée. Essaie quand même de lancer avec tes mods. Si ça marche, tant mieux. Sinon, lance le jeu avec Sans mods en attendant. L'avertissement disparaît tout seul dès que quelqu'un a vérifié la nouvelle version du jeu, sans mettre l'appli à jour." },
       { q: "Ça peut casser mon jeu ?", a: "Elle garde une copie de gameinfo.gi avant d'y toucher. Pour retrouver un jeu propre, lance Vérifier l'intégrité des fichiers du jeu dans Steam." },
       { q: "C'est officiel ?", a: "Non. C'est un projet de fan, sans lien avec Valve ni GameBanana." },
       { q: "Et sur Mac ? D'autres langues ?", a: "Windows et Linux seulement, en anglais et en français." },

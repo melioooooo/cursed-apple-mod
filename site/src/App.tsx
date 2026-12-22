@@ -85,10 +85,27 @@ function Hero({ c, root }: { c: Copy; root: string }) {
   );
 }
 
+/** A small thing in a scene (src/life.ts moves it): x from the middle, y from the bottom (from the top with
+    `top`), in art pixels, like scripts/places.py draws them. */
+function S({ is, x, y, f, children, ...rest }: { is: string; x: number; y: number; f?: number; children?: ReactNode; [data: `data-${string}`]: string | number | undefined }) {
+  return <i className={`s ${is}`} style={{ "--x": x, "--y": y, "--f": f } as CSSProperties} {...rest}>{children}</i>;
+}
+
+/** The layer they live on: decoration only, behind the words and pictures. */
+function Props({ children }: { children: ReactNode }) {
+  return <div className="props" aria-hidden="true" data-live>{children}</div>;
+}
+
 /** On the roof: My mods on a lit billboard. */
 function Roof({ c, root }: { c: Copy; root: string }) {
   return (
     <section className="place roof" id="features" aria-labelledby="h-mods">
+      <Props>
+        <S is="cat tap" x={12} y={28}><u /></S>
+        <S is="pigeon tap" x={-82} y={28} />
+        <S is="pigeon tap" x={-58} y={28} />
+        <S is="pigeon tap" x={150} y={28} />
+      </Props>
       <div className="wrap">
         <div className="head"><h2 id="h-mods">{c.mods.title}</h2><p>{c.mods.text}</p></div>
         <div className="board"><Cap id="mods" root={root} lang={c.lang} /></div>
@@ -98,9 +115,15 @@ function Roof({ c, root }: { c: Copy; root: string }) {
 }
 
 /** The facade: six real checkboxes, each lights its window. CSS only, so it works without JS. */
+/** The neighbours' windows of scripts/places.py facade(), with the ones it lit. */
+const NEIGHBOURS = [-326, -293, -260, 236, 269, 302].flatMap((x, i) => [210, 90].map((y, row) => ({ x, y, lit: [[1, 3, 4], [0, 2]][row].includes(i) })));
+
 function Facade({ c }: { c: Copy }) {
   return (
     <section className="place facade" aria-labelledby="h-flip">
+      <Props>
+        {NEIGHBOURS.map((w) => <S key={`${w.x} ${w.y}`} is="win tap" x={w.x} y={w.y} data-lit={+w.lit}><u className="s person" /></S>)}
+      </Props>
       <div className="wrap">
         <div className="head"><h2 id="h-flip">{c.flip.title}</h2><p>{c.flip.text}</p></div>
         <fieldset className="floor">
@@ -125,6 +148,18 @@ function Facade({ c }: { c: Copy }) {
 function Street({ c, root }: { c: Copy; root: string }) {
   return (
     <section className="place street" aria-labelledby="h-store">
+      <Props>
+        {(["l", "r"] as const).map((side) => {
+          const x = side === "l" ? -232 : 232; // the two lamps of scripts/places.py street()
+          return [
+            <S key={`off ${side}`} is={`lamp-off off-${side}`} x={x - 66} y={16} data-lamp={side} />,
+            <S key={`hit ${side}`} is="glass tap" x={x - 10} y={198} data-switch={side} />,
+            <S key={`a ${side}`} is="moth" x={x - 2} y={214} />,
+            <S key={`b ${side}`} is="moth" x={x} y={208} />,
+          ];
+        })}
+        <S is="pigeon tap" x={52} y={18} />
+      </Props>
       <div className="wrap shop">
         <div className="sign"><h2 id="h-store">{c.store.title}</h2></div>
         <div className="awning" aria-hidden="true" />
@@ -139,7 +174,9 @@ function Street({ c, root }: { c: Copy; root: string }) {
 function Station({ c, root }: { c: Copy; root: string }) {
   return (
     <div className="place station">
-      <div className="earth" aria-hidden="true" />
+      <div className="earth" aria-hidden="true">
+        <Props><S is="core tap" x={-92} y={14} /></Props>
+      </div>
       <div className="wrap wall">
         <section className="poster p-home" aria-labelledby="h-home">
           <h2 id="h-home">{c.home.title}</h2>
@@ -156,7 +193,14 @@ function Station({ c, root }: { c: Copy; root: string }) {
         </ul>
         <p className="small captures">{c.captures}</p>
       </div>
-      <div className="tunnel" aria-hidden="true" data-live><div className="train" /></div>
+      <div className="tunnel" aria-hidden="true" data-live>
+        <Props>
+          <S is="drip" x={0} y={101} />
+          <S is="rat tap" x={-9} y={5} />
+        </Props>
+        {/* after the props: the train passes in front of the drips */}
+        <div className="train" />
+      </div>
     </div>
   );
 }
@@ -166,6 +210,17 @@ function Install({ c }: { c: Copy }) {
   const { win, linux, facts } = c.install;
   return (
     <div className="place machines">
+      <Props>
+        <S is="bulbs-off" x={-88} y={0} data-lamp="bulbs" />
+        <S is="glass bulb tap" x={-14} y={54} data-switch="bulbs" />
+        <S is="glass bulb tap" x={38} y={54} data-switch="bulbs" />
+        {[-183, 65].map((x, i) => <S key={x} is="wheel tap" x={x} y={31} data-puff={i} />)}
+        {[104, 136, 168].map((x, i) => <S key={x} is="needle" x={x} y={67} f={[4, 8, 11][i]} />)}
+        <S is="puff" x={-182} y={11} />
+        <S is="puff" x={98} y={14} />
+        <S is="puff" x={216} y={52} />
+        <S is="pilot" x={-250} y={100} />
+      </Props>
       <section className="wrap" id="install" aria-labelledby="h-install">
         <h2 id="h-install">{c.install.title}</h2>
         <p className="note">{c.install.early}</p>
@@ -218,6 +273,7 @@ const WINDOWS = [[-192, 172], [-82, 124], [72, 148], [182, 196]];
 function Door({ c }: { c: Copy }) {
   return (
     <section className="place door" aria-labelledby="h-door">
+      <Props><S is="cat tap" x={-95} y={72}><u /></S></Props>
       <div className="lights" aria-hidden="true" data-live>
         {WINDOWS.map(([x, y], i) => <i key={x} style={{ "--x": x, "--y": y, "--i": i } as CSSProperties} />)}
         <b />

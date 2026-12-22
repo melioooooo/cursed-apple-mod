@@ -149,12 +149,6 @@ def roofs():
     s.line(8, deck, 8, deck - 70, 0, 2)  # aerial
     for i, n in enumerate((18, 14, 10, 7)):
         s.rect(8 - n, deck - 68 + i * 8, 10 + n, deck - 67 + i * 8, 0)
-    # a cat on the ledge
-    cx = 338
-    s.rect(cx, deck - 8, cx + 9, deck, 0); s.rect(cx + 6, deck - 14, cx + 13, deck - 7, 0)
-    s.rect(cx + 6, deck - 16, cx + 8, deck - 14, 0); s.rect(cx + 11, deck - 16, cx + 13, deck - 14, 0)
-    s.rect(cx - 3, deck - 12, cx - 1, deck - 2, 0); s.rect(cx - 5, deck - 14, cx - 2, deck - 12, 0)
-    s.rect(cx + 8, deck - 11, cx + 9, deck - 10, 7); s.rect(cx + 11, deck - 11, cx + 12, deck - 10, 7)
     for x, w in ((89, 60), (563, 56)):
         s.lamp(x, deck - 20, w, 44, 1.5, s.a >= 0.2)
     # the cornice the facade hangs from
@@ -245,7 +239,8 @@ def rooms():
     write(out, "rooms")
 
 
-def street():
+def street(out=None):
+    """out: the lamp (88 or 552) that is off; only the patch around it is then saved."""
     h, kerb = 400, 372
     s = Art(W, h, 31)
     s.bricks(0, 0, W, 330, 1, 0)
@@ -268,16 +263,20 @@ def street():
     for x in (88, 552):  # street lamps
         s.rect(x - 1, 196, x + 2, 366, 0); s.rect(x + 2, 200, x + 3, 366, 3)
         s.rect(x - 4, 352, x + 5, 368, 0); s.rect(x - 6, 364, x + 7, 368, 0); s.rect(x - 4, 352, x + 5, 353, 3)
-        s.lamp(x, 186, 66, 78, 2.6)
-        s.rect(x - 6, 176, x + 7, 194, 7); s.rect(x - 4, 178, x + 5, 192, 8)
+        lit = x != out
+        s.lamp(x, 186, 66, 78, 2.6 * lit)
+        s.rect(x - 6, 176, x + 7, 194, 7 if lit else 2); s.rect(x - 4, 178, x + 5, 192, 8 if lit else 1)
         s.rect(x - 8, 172, x + 9, 176, 0); s.rect(x - 4, 168, x + 5, 172, 0); s.rect(x, 164, x + 1, 168, 0)
-        s.rect(x - 7, 194, x + 8, 197, 0); s.rect(x, 176, x + 1, 194, 5)
-        s.lamp(x, 368, 60, 16, 3.4, ground)
+        s.rect(x - 7, 194, x + 8, 197, 0); s.rect(x, 176, x + 1, 194, 5 if lit else 0)
+        s.lamp(x, 368, 60, 16, 3.4 * lit, ground)
     # puddles keep the light a little longer
     for x, y, r in ((210, 386, 34), (436, 391, 44), (60, 389, 22)):
         d = np.hypot((s.x - x) / r, (s.y - y) / 4)
         s.a[(d < 1) & (s.y > kerb + 8)] = 2.2
         s.add(2.4 * (np.sin(s.x * 0.9) > 0.2), (d < 0.75) & (s.y > kerb + 8) & (abs(s.x - x) < r * 0.4))
+    if out:
+        write(s.rgb()[108:384, out - 66:out + 66], f"street-off-{'l' if out < 320 else 'r'}")
+        return
     s.save("street")
     a = Art(16, 26, 1)  # awning, one stripe and a half
     for x in range(16):
@@ -412,7 +411,8 @@ def train():
     write(np.dstack([s.rgb(), np.where(s.a < 0, 0, 255).astype(np.uint8)]), "train")
 
 
-def machines():
+def machines(out=False):
+    """out: the two bulbs are off; only the patch around them is then saved."""
     h = 210
     s = Art(W, h, 61)
     wall = s.cloud(9, 70, 40)
@@ -427,25 +427,21 @@ def machines():
         s.rect(x - 1, 30, x + t + 1, h, 0); s.rect(x, 30, x + t, h, 2); s.rect(x + 1, 30, x + 2, h, 4); s.rect(x + t - 1, 30, x + t, h, 1)
         for y in (74, 150):
             s.rect(x - 3, y, x + t + 3, y + 5, 2); s.rect(x - 3, y, x + t + 3, y + 1, 5); s.rect(x - 3, y + 5, x + t + 3, y + 6, 0)
-    for x, a in ((430, -0.9), (462, 0.7), (494, 2.2)):  # gauges
+    for x in (430, 462, 494):  # gauges (their needles move: scripts/sprites.py)
         s.rect(x, 50, x + 2, 66, 3)
         s.disc(x + 1, 74, 12, 0); s.disc(x + 1, 74, 11, 5); s.disc(x + 1, 74, 9, 8)
         for i in range(9):
             t = -2.3 + i * 0.57
             px, py = x + 1 + 7 * math.sin(t), 74 - 7 * math.cos(t)
             s.rect(px, py, px + 1, py + 1, 0)
-        s.line(x + 1, 74, x + 1 + 6 * math.sin(a), 74 - 6 * math.cos(a), 0)
-    for x in (150, 398):  # valve wheels
-        s.disc(x, 44, 13, 0); s.disc(x, 44, 12, 6); s.disc(x, 44, 9, 0.6)
-        for k in range(3):
-            t = k * math.pi / 3 + 0.3
-            s.line(x - 10 * math.cos(t), 44 - 10 * math.sin(t), x + 10 * math.cos(t), 44 + 10 * math.sin(t), 6)
-        s.disc(x, 44, 3, 7)
     for x in (312, 364):  # bare bulbs
-        s.rect(x - 1, 52, x + 2, 60, 0); s.lamp(x, 68, 74, 60, 1.5)
-        s.rect(x - 3, 58, x + 4, 62, 4); s.disc(x, 67, 5, 8); s.rect(x - 2, 61, x + 3, 64, 7)
+        s.rect(x - 1, 52, x + 2, 60, 0); s.lamp(x, 68, 74, 60, 0 if out else 1.5)
+        s.rect(x - 3, 58, x + 4, 62, 4); s.disc(x, 67, 5, 3 if out else 8); s.rect(x - 2, 61, x + 3, 64, 2 if out else 7)
         s.rect(x - 7, 61, x + 8, 62, 5)
     s.a = np.where(s.y > h - 46, np.where((s.x < 97) | (s.x > 543), s.a, s.a * np.clip((h - s.y) / 46, 0, 1)), s.a)
+    if out:
+        write(s.rgb()[0:134, 232:444], "bulbs-off")
+        return
     s.save("machines")
     t = Art(W, 40, 1)  # the pipes along the margins go on
     for x, tk in ((70, 13), (88, 6), (546, 6), (557, 13)):
@@ -511,9 +507,6 @@ def door():
     s.rect(cx - 1, spring + 1, cx + 1, spring + 9, 1); s.rect(cx - 6, spring + 9, cx + 6, spring + 11, 1); s.rect(cx - 4, spring + 11, cx + 4, spring + 13, 8)
     s.rect(cx - 13, base - 15, cx + 13, base, 5); s.rect(cx - 15, base - 17, cx + 15, base - 15, 1)
     s.rect(cx - 3, base - 26, cx + 4, base - 17, 1); s.rect(cx - 2, base - 32, cx + 3, base - 26, 1); s.rect(cx - 4, base - 33, cx + 5, base - 32, 1); s.rect(cx - 2, base - 36, cx + 3, base - 33, 1)
-    # the cat got here first
-    x, y = cx - 86, g + 4
-    s.rect(x, y - 9, x + 10, y, 0); s.rect(x + 7, y - 15, x + 14, y - 8, 0); s.rect(x + 7, y - 17, x + 9, y - 15, 0); s.rect(x + 12, y - 17, x + 14, y - 15, 0); s.rect(x - 4, y - 3, x, y, 0); s.rect(x - 6, y - 7, x - 4, y - 1, 0)
     s.a = np.where(s.y > h - 26, s.a * (h - s.y) / 26, s.a)
     s.a = s.a[110:] * np.clip((s.y[110:] - 110) / 55, 0, 1)  # the page fades in here
     s.h = h - 110
@@ -534,7 +527,9 @@ def cabinet():
     s.save("louvre")
     s = Art(13, 13, 1, -1)
     s.disc(6, 6, 6, 4); s.disc(6, 6, 5, 0); s.disc(6, 6, 4, 7); s.disc(5, 5, 1, 8)
-    write(np.dstack([s.rgb(), np.where(s.a < 0, 0, 255).astype(np.uint8)]), "pilot")
+    lit = np.dstack([s.rgb(), np.where(s.a < 0, 0, 255).astype(np.uint8)])
+    s.disc(6, 6, 4, 2); s.disc(5, 5, 1, 4)  # second frame: off
+    write(np.concatenate([lit, np.dstack([s.rgb(), lit[..., 3]])], axis=1), "pilot")
     s = Art(27 * 4, 27, 1, -1)
     for i, a in enumerate((-1.5, -0.4, 0.8, 1.9)):
         cx = 27 * i + 13
@@ -566,3 +561,6 @@ def hardware():
 
 if __name__ == "__main__":
     roofs(); facade(); rooms(); street(); earth(); tunnel(); train(); machines(); cabinet(); door(); hardware()
+    street(88); street(552); machines(out=True)
+    import sprites
+    sprites.main()

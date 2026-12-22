@@ -15,10 +15,20 @@ const devPages: Plugin = {
   },
 };
 
+// Minifiers leave strings alone: take the comments and spacing out of the hero's shader.
+const shader: Plugin = {
+  name: "shader",
+  transform(code, id) {
+    if (!id.endsWith("/src/scene.ts")) return;
+    return code.replace(/(`#version [^\n]*\n)([^`]*)`/g, (_, version: string, body: string) =>
+      `${version}${body.replace(/\/\/.*$/gm, "").replace(/\s*([-+*/=<>?:&|,;(){}[\]])\s*/g, "$1").replace(/\s+/g, " ")}\``);
+  },
+};
+
 // Relative base by default: the built folder works from any path or host.
 // SITE_BASE=/some/path/ forces an absolute base instead.
 export default defineConfig(({ isPreview }) => ({
   base: process.env.SITE_BASE ?? "./",
-  plugins: isPreview ? [] : [react(), devPages],
+  plugins: isPreview ? [] : [react(), shader, devPages],
   build: { target: "es2022", assetsInlineLimit: 0 },
 }));
