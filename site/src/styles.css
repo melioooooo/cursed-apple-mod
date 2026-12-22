@@ -1,4 +1,4 @@
-/* One way down: the city, its roofs, a facade, the street, the earth, the station, the machine room, the apple's door.
+/* One way down: the city, its roofs, a facade, the street, the earth, the hall, the machine room, the apple's door.
    Scenes are official Deadlock images (public/decor/SOURCES.md), joints between storeys are drawn (src/drawn.tsx), and what one
    reads sits on the app's own materials (ui/theme.slint): warm black, leaning cream tags, leaning blue buttons, switches. */
 @font-face { font-family: "Geist"; font-display: swap; font-weight: 100 900; src: url("../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations"); }
@@ -85,11 +85,6 @@ html[data-reduce] .hero-motion { display: flex; flex-wrap: wrap; align-items: ce
 .layer { --W: max(106cqw, 106cqh * var(--rw)); --rw: calc(var(--ratio)); position: absolute; left: calc((100cqw - var(--W)) * var(--fx, 0.5)); top: calc((100cqh - var(--W) / var(--rw)) * var(--fy, 0.5)); width: var(--W); aspect-ratio: var(--ratio); transform-origin: var(--ox, 50%) var(--oy, 50%); pointer-events: none; }
 .live .layer { will-change: transform; }
 .layer > img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
-/* A lamp of the picture: the light under it goes down, up, or stays as painted */
-.spot { position: absolute; left: var(--x); top: var(--y); width: var(--r); aspect-ratio: 1; translate: -50% -50%; mask: radial-gradient(closest-side, #000 12%, transparent); -webkit-tap-highlight-color: transparent; }
-html[data-motion="on"] .spot { pointer-events: auto; }
-.spot[data-spot="off"] { backdrop-filter: brightness(0.5); }
-.spot[data-spot="hot"] { backdrop-filter: brightness(1.6) saturate(1.1); }
 
 /* The drawn joints between storeys. On a small window they are cropped, not shrunk. */
 .band { position: absolute; left: 50%; z-index: 1; width: max(100%, 62rem); height: auto; translate: -50% 0; pointer-events: none; }
@@ -162,8 +157,7 @@ h1 { max-width: 11ch; font-weight: 700; font-size: clamp(2.5rem, 1rem + 4.3vw, 4
 .room img { width: 100%; height: 100%; object-fit: cover; transition: scale 500ms var(--ease); }
 .dark { filter: grayscale(0.85) brightness(0.24); transition: filter 200ms; }
 .lit { opacity: 0; }
-.flat input:checked + label .lit { opacity: 1; animation: flicker 460ms steps(1); }
-@keyframes flicker { 0% { opacity: 0; } 15% { opacity: 1; } 30% { opacity: 0; } 55% { opacity: 1; } 70% { opacity: 0.25; } 85% { opacity: 1; } }
+.flat input:checked + label .lit { opacity: 1; transition: opacity 200ms; }
 .name { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.15rem 0.6rem; margin-top: 0.8rem; }
 .name b { grid-column: 1 / -1; font-weight: 650; font-size: 1rem; letter-spacing: -0.015em; line-height: 1.25; }
 .name small { color: var(--c); font-size: 0.875rem; font-weight: 550; }
@@ -176,17 +170,10 @@ h1 { max-width: 11ch; font-weight: 700; font-size: clamp(2.5rem, 1rem + 4.3vw, 4
 .street .label { margin-bottom: 1.75rem; }
 .shop { background: #3a2a1f; }
 
-/* Earth, then the station. The train crosses while the hall stands still. */
-.station { --view: 175svh; }
+/* Earth, then the hall. */
+.station { --view: 70svh; }
 .station > .scene { --fy: 0.6; --oy: 40%; }
 .earth { width: max(100%, 70rem); }
-.train { position: absolute; bottom: 5%; left: 0; display: flex; gap: 0.5rem; width: max-content; height: clamp(13rem, 42cqh, 26rem); will-change: transform; }
-.car { position: relative; display: flex; align-items: stretch; gap: 3.2cqh; height: 100%; padding: 6cqh 3cqh 13cqh; background: linear-gradient(var(--smoke) 0 2.4cqh, var(--ash) 0 calc(100% - 9cqh), var(--blue) 0 calc(100% - 7.6cqh), var(--ash) 0 calc(100% - 3cqh), transparent 0); }
-.car::before { content: ""; position: absolute; inset: auto 6cqh 0; height: 4.4cqh; --wheel: radial-gradient(circle closest-side, var(--smoke) 40%, var(--black) 0 92%, transparent); background: var(--wheel) 0 0, var(--wheel) 6cqh 0, var(--wheel) calc(100% - 6cqh) 0, var(--wheel) 100% 0; background-size: 4.4cqh 4.4cqh; background-repeat: no-repeat; }
-.car + .car::after { content: ""; position: absolute; right: 100%; top: 12%; width: 0.5rem; height: 66%; background: var(--black); }
-.pane { position: relative; width: 24cqh; overflow: clip; background: linear-gradient(90deg, transparent 48.5%, #8a6630 0 51.5%, transparent 0), linear-gradient(#f0c67c 0 14%, #dca852 0 72%, #6e5230 0); box-shadow: 0 0 0 0.6cqh var(--black); }
-.pane img { position: absolute; inset: auto 0 0; width: 100%; height: 100%; object-fit: cover; }
-.door-pair { width: 15cqh; margin-bottom: -7cqh; background: linear-gradient(#e9b765, #e9b765) 22% 2.4cqh / 36% 44% no-repeat, linear-gradient(#e9b765, #e9b765) 78% 2.4cqh / 36% 44% no-repeat, linear-gradient(90deg, var(--smoke) calc(50% - 1px), var(--black) 0 calc(50% + 1px), var(--smoke) 0); box-shadow: 0 0 0 0.4cqh var(--black); }
 .wall { display: grid; gap: 1.5rem; }
 .poster { display: flex; flex-direction: column; padding: clamp(1.25rem, 2.2vw, 1.75rem); }
 .poster h2 { margin: -2.4rem 0 0 -0.4rem; font-size: clamp(1.45rem, 1rem + 1.1vw, 1.95rem); }
@@ -306,7 +293,7 @@ details[open] > summary::after { rotate: 225deg; translate: 0 0.15rem; }
   .notes { gap: 0.7rem; }
   .fold > summary { display: flex; min-height: 2.75rem; padding: 0; font-size: 1.1rem; }
   .fold[open] > summary { margin-bottom: 1rem; }
-  .station { --view: 150svh; }
+  .station { --view: 60svh; }
   .street > .scene { --fx: 0.64; }
 }
 @media (max-width: 439px) { .nav .brand-word { display: none; } }

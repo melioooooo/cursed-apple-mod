@@ -66,16 +66,14 @@ function Downloads({ c }: { c: Copy }) {
   );
 }
 
-type Spot = [x: number, y: number, r: number];
-interface Depth { z: number; d: number; spots?: Spot[]; children?: ReactNode; ratio?: string }
+interface Depth { z: number; d: number; children?: ReactNode; ratio?: string }
 
 /** One depth of a scene. `z`: how much closer it comes while scrolling, `d`: how many pixels it follows the pointer
-    (src/life.ts). `spots` are its lamps, in % of the picture: they flicker and answer. */
-function Depth({ z, d, spots = [], children, ratio = "1920 / 1080" }: Depth) {
+    (src/life.ts). */
+function Depth({ z, d, children, ratio = "1920 / 1080" }: Depth) {
   return (
     <div className="layer" data-z={z} data-d={d} style={{ "--ratio": ratio } as CSSProperties}>
       {children}
-      {spots.map(([x, y, r]) => <i key={`${x} ${y}`} className="spot" data-spot="" style={{ "--x": `${x}%`, "--y": `${y}%`, "--r": `${r * 2}%` } as CSSProperties} />)}
     </div>
   );
 }
@@ -118,7 +116,7 @@ function Hero({ c, root }: { c: Copy; root: string }) {
           <Layer name="city-sky" root={root} z={0} d={-3} first />
           <Depth z={0.02} d={-6}><div className="moon"><i /></div></Depth>
           <Layer name="city-far" root={root} z={0.07} d={5} first />
-          <Layer name="city-near" root={root} z={0.2} d={15} first spots={[[94.6, 49.5, 5], [87.5, 80, 6], [42.6, 83, 4.5], [50.5, 83, 4.5]]} />
+          <Layer name="city-near" root={root} z={0.2} d={15} first />
         </div>
         <div className="wrap">
           <h1>{h.title}</h1>
@@ -141,7 +139,7 @@ function Hero({ c, root }: { c: Copy; root: string }) {
 function Roof({ c, root }: { c: Copy; root: string }) {
   return (
     <Place is="roof" id="features" aria-labelledby="h-mods" scene={
-      <Layer name="roofs" root={root} z={0.14} d={-12} ratio="1496 / 696" widths={[748, 1496]} spots={[[47, 32, 9], [48, 62, 10], [83, 45, 9], [9, 55, 9], [92, 72, 8]]} />
+      <Layer name="roofs" root={root} z={0.14} d={-12} ratio="1496 / 696" widths={[748, 1496]} />
     }>
       <Label id="h-mods" title={c.mods.title} a={-1.6}><p>{c.mods.text}</p></Label>
       <div className="board billboard"><Cap id="mods" root={root} lang={c.lang} /></div>
@@ -159,7 +157,7 @@ function Facade({ c, root }: { c: Copy; root: string }) {
         {/* The figure is cut out of the picture and steps out of its leaning frame. */}
         <div className="scene stage" aria-hidden="true" data-live>
           <div className="frame">
-            <Layer name="window-back" root={root} z={0.05} d={-9} spots={[[66.4, 53.5, 4], [82, 43, 4], [79.5, 51, 4], [89.5, 57.5, 9], [44.1, 64, 4], [51.9, 67.5, 5], [36.3, 29, 7], [28.4, 32, 6]]} />
+            <Layer name="window-back" root={root} z={0.05} d={-9} />
           </div>
           <Layer name="window-front" root={root} z={0.1} d={16} />
         </div>
@@ -188,7 +186,7 @@ function Facade({ c, root }: { c: Copy; root: string }) {
 function Street({ c, root }: { c: Copy; root: string }) {
   return (
     <Place is="street" aria-labelledby="h-store" top={<Archway />} scene={<>
-      <Layer name="alley-back" root={root} z={0.08} d={-6} spots={[[65.4, 22.5, 9], [58.3, 29, 4.5], [52.1, 37, 4.5], [56.2, 48.5, 5], [68, 52.5, 5]]} />
+      <Layer name="alley-back" root={root} z={0.08} d={-6} />
       <Layer name="alley-front" root={root} z={0.42} d={20} />
     </>}>
       <Label id="h-store" title={c.store.title} a={1.2}><p>{c.store.text}</p><p>{c.store.sensitive}</p></Label>
@@ -197,27 +195,11 @@ function Street({ c, root }: { c: Copy; root: string }) {
   );
 }
 
-/** Three cars; the riders (not lazy: they come from off screen) are the heroes who do not live on the facade. The scroll drives it (src/life.ts). */
-function Train({ root }: { root: string }) {
-  return (
-    <div className="train" data-train="">
-      {[[0, 1], [2, 3], [4, 5]].map((riders, i) => (
-        <div className="car" key={i}>
-          <span className="door-pair" />
-          {[riders[0], null, riders[1]].map((r, j) => <span className="pane" key={j}>{r !== null && <img src={`${root}decor/rider-${r}-300.webp`} width={300} height={320} alt="" fetchPriority="low" decoding="async" />}</span>)}
-          <span className="door-pair" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-/** Under the street: earth, vaults, the train through the hall, then posters and notices. */
+/** Under the street: earth, vaults, the hall, then posters and notices. */
 function Station({ c, root }: { c: Copy; root: string }) {
   return (
     <Place is="station" top={<Earth />} scene={<>
-      <Layer name="hall-back" root={root} z={0.1} d={-8} spots={[[9.4, 45, 7], [91, 45, 7], [50, 60, 6], [27.5, 58, 6], [73, 58, 6]]} />
-      <Train root={root} />
+      <Layer name="hall-back" root={root} z={0.1} d={-8} />
       <Layer name="hall-front" root={root} z={0.3} d={18} />
     </>}>
       <div className="wall">
@@ -245,8 +227,8 @@ function Install({ c, root }: { c: Copy; root: string }) {
   const { win, linux, facts } = c.install;
   return (
     <Place is="machines" top={<Beams />} scene={<>
-      <Layer name="foundry-back" root={root} z={0.07} d={-8} spots={[[7, 64, 8], [93, 63, 8], [50, 77, 9], [20.8, 65, 6], [79.8, 65, 6], [36, 64, 5], [64.5, 64, 5]]} />
-      <Layer name="foundry-front" root={root} z={0.2} d={12} spots={[[49.8, 25.4, 2.2], [49.6, 48.5, 6]]} />
+      <Layer name="foundry-back" root={root} z={0.07} d={-8} />
+      <Layer name="foundry-front" root={root} z={0.2} d={12} />
     </>}>
       <section id="install" aria-labelledby="h-install">
         <h2 className="tag" id="h-install" style={lean(-1.8)}>{c.install.title}</h2>

@@ -4,7 +4,7 @@ import { startSwitches } from "./motion";
 
 startSwitches();
 
-// The scenes only move and flicker (src/life.ts) while they are (nearly) on screen.
+// The scenes only move (src/life.ts) while they are (nearly) on screen.
 const live = new IntersectionObserver((all) => { for (const e of all) e.target.classList.toggle("live", e.isIntersecting); }, { rootMargin: "160px 0px" });
 for (const el of document.querySelectorAll("[data-live]")) live.observe(el);
 startLife();

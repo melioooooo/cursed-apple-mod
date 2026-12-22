@@ -162,6 +162,3 @@ save("city-sky", np.clip(sky, 0, 255).astype(np.uint8), q=60)
 old, new = load("library_hero_2x.jpg"), load("hero_new_2x.jpg")
 for i, (pic, x0, x1) in enumerate([(old, 40, 640), (new, 1262, 1902), (new, 604, 1240), (new, 1930, 2580), (old, 1945, 2530), (old, 3205, 3830)]):
     save(f"hero-{i}", cv2.resize(pic[:, x0:x1], None, fx=0.8, fy=0.8, interpolation=cv2.INTER_AREA), (480,), 76)
-# The six others take the train
-for i, (pic, x0, x1, y0) in enumerate([(old, 690, 1270, 60), (old, 1310, 1910, 60), (new, 10, 580, 60), (old, 2560, 3150, 0), (new, 2610, 3210, 120), (new, 3240, 3830, 60)]):
-    save(f"rider-{i}", pic[y0:y0 + 640, x0:x1], (300,), 74)
