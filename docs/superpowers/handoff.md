@@ -4,7 +4,7 @@
 
 **Où est quoi** (tout est sur GitHub, rien en local seulement)
 - `master` : l'appli, **v0.3.6 publiée**. 304 tests passés, 14 ignorés, `fmt` et `clippy` propres, CI verte (Linux, Windows, audit).
-- `feat/site-hero` (`9d1bb07`) : **le site**, dossier `site/`, EN `/` et FR `/fr/`. Fini après trois tours, validé par l'utilisateur. **Ne pas le mettre en ligne ni ouvrir de PR sans sa demande.** Tout est expliqué dans `site/README.md`. Cette branche part d'avant la v0.3.6 : y fusionner `master` avant de la fusionner.
+- `feat/site-hero` (`9d1bb07`) : **le site**, dossier `site/`, EN `/` et FR `/fr/`. Trois tours faits. L'utilisateur a adoré le premier ; son avis sur les tours 2 et 3 reste à recueillir. **Ne pas le mettre en ligne ni ouvrir de PR sans sa demande.** Tout est expliqué dans `site/README.md`. Cette branche part d'avant la v0.3.6 : y fusionner `master` avant de la fusionner.
 - `feat/site` : anciennes maquettes A, B et C du site, remplacées par `feat/site-hero`.
 - Les autres branches (`fix/*`, `feat/store-panel`, `feat/mymods-update-image`, `integrate/app-fixes`, `polish/v0.3.6`…) sont déjà dans `master`.
 
