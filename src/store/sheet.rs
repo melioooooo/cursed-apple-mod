@@ -1,6 +1,7 @@
 //! Mod sheet: the detail page, its files, previews and install button.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -23,6 +24,9 @@ pub(super) fn zoom(ui: &AppWindow, app: &App, index: usize) {
         return;
     };
     let (detail, veiled) = (app.store.detail, ui.get_detail_veiled());
+    // Arrow keys can outrun the network: only the last picture asked for shows.
+    static ZOOM: AtomicU64 = AtomicU64::new(0);
+    let turn = ZOOM.fetch_add(1, Ordering::Relaxed) + 1;
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let Ok(mut pixels) = images::full(&url) else {
@@ -32,7 +36,10 @@ pub(super) fn zoom(ui: &AppWindow, app: &App, index: usize) {
             pixels = images::veil(&pixels);
         }
         on_ui(&weak, move |ui, app| {
-            if app.store.detail == detail && ui.get_detail_veiled() == veiled {
+            if app.store.detail == detail
+                && ui.get_detail_veiled() == veiled
+                && ZOOM.load(Ordering::Relaxed) == turn
+            {
                 ui.set_detail_big(slint::Image::from_rgba8(pixels));
             }
         });
@@ -43,6 +50,18 @@ pub(super) fn zoom(ui: &AppWindow, app: &App, index: usize) {
 /// suggestive, the player keeps the veil on, and did not lift it for this mod.
 pub(crate) fn veiled(app: &App, summary: &ModSummary) -> bool {
     summary.sensitive && !app.settings.show_sensitive && !app.store.revealed.contains(&summary.id)
+}
+
+/// The same for an installed mod. One whose rating is not known yet is veiled.
+pub(crate) fn mod_veiled(app: &App, m: &crate::library::InstalledMod) -> bool {
+    match m.source {
+        crate::library::Source::GameBanana { mod_id, .. } => {
+            m.sensitive != Some(false)
+                && !app.settings.show_sensitive
+                && !app.store.revealed.contains(&mod_id)
+        }
+        crate::library::Source::Local => false,
+    }
 }
 
 /// The previews of the mod on the sheet, veiled or not, the first one big.
@@ -59,12 +78,11 @@ pub(super) fn show_images(ui: &AppWindow, app: &App) {
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         for url in urls {
-            let Ok(mut pixels) = images::thumb(&url) else {
-                continue;
-            };
-            if veiled {
-                pixels = images::veil(&pixels);
-            }
+            // One that fails keeps its place, empty: the strip follows `images`.
+            let pixels = images::thumb(&url).ok().map(|p| match veiled {
+                true => images::veil(&p),
+                false => p,
+            });
             on_ui(&weak, move |ui, app| {
                 // A newer mod, or the veil lifted meanwhile: that load owns the list.
                 if app.store.detail != detail || ui.get_detail_veiled() != veiled {
@@ -72,7 +90,7 @@ pub(super) fn show_images(ui: &AppWindow, app: &App) {
                 }
                 let model = ui.get_detail_images();
                 if let Some(vec) = model.as_any().downcast_ref::<VecModel<slint::Image>>() {
-                    vec.push(slint::Image::from_rgba8(pixels));
+                    vec.push(pixels.map(slint::Image::from_rgba8).unwrap_or_default());
                 }
             });
         }
@@ -347,9 +365,10 @@ pub(super) fn install(ui: &AppWindow, app: &mut App) {
     if installed_ids(app).contains(&profile.summary.id) && !update {
         return;
     }
-    ui.set_detail_installed(true);
-    ui.set_detail_updatable(false);
-    start_download(ui, app, profile, files);
+    if start_download(ui, app, profile, files) {
+        ui.set_detail_installed(true);
+        ui.set_detail_updatable(false);
+    }
 }
 
 #[cfg(test)]

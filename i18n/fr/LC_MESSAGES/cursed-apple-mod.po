@@ -471,7 +471,7 @@ msgid "Next"
 msgstr "Suivant"
 
 msgid "Browse the Store"
-msgstr "Voir la boutique"
+msgstr "Voir la Boutique"
 
 msgid "Done"
 msgstr "Terminé"
@@ -1102,3 +1102,18 @@ msgstr "téléchargements"
 
 msgid "New"
 msgstr "Nouveau"
+
+msgid "This file could not be added: it is damaged or holds no mod (.vpk). Details are in the log."
+msgstr "Impossible d'ajouter ce fichier : il est abîmé ou ne contient pas de mod (.vpk). Les détails sont dans le journal."
+
+msgid "Deadlock takes 99 mod files at most. Turn some mods off first."
+msgstr "Deadlock accepte 99 fichiers de mods au maximum. Désactives-en d'abord."
+
+msgid "That did not work. Details are in the log."
+msgstr "Ça n'a pas marché. Les détails sont dans le journal."
+
+msgid "It could not be downloaded or installed. Details are in the log."
+msgstr "Téléchargement ou installation impossible. Les détails sont dans le journal."
+
+msgid "This page could not be loaded: the mod may have been removed, or you are offline."
+msgstr "Impossible de charger cette page : le mod a peut-être été retiré, ou tu es hors ligne."

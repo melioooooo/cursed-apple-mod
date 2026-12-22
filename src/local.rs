@@ -90,8 +90,10 @@ fn run_dialog(program: &str, args: &[&str]) -> Option<Option<String>> {
 
 /// A PowerShell dialog script; the start path travels in `$env:CAM_START`, never in the script text.
 fn run_powershell(script: &str, start: &str) -> Option<Option<String>> {
+    // Without this, accents in the path come back in the console's old code page.
+    let script = format!("[Console]::OutputEncoding = [Text.Encoding]::UTF8; {script}");
     let out = helper("powershell")
-        .args(["-NoProfile", "-STA", "-Command", script])
+        .args(["-NoProfile", "-STA", "-Command", &script])
         .env("CAM_START", start)
         .output()
         .ok()?;
@@ -141,7 +143,7 @@ pub fn pick_file_with(filter: &[&str]) -> Result<Option<String>, NoDialog> {
             if ($d.ShowDialog() -eq 'OK') {{ $d.FileName }}",
             patterns.join(";")
         );
-        return run("powershell", &["-NoProfile", "-STA", "-Command", &script]).ok_or(NoDialog);
+        return run_powershell(&script, "").ok_or(NoDialog);
     }
     let kdialog_filter = patterns.join(" ");
     let zenity_filter = zenity_filter(&patterns);

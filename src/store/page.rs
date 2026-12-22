@@ -414,6 +414,11 @@ fn fetch(ui: &AppWindow, app: &mut App) {
                     app.store.summaries.extend(new);
                     show_cards(ui, app);
                     show_thumbs(ui, app);
+                    // Every mod of the page is installed and hidden: the grid
+                    // asks for more only once it holds a card.
+                    if app.store.summaries.is_empty() && !ui.get_store_ended() {
+                        fetch(ui, app);
+                    }
                 }
                 Err(e) => {
                     // Stop asking until "Retry" or the filters change.
@@ -503,13 +508,24 @@ pub(super) fn show_cards(ui: &AppWindow, app: &App) {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
+    // GameBanana's search follows its own order, not ours: no bands then.
+    let banded = app.store.query.is_empty() || app.store.category != 0;
     let tiers: Vec<u8> = app
         .store
         .summaries
         .iter()
-        .map(|s| tier(app.store.sort, s, now))
+        .map(|s| {
+            if banded {
+                tier(app.store.sort, s, now)
+            } else {
+                0
+            }
+        })
         .collect();
-    let (places, sections) = place(&tiers, app.store.cols.max(1));
+    let (places, mut sections) = place(&tiers, app.store.cols.max(1));
+    if !banded {
+        sections.clear();
+    }
     let cards: Vec<StoreCard> = app
         .store
         .summaries
@@ -636,6 +652,7 @@ fn place(tiers: &[u8], cols: usize) -> Placed {
 /// After the veil setting changes or a mod is revealed: tiles whose veil
 /// changed drop their picture and load it again the right way.
 pub(crate) fn refresh_veils(ui: &AppWindow, app: &App) {
+    crate::reload_pictures(ui, app);
     show_cards(ui, app);
     show_thumbs(ui, app);
 }

@@ -588,7 +588,10 @@ fn spawn_restart_windows(downloaded: &Path, exe: &Path, pid: u32) -> Result<(), 
          }}\r\n\
          Remove-Item -LiteralPath '{ps1q}' -Force -ErrorAction SilentlyContinue\r\n"
     );
-    fs::write(&ps1, script).map_err(|e| format!("could not write the update script: {e}"))?;
+    // With a BOM: PowerShell 5 reads a bare UTF-8 script as ANSI, which breaks
+    // a path like C:\Users\Élio.
+    fs::write(&ps1, format!("\u{feff}{script}"))
+        .map_err(|e| format!("could not write the update script: {e}"))?;
     Command::new("powershell")
         .args([
             "-NoProfile",

@@ -6,7 +6,7 @@
 #                  [--side open,folded] [--mods 0,3,60] [--view mymods,store,...]
 #                  [--no-build]
 #
-# Views: home mymods store fps share settings  sheet sheet-many sheet-pics viewer trash updates
+# Views: home mymods store fps share settings  sheet sheet-many sheet-pics viewer trash untested updates
 #        whatsnew share-import  onboard0 onboard1 onboard2
 #        resize-<page> (starts at 1920x1040, shrinks to the size asked)
 #        hero (a hero tile clicked)  store-sheet-<GameBanana id>
@@ -26,7 +26,7 @@ SIZES=860x480,910x512,1200x680,1366x768,1600x900,1920x1040,2560x1400
 LANGS=fr,en
 SIDES=open,folded
 MODS=0,3,60
-VIEWS=home,mymods,store,fps,share,settings,sheet,sheet-many,trash,updates,whatsnew,share-import,onboard0,onboard1,onboard2
+VIEWS=home,mymods,store,fps,share,settings,sheet,sheet-many,trash,untested,updates,whatsnew,share-import,onboard0,onboard1,onboard2
 BUILD=1
 while [ $# -gt 0 ]; do
   case $1 in
@@ -158,6 +158,7 @@ capture() {
 w,h=map(int,sys.argv[1].split("x"));pw=min(w-64,980);ph=min(h-56,620);gw=min(pw*0.48,520)
 print("%d,%d"%((w-pw)/2+24+gw/2,(h-ph)/2+24+gw*9/32))' "$size")") ;;
     trash) page=1; extra=(CURSED_OPEN=trash) ;;
+    untested) extra=(CURSED_OPEN=untested) ;;
     updates) extra=(CURSED_OPEN=updates) ;;
     whatsnew) extra=(CURSED_OPEN=whatsnew) ;;
     share-import) page=4; extra=(CURSED_IMPORT="$run/share.cursed") ;;

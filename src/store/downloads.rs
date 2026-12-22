@@ -44,13 +44,14 @@ fn download_refusal(
 }
 
 /// Download and install `files` of `profile` (new install or update).
+/// Returns false when it was refused before starting.
 pub(super) fn start_download(
     ui: &AppWindow,
     app: &mut App,
     profile: ModProfile,
     files: Vec<GbFile>,
-) {
-    start_download_inner(ui, app, profile, files, false);
+) -> bool {
+    start_download_inner(ui, app, profile, files, false)
 }
 
 /// Returns false when the download was refused before starting.
@@ -143,7 +144,7 @@ fn start_download_inner(
             if cancel.load(Ordering::Relaxed) {
                 let _ = fs::remove_dir_all(&work);
                 app.store.active_downloads = app.store.active_downloads.saturating_sub(1);
-                ui.set_detail_installed(installed_ids(app).contains(&profile.summary.id));
+                show_state(ui, app, profile.summary.id);
                 show_cards(ui, app);
                 pump_queue(ui, app);
                 return;
@@ -163,11 +164,11 @@ fn start_download_inner(
                         .iter_mut()
                         .find(|d| d.name == key.as_str())
                     {
-                        row.error = e.into();
+                        row.error = crate::failure_code(&e).into();
                     }
-                    ui.set_detail_installed(false);
                 }
             }
+            show_state(ui, app, profile.summary.id);
             app.store.active_downloads = app.store.active_downloads.saturating_sub(1);
             show_downloads(ui, app);
             show_cards(ui, app);
@@ -177,6 +178,28 @@ fn start_download_inner(
         });
     });
     true
+}
+
+/// Installed or not, updatable or not, on the sheet if it still shows this mod.
+fn show_state(ui: &AppWindow, app: &App, id: u64) {
+    if app
+        .store
+        .profile
+        .as_ref()
+        .is_some_and(|p| p.summary.id == id)
+    {
+        ui.set_detail_installed(installed_ids(app).contains(&id));
+        ui.set_detail_updatable(app.store.updates.contains_key(&id));
+    }
+}
+
+/// Whether a mod still has the files a check was made with: one updated
+/// meanwhile must not get its "update" badge back.
+fn same_files(app: &App, id: u64, asked: &[u64]) -> bool {
+    app.lib.mods.iter().any(|m| {
+        matches!(&m.source, Source::GameBanana { mod_id, file_ids, .. }
+            if *mod_id == id && file_ids == asked)
+    })
 }
 
 /// Start the next queued download once no download is running.
@@ -211,7 +234,9 @@ pub fn update_one(ui: &AppWindow, app: &mut App, mod_id: u64) {
         return;
     };
     match need {
-        UpdateNeed::Auto(file) => start_download(ui, app, profile, vec![file]),
+        UpdateNeed::Auto(file) => {
+            start_download(ui, app, profile, vec![file]);
+        }
         UpdateNeed::Choose => open(ui, app, mod_id),
     }
 }
@@ -369,7 +394,7 @@ fn add_to_library(
         )
         .map_err(|e| e.to_string())?;
     let picture = profile.images.first().cloned().unwrap_or_default();
-    let _ = app.lib.set_image(&id, picture);
+    let _ = app.lib.set_image(&id, picture, profile.summary.sensitive);
     if let Err(e) = app.lib.set_enabled(&id, true, &game) {
         app.say_error("enable-failed", e.to_string());
     } else {
@@ -499,6 +524,12 @@ fn run_check_updates(ui: &AppWindow, app: &mut App, manual: bool) {
         on_ui(&weak, move |ui, app| {
             app.store.updates_checking = false;
             ui.set_updates_checking(false);
+            let mut updates = updates;
+            for (id, asked) in &mods {
+                if !same_files(app, *id, asked) {
+                    updates.remove(id);
+                }
+            }
             let any = !updates.is_empty();
             let old = std::mem::take(&mut app.store.updates);
             app.store.updates = merge_updates(old, updates, &failed);
@@ -551,9 +582,14 @@ pub fn check_one(ui: &AppWindow, app: &mut App, id: &str) {
     let shown = id.to_string();
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let (fresh, failed) = check_mods(&[(mod_id, file_ids)], |id| gamebanana::profile(id).ok());
+        let asked = [(mod_id, file_ids)];
+        let (fresh, failed) = check_mods(&asked, |id| gamebanana::profile(id).ok());
         on_ui(&weak, move |ui, app| {
-            let state = apply_one(&mut app.store.updates, mod_id, fresh, &failed);
+            let state = if same_files(app, mod_id, &asked[0].1) {
+                apply_one(&mut app.store.updates, mod_id, fresh, &failed)
+            } else {
+                "current"
+            };
             crate::refresh_library(ui, app);
             if ui.get_detail_mod() == shown.as_str() {
                 ui.set_detail_check(state.into());

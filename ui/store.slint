@@ -433,7 +433,9 @@ export component DownloadDock inherits Rectangle {
                 }
             }
             if d.error != "": Text {
-                text: d.error;
+                text: d.error == "game-running" ? @tr("Deadlock is running: close it to change your mods.")
+                    : d.error == "slots-full" ? @tr("Deadlock takes 99 mod files at most. Turn some mods off first.")
+                    : @tr("It could not be downloaded or installed. Details are in the log.");
                 color: Theme.ember;
                 font-size: Theme.text-label;
                 font-family: Theme.font-family;

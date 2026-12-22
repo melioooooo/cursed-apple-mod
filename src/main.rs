@@ -172,6 +172,13 @@ impl App {
 
     /// Same, shown as an error that stays until dismissed.
     fn say_error(&mut self, code: &'static str, arg: impl Into<String>) {
+        let arg = arg.into();
+        let code = if code == "failed" {
+            log::line(&format!("failed: {arg}"));
+            failure_code(&arg)
+        } else {
+            code
+        };
         self.notice = Some(Notice::error(code, arg));
         self.notice_action = None;
     }
@@ -180,6 +187,18 @@ impl App {
     fn say_restore(&mut self, code: &'static str, arg: impl Into<String>, id: String) {
         self.say_code(code, arg);
         self.notice_action = Some(NoticeAction::Restore(id));
+    }
+}
+
+/// What to tell the player about an error whose text is ours or the system's,
+/// in English: the ones they can act on, else "see the log".
+fn failure_code(error: &str) -> &'static str {
+    if error.contains(game::RUNNING) {
+        "game-running"
+    } else if error.contains(library::NO_SLOT) {
+        "slots-full"
+    } else {
+        "failed"
     }
 }
 
@@ -317,8 +336,14 @@ fn sweep_launch_leftovers(cache: &Path, data: &Path, exe: Option<&Path>) {
     }
     let _ = std::fs::remove_dir(&downloads);
 
-    // `cache/import/<mod id>/` for shared profiles, and the flat VPKs an
-    // interrupted local import leaves directly in `cache/import/`.
+    // The flat VPKs an interrupted local import leaves.
+    let add = cache.join("add");
+    if sweep_is_dir(&add) {
+        let _ = std::fs::remove_dir_all(&add);
+    }
+
+    // `cache/import/<mod id>/` for shared profiles, and the flat VPKs older
+    // versions left directly in `cache/import/`.
     let import = cache.join("import");
     if let Ok(items) = std::fs::read_dir(&import) {
         for item in items.flatten() {
@@ -816,7 +841,7 @@ fn main() -> Result<(), slint::PlatformError> {
         {
             ui.set_onboarding_start(step);
         }
-        // CURSED_OPEN=mod:<id> | store:<gb id> | trash | updates | whatsnew: a panel or sheet open.
+        // CURSED_OPEN=mod:<id> | store:<gb id> | trash | untested | updates | whatsnew: a panel or sheet open.
         if let Ok(what) = std::env::var("CURSED_OPEN") {
             match what.split_once(':') {
                 Some((kind @ ("mod" | "files" | "pics"), id)) => {
@@ -877,6 +902,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     });
                 }
                 _ if what == "trash" => ui.set_trash_open(true),
+                _ if what == "untested" => ui.set_untested_open(true),
                 _ if what == "updates" => {
                     let row = |id: &str, name: &str, choose| UpdateRow {
                         id: id.into(),
@@ -1274,9 +1300,10 @@ fn show_fresh(ui: &AppWindow, app: &mut App) {
             if veiled {
                 pixels = images::veil(&pixels);
             }
+            let generation = generation.clone();
             on_ui(&weak, move |ui, _| {
                 // Home was left meanwhile: the picture is not kept.
-                if ui.get_page() != 0 {
+                if ui.get_page() != 0 || generation.load(Ordering::Relaxed) != now {
                     return;
                 }
                 let model = ui.get_home_fresh();
@@ -1519,7 +1546,7 @@ fn fetch_community(
     })
 }
 
-fn add_local(app: &mut App, found: local::Prepared) -> Result<String, String> {
+fn add_local(app: &mut App, found: local::Prepared) -> Result<(), String> {
     let game = app
         .game
         .clone()
@@ -1534,10 +1561,13 @@ fn add_local(app: &mut App, found: local::Prepared) -> Result<String, String> {
             found.vpks,
         )
         .map_err(|e| e.to_string())?;
-    app.lib
-        .set_enabled(&id, true, &game)
-        .map_err(|e| format!("Added, but could not enable: {e}"))?;
-    Ok(found.name)
+    if let Err(e) = app.lib.set_enabled(&id, true, &game) {
+        log::line(&format!("could not enable {id}: {e}"));
+        app.say_error("enable-failed", e.to_string());
+    } else {
+        app.say_code("imported", found.name);
+    }
+    Ok(())
 }
 
 /// The logo, drawn at its exact on-screen size.
@@ -2334,6 +2364,7 @@ fn wire_settings(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let _ = slint::select_bundled_translation(&selected);
             if let Some(ui) = weak.upgrade() {
                 check_whats_new(&ui, false, selected.starts_with("fr"));
+                refresh_profiles(&ui, &app);
             }
             save_settings(&mut app);
             show_settings(&weak, &app);
@@ -2391,7 +2422,7 @@ fn wire_shell(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 .lib
                 .profiles()
                 .get(index)
-                .map(|p| p.name.clone())
+                .map(|p| profile_label(&app, &p.name).to_string())
                 .unwrap_or_default();
             if let Err(e) = app.lib.switch_profile(index, &game) {
                 app.say_error("failed", e.to_string());
@@ -2689,14 +2720,18 @@ fn takeover_dmm(weak: &slint::Weak<AppWindow>, state: &Rc<RefCell<App>>) {
     });
 }
 
-/// "Config de max" for /x/max.cursed: the imported setup's profile name.
-fn import_profile_name(path: &Path) -> String {
+/// "Config de max" or "max's setup" for /x/max.cursed: the imported setup's profile name.
+fn import_profile_name(path: &Path, french: bool) -> String {
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "config".into());
-    format!("Config de {stem}")
+    if french {
+        format!("Config de {stem}")
+    } else {
+        format!("{stem}'s setup")
+    }
 }
 
 fn export_share(ui: &AppWindow, app: &mut App, mut path: PathBuf) {
@@ -3025,7 +3060,10 @@ fn finish_import(
         return show_notice(ui, app);
     }
 
-    let name = app.lib.unique_name(&import_profile_name(Path::new(source)));
+    let name = app.lib.unique_name(&import_profile_name(
+        Path::new(source),
+        current_language(&app.settings).starts_with("fr"),
+    ));
     let enabled: Vec<String> = resolved
         .iter()
         .filter(|(_, shared)| shared.enabled)
@@ -3131,7 +3169,8 @@ fn import_local(ui: &AppWindow, app: &mut App, path: String) {
     app.clear_notice();
     ui.set_import_busy(true);
     let source = local::clean_path(&path);
-    let work = app.cache.join("import");
+    // Not `import`: a shared setup may be downloading there.
+    let work = app.cache.join("add");
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let prepared = local::prepare(&source, &work);
@@ -3139,9 +3178,9 @@ fn import_local(ui: &AppWindow, app: &mut App, path: String) {
             ui.set_import_busy(false);
             let added = prepared.and_then(|p| add_local(app, p));
             let _ = std::fs::remove_dir_all(&work);
-            match added {
-                Ok(name) => app.say_code("imported", name),
-                Err(e) => app.say_error("failed", e),
+            if let Err(e) = added {
+                log::line(&format!("could not add {}: {e}", source.display()));
+                app.say_error("add-failed", "");
             }
             refresh_library(ui, app);
             show_notice(ui, app);
@@ -3403,12 +3442,21 @@ fn refresh_onboarding(ui: &AppWindow, app: &App) {
     ui.set_onboarding_busy(app.busy);
 }
 
+/// A profile's name on screen: the one the app made itself is translated.
+fn profile_label<'a>(app: &App, name: &'a str) -> &'a str {
+    if name == "Principal" && !current_language(&app.settings).starts_with("fr") {
+        "Main"
+    } else {
+        name
+    }
+}
+
 fn refresh_profiles(ui: &AppWindow, app: &App) {
     let names: Vec<slint::SharedString> = app
         .lib
         .profiles()
         .iter()
-        .map(|p| p.name.as_str().into())
+        .map(|p| profile_label(app, &p.name).into())
         .collect();
     ui.set_profile_names(ModelRc::new(VecModel::from(names)));
     ui.set_profile(app.lib.active() as i32);
@@ -3812,6 +3860,12 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
     let mut wanted: Vec<(String, Option<u64>, String)> = Vec::new();
     for m in &app.lib.mods {
         let (url, mod_id) = match (&m.image, &m.source) {
+            // Added before we kept the rating: its page is read once.
+            (Some(url), library::Source::GameBanana { mod_id, .. })
+                if !url.is_empty() && m.sensitive.is_none() =>
+            {
+                (url.clone(), Some(*mod_id))
+            }
             (Some(url), _) if !url.is_empty() => (url.clone(), None),
             (None, library::Source::GameBanana { mod_id, .. }) => (String::new(), Some(*mod_id)),
             _ => continue,
@@ -3837,12 +3891,22 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
             let picture = (!url.is_empty())
                 .then(|| images::cover(&url, &cache, size.0, size.1).ok())
                 .flatten();
-            let remember = looked_up.is_some();
             on_ui(&weak, move |ui, app| {
-                if remember {
-                    let _ = app.lib.set_image(&id, url.clone());
+                if let Some(profile) = looked_up {
+                    let _ = app
+                        .lib
+                        .set_image(&id, url.clone(), profile.summary.sensitive);
                 }
-                if let Some(pixels) = picture {
+                if let Some(mut pixels) = picture {
+                    // Decided now, not when it was asked for: the setting may have changed.
+                    if app
+                        .lib
+                        .mods
+                        .iter()
+                        .any(|m| m.id == id && store::mod_veiled(app, m))
+                    {
+                        pixels = images::veil(&pixels);
+                    }
                     app.pictures
                         .borrow_mut()
                         .insert(url, Image::from_rgba8(pixels));
@@ -3853,6 +3917,13 @@ fn fetch_pictures(ui: &AppWindow, app: &App) {
             });
         }
     });
+}
+
+/// The veil setting changed or a mod was revealed: load the pictures again.
+pub(crate) fn reload_pictures(ui: &AppWindow, app: &App) {
+    app.pictures.borrow_mut().clear();
+    app.asked.borrow_mut().clear();
+    refresh_library(ui, app);
 }
 
 fn portrait_for(app: &App, hero: &str) -> Image {
@@ -4292,7 +4363,13 @@ mod tests {
         let app = std::fs::read_to_string(root.join("ui/app.slint")).unwrap();
         let known = quoted_after(&app, "code == \"");
         let mut rust = String::new();
-        for file in ["src/main.rs", "src/store.rs"] {
+        for file in [
+            "src/main.rs",
+            "src/store.rs",
+            "src/store/downloads.rs",
+            "src/store/page.rs",
+            "src/store/sheet.rs",
+        ] {
             rust += &std::fs::read_to_string(root.join(file)).unwrap();
         }
         for marker in [
@@ -4307,9 +4384,8 @@ mod tests {
             "share_status(ui, false, \"",
         ] {
             for code in quoted_after(&rust, marker) {
-                // "failed" shows the detail as it is (an OS or GameBanana message).
                 assert!(
-                    code.is_empty() || code == "failed" || known.contains(&code),
+                    code.is_empty() || known.contains(&code),
                     "code {code:?} has no text in ui/app.slint"
                 );
             }
@@ -4346,6 +4422,7 @@ mod tests {
             enabled,
             order: 0,
             image: None,
+            sensitive: None,
         }
     }
 
@@ -4440,22 +4517,33 @@ mod tests {
     }
 
     #[test]
+    fn errors_become_texts_the_player_can_read() {
+        assert_eq!(failure_code(game::RUNNING), "game-running");
+        assert_eq!(failure_code(library::NO_SLOT), "slots-full");
+        assert_eq!(failure_code("Permission denied (os error 13)"), "failed");
+    }
+
+    #[test]
     fn import_profile_names() {
         assert_eq!(
-            import_profile_name(Path::new("/x/max.cursed")),
+            import_profile_name(Path::new("/x/max.cursed"), false),
+            "max's setup"
+        );
+        assert_eq!(
+            import_profile_name(Path::new("/x/max.cursed"), true),
             "Config de max"
         );
         assert_eq!(
-            import_profile_name(Path::new("/x/fun setup.cursed")),
+            import_profile_name(Path::new("/x/fun setup.cursed"), true),
             "Config de fun setup"
         );
         let tmp = tempfile::tempdir().unwrap();
         let mut lib = Library::load(tmp.path()).unwrap();
-        let first = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed")));
+        let first = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed"), true));
         assert_eq!(first, "Config de max");
         let index = lib.create_profile_with(&first, Vec::new()).unwrap();
         assert_eq!(lib.profiles()[index].name, "Config de max");
-        let second = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed")));
+        let second = lib.unique_name(&import_profile_name(Path::new("/x/max.cursed"), true));
         assert_eq!(second, "Config de max (2)");
     }
 

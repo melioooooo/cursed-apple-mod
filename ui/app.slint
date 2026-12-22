@@ -418,7 +418,7 @@ export component AppWindow inherits Window {
         : code == "updates-current" ? @tr("Your mods are up to date.")
         : code == "update-failed" ? @tr("The update failed and nothing was changed. Details are in the log.")
         : code == "no-game" ? @tr("Set the Deadlock folder in Settings first.")
-        : code == "game-running" ? @tr("Deadlock is running: close it to update your mods.")
+        : code == "game-running" ? @tr("Deadlock is running: close it to change your mods.")
         : code == "no-game-first" ? @tr("Set the Deadlock folder first.")
         : code == "not-found-steam" ? @tr("No Deadlock install found through Steam. Pick the folder manually.")
         : code == "not-found-at" ? @tr("No Deadlock install at “{}”. Pick the folder that contains game/citadel.", arg)
@@ -453,7 +453,10 @@ export component AppWindow inherits Window {
         : code == "dmm-reading" ? @tr("Reading mod names from GameBanana…")
         : code == "dmm-none-left" ? @tr("No mod files were left to take over. Deadlock Mod Manager may have removed them.")
         : code == "dmm-failed" ? @tr("Takeover failed. Details are in the log.")
-        // "failed" and any code without a text: the detail as it is.
+        : code == "add-failed" ? @tr("This file could not be added: it is damaged or holds no mod (.vpk). Details are in the log.")
+        : code == "slots-full" ? @tr("Deadlock takes 99 mod files at most. Turn some mods off first.")
+        : code == "failed" ? @tr("That did not work. Details are in the log.")
+        // Any code without a text: the detail as it is.
         : arg
     }
     in-out property <bool> game-running: false;
