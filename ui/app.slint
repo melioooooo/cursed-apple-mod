@@ -12,6 +12,7 @@ import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slin
 import { StorePage, StoreCard, StoreSection, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
 import { SharePage, SharePreview } from "share.slint";
+import { GamesPage, GameRow, GameBar, GameBuy, GameFinding, GameStat, GameTotals } from "matches.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 import { ModSheet } from "sheet.slint";
@@ -596,10 +597,26 @@ export component AppWindow inherits Window {
 
     property <int> search-focus-token: 0;
 
+    // My games
+    in property <[GameRow]> games;
+    in property <GameTotals> games-totals;
+    in-out property <bool> game-open: false;
+    in property <GameRow> game;
+    in property <[GameStat]> game-stats;
+    in property <[GameBar]> game-bars;
+    in property <[GameBuy]> game-buys;
+    in property <[GameFinding]> game-findings;
+    callback games-refresh();
+    callback open-game(int);
+
     function go-page(i: int) {
         root.page = i;
         if (i == 0) {
             root.home-refresh();
+        }
+        if (i == 6) {
+            root.game-open = false;
+            root.games-refresh();
         }
     }
 
@@ -689,6 +706,7 @@ export component AppWindow inherits Window {
                 if (event.text == "4") { root.go-page(3); return accept; }
                 if (event.text == "5") { root.go-page(4); return accept; }
                 if (event.text == "6") { root.go-page(5); return accept; }
+                if (event.text == "7") { root.go-page(6); return accept; }
                 if (event.text == "f" || event.text == "F") {
                     if (root.page == 1 || root.page == 2) {
                         root.search-focus-token += 1;
@@ -874,6 +892,18 @@ export component AppWindow inherits Window {
                 cancel => {
                     root.share-cancel();
                 }
+            } }
+
+            if root.page == 6: Reveal { GamesPage {
+                games: root.games;
+                totals: root.games-totals;
+                open <=> root.game-open;
+                game: root.game;
+                stats: root.game-stats;
+                bars: root.game-bars;
+                buys: root.game-buys;
+                findings: root.game-findings;
+                pick(i) => { root.open-game(i); }
             } }
 
             if root.page == 5: Reveal { SettingsPage {

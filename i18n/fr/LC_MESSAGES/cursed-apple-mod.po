@@ -1117,3 +1117,126 @@ msgstr "Téléchargement ou installation impossible. Les détails sont dans le j
 
 msgid "This page could not be loaded: the mod may have been removed, or you are offline."
 msgstr "Impossible de charger cette page : le mod a peut-être été retiré, ou tu es hors ligne."
+
+msgid "My games"
+msgstr "Mes games"
+
+msgid "Won"
+msgstr "Gagné"
+
+msgid "Lost"
+msgstr "Perdu"
+
+msgid "No result"
+msgstr "Sans résultat"
+
+msgid "Street Brawl"
+msgstr "Street Brawl"
+
+msgid "Against bots"
+msgstr "Contre des bots"
+
+msgid "Private lobby"
+msgstr "Partie privée"
+
+msgid "Ranked"
+msgstr "Classée"
+
+msgid "Other mode"
+msgstr "Autre mode"
+
+msgid "{} souls"
+msgstr "{} âmes"
+
+msgid "{} min"
+msgstr "{} min"
+
+msgid "Kills / deaths / assists"
+msgstr "Kills / morts / assists"
+
+msgid "Souls"
+msgstr "Âmes"
+
+msgid "Souls per minute"
+msgstr "Âmes par minute"
+
+msgid "Player damage"
+msgstr "Dégâts aux joueurs"
+
+msgid "Objective damage"
+msgstr "Dégâts aux objectifs"
+
+msgid "Healing"
+msgstr "Soins"
+
+msgid "Shots that hit"
+msgstr "Tirs réussis"
+
+msgid "Last hits / denies"
+msgstr "Last hits / denies"
+
+msgid "{0} souls at 10 minutes. You usually have {1}."
+msgstr "{0} âmes à 10 minutes. D'habitude, tu en as {1}."
+
+msgid "{0} souls per minute over the game. Your average is {1}."
+msgstr "{0} âmes par minute sur la partie. Ta moyenne est de {1}."
+
+msgid "Deaths in the first 10 minutes: {0}. Your average is {1}."
+msgstr "Morts dans les 10 premières minutes : {0}. Ta moyenne est de {1}."
+
+msgid "You spent {0} % of the game dead. Your average is {1} %."
+msgstr "Tu as passé {0} % de la partie à attendre de réapparaître. Ta moyenne est de {1} %."
+
+msgid "{0} % of your shots hit. Your average is {1} %."
+msgstr "{0} % de tes tirs ont touché. Ta moyenne est de {1} %."
+
+msgid "{0} last hits per minute. Your average is {1}."
+msgstr "{0} last hits par minute. Ta moyenne est de {1}."
+
+msgid "{0} damage to objectives per minute. Your average is {1}."
+msgstr "{0} dégâts aux objectifs par minute. Ta moyenne est de {1}."
+
+msgid "Your team was ahead at {0} min and behind from {1} min on."
+msgstr "Ton équipe menait à {0} min et était derrière à partir de {1} min."
+
+msgid "{0} of your {1} deaths were in the same spot of the map."
+msgstr "{0} de tes {1} morts ont eu lieu au même endroit de la carte."
+
+msgid "Open a match's details in Deadlock and it is kept here. Everything stays on your PC, and only your own numbers are saved."
+msgstr "Ouvre les détails d'un match dans Deadlock et il est gardé ici. Tout reste sur ton PC, et seuls tes propres chiffres sont enregistrés."
+
+msgid "Games kept: {}"
+msgstr "Games gardées : {}"
+
+msgid "Games kept: {0}. You won {1} %."
+msgstr "Games gardées : {0}. Tu en as gagné {1} %."
+
+msgid "No game yet. In Deadlock, open your match history and look at a recent match."
+msgstr "Aucune game pour l'instant. Dans Deadlock, ouvre ton historique et regarde un match récent."
+
+msgid "Compared with your other games"
+msgstr "Par rapport à tes autres games"
+
+msgid "One more game of this kind and the app compares it with your average."
+msgstr "Encore une game de ce type et l'appli la compare à ta moyenne."
+
+msgid "{} more games of this kind and the app compares them with your average."
+msgstr "Encore {} games de ce type et l'appli les compare à ta moyenne."
+
+msgid "Souls over the game"
+msgstr "Âmes au fil de la partie"
+
+msgid "You"
+msgstr "Toi"
+
+msgid "Average of the other players"
+msgstr "Moyenne des autres joueurs"
+
+msgid "Your deaths"
+msgstr "Tes morts"
+
+msgid "What you bought"
+msgstr "Ce que tu as acheté"
+
+msgid "{} (sold)"
+msgstr "{} (vendu)"

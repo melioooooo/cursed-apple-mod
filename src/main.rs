@@ -23,6 +23,7 @@ mod library;
 mod link;
 mod local;
 mod log;
+mod matches;
 mod news;
 mod share;
 mod single;
@@ -99,6 +100,8 @@ struct App {
     previews: RefCell<std::collections::HashMap<String, cfg::Community>>,
     /// Result of the last pre-launch check, and which run is current.
     problems: Vec<health::Problem>,
+    /// The player's kept games, the latest first.
+    games: Vec<matches::Match>,
     check_run: u64,
     lib_view: LibView,
     /// Deadlock closed within a minute of starting with mods on.
@@ -641,6 +644,7 @@ fn main() -> Result<(), slint::PlatformError> {
         asked: Default::default(),
         previews: Default::default(),
         problems: Vec::new(),
+        games: Vec::new(),
         check_run: 0,
         lib_view: Default::default(),
         quick_exit: false,
@@ -1049,6 +1053,7 @@ fn main() -> Result<(), slint::PlatformError> {
         store::one_click(&ui, &mut state.borrow_mut(), mod_id, file);
     }
     watch_game(&ui);
+    collect_games(&ui);
     check_app_update(&ui, &state);
     let french = current_language(&state.borrow().settings).starts_with("fr");
     check_whats_new(&ui, show_notes, french);
@@ -1463,6 +1468,9 @@ fn watch_game(ui: &AppWindow) {
                 on_ui(&weak, move |ui, app| {
                     ui.set_game_running(now);
                     if !now {
+                        collect_games(ui);
+                    }
+                    if !now {
                         app.quick_exit = quick && app.lib.mods.iter().any(|m| m.enabled);
                         retry_pending_orphans(app);
                         if app.vanilla_run {
@@ -1773,6 +1781,7 @@ fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     wire_settings(ui, state);
     wire_shell(ui, state);
     wire_share(ui, state);
+    wire_games(ui, state);
     wire_onboarding(ui, state);
 }
 
@@ -4244,6 +4253,196 @@ fn kind_rank(kind: Kind) -> u8 {
         Kind::Map => 5,
         _ => 6,
     }
+}
+
+/// Copies what Steam has of the player's games and shows them. Reads files on
+/// its own thread, one look at a time.
+fn collect_games(ui: &AppWindow) {
+    static SEEN: std::sync::Mutex<Option<matches::Seen>> = std::sync::Mutex::new(None);
+    let weak = ui.as_weak();
+    let _ = std::thread::Builder::new().spawn(move || {
+        let Ok(mut seen) = SEEN.try_lock() else {
+            return;
+        };
+        let data = config::data_dir();
+        let new = matches::collect(&game::steam_roots(), &data, seen.get_or_insert_default());
+        if new > 0 {
+            log::line(&format!("games: {new} new"));
+        }
+        let games = matches::load(&data);
+        on_ui(&weak, move |ui, app| {
+            // Same games: the open one and the list's place stay.
+            if app.games != games {
+                app.games = games;
+                show_games(ui, app);
+            }
+        });
+    });
+}
+
+fn grouped(n: u32) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push('\u{202f}');
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn game_row(app: &App, m: &matches::Match) -> GameRow {
+    let hero = matches::hero(m.hero);
+    let date = store::day(i64::from(m.start));
+    let mut parts = date.split('-').skip(1);
+    GameRow {
+        hero: if hero.is_empty() {
+            format!("#{}", m.hero).into()
+        } else {
+            hero_label(hero).into()
+        },
+        portrait: app.portraits.borrow_mut().get(app.game.as_ref(), hero),
+        result: m.won.map_or(-1, i32::from),
+        mode: match (m.mode, m.match_mode) {
+            (4, _) => "brawl",
+            (_, 3) => "bots",
+            (_, 2) => "private",
+            (_, 4) => "ranked",
+            (0 | 1, _) => "",
+            _ => "other",
+        }
+        .into(),
+        kills: m.kills as i32,
+        deaths: m.deaths as i32,
+        assists: m.assists as i32,
+        souls: grouped(m.souls).into(),
+        minutes: (m.duration / 60) as i32,
+        month: parts.next().unwrap_or_default().into(),
+        day: parts.next().unwrap_or_default().into(),
+    }
+}
+
+fn show_games(ui: &AppWindow, app: &App) {
+    let rows: Vec<GameRow> = app.games.iter().map(|m| game_row(app, m)).collect();
+    let results: Vec<bool> = app.games.iter().filter_map(|m| m.won).collect();
+    let won = results.iter().filter(|w| **w).count();
+    ui.set_games_totals(GameTotals {
+        games: app.games.len() as i32,
+        win_rate: if results.is_empty() {
+            -1
+        } else {
+            (won as f32 * 100.0 / results.len() as f32).round() as i32
+        },
+        missing: ui.get_games_totals().missing,
+    });
+    ui.set_games(ModelRc::new(VecModel::from(rows)));
+    // The rows moved: an index picked before means another game now.
+    ui.set_game_open(false);
+}
+
+fn open_game(ui: &AppWindow, app: &App, index: usize) {
+    let Some(m) = app.games.get(index) else {
+        return;
+    };
+    let stat = |code: &str, value: String| GameStat {
+        code: code.into(),
+        value: value.into(),
+    };
+    let mut stats = vec![
+        stat("kda", format!("{} / {} / {}", m.kills, m.deaths, m.assists)),
+        stat("souls", grouped(m.souls)),
+        stat("souls-minute", grouped(m.souls_per_minute().round() as u32)),
+        stat("damage", grouped(m.damage)),
+        stat("objectives", grouped(m.objective_damage)),
+        stat("healing", grouped(m.healing)),
+    ];
+    if let Some(share) = m.accuracy() {
+        stats.push(stat("accuracy", format!("{:.0} %", share * 100.0)));
+    }
+    stats.push(stat("last-hits", format!("{} / {}", m.last_hits, m.denies)));
+    let top = m
+        .points
+        .iter()
+        .map(|p| p.souls.max(p.others))
+        .max()
+        .unwrap_or(0)
+        .max(1) as f32;
+    let mut before = 0;
+    let bars: Vec<GameBar> = m
+        .points
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            // The last record takes what comes after it too.
+            let until = if i + 1 == m.points.len() {
+                u32::MAX
+            } else {
+                p.t
+            };
+            let deaths = m
+                .died
+                .iter()
+                .filter(|d| (i == 0 || d.t > before) && d.t <= until)
+                .count();
+            before = p.t;
+            GameBar {
+                minute: (p.t as f32 / 60.0).round() as i32,
+                mine: p.souls as f32 / top,
+                others: p.others as f32 / top,
+                deaths: deaths as i32,
+            }
+        })
+        .collect();
+    let buys: Vec<GameBuy> = m
+        .buys
+        .iter()
+        .filter_map(|b| {
+            Some(GameBuy {
+                minute: (b.t / 60) as i32,
+                name: matches::item(b.item)?.0.into(),
+                sold: b.sold > 0,
+            })
+        })
+        .collect();
+    let findings: Vec<GameFinding> = matches::findings(m, &app.games)
+        .into_iter()
+        .map(|f| GameFinding {
+            code: f.code.into(),
+            good: f.good,
+            a: f.a.into(),
+            b: f.b.into(),
+        })
+        .collect();
+    let mut totals = ui.get_games_totals();
+    totals.missing = matches::missing(m, &app.games) as i32;
+    ui.set_games_totals(totals);
+    ui.set_game(game_row(app, m));
+    ui.set_game_stats(ModelRc::new(VecModel::from(stats)));
+    ui.set_game_bars(ModelRc::new(VecModel::from(bars)));
+    ui.set_game_buys(ModelRc::new(VecModel::from(buys)));
+    ui.set_game_findings(ModelRc::new(VecModel::from(findings)));
+    ui.set_game_open(true);
+}
+
+fn wire_games(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_games_refresh({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                collect_games(&ui);
+            }
+        }
+    });
+    ui.on_open_game({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |index| {
+            if let (Some(ui), Ok(index)) = (weak.upgrade(), usize::try_from(index)) {
+                open_game(&ui, &state.borrow(), index);
+            }
+        }
+    });
 }
 
 fn hero_label(hero: &str) -> String {

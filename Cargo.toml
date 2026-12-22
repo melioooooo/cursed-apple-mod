@@ -7,6 +7,7 @@ license = "MIT"
 [dependencies]
 dirs = "7.0.0"
 crc32fast = "1.5"
+bzip2 = "0.6.1"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 md-5 = "0.11.0"
 serde = { version = "1.0.230", features = ["derive"] }
@@ -16,6 +17,7 @@ slint = { version = "1.19.1", default-features = false, features = ["std", "back
 unrar = "0.5.8"
 ureq = "3.6.0"
 zip = "9.9.0"
+zstd = "0.14.5"
 
 [target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
 libc = "0.2"

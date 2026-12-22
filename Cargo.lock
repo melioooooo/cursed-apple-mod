@@ -1040,6 +1040,7 @@ dependencies = [
 name = "cursed-apple-mod"
 version = "0.3.6"
 dependencies = [
+ "bzip2",
  "crc32fast",
  "dirs",
  "i-slint-backend-testing",
@@ -1057,6 +1058,7 @@ dependencies = [
  "ureq",
  "winreg",
  "zip",
+ "zstd",
 ]
 
 [[package]]

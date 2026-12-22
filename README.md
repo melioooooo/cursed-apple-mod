@@ -1,6 +1,6 @@
 # Cursed Apple's Mods
 
-A light mod manager for **Deadlock**, on Windows and Linux. Native (Rust + Slint), no embedded browser, under 40 MB of RAM in a window (33–39 MB RSS measured on Linux for Home, My mods and Store). **Early version.**
+A light mod manager for **Deadlock**, on Windows and Linux. Native (Rust + Slint), no embedded browser, about 40 MB of RAM in a window (32–39 MB RSS measured on Linux for Home, My mods and Store, about 50 with the Store full screen). **Early version.**
 
 **[Download the latest release](https://github.com/melioooooo/cursed-apple-mod/releases/latest)** · [En français](#en-français)
 
@@ -9,6 +9,7 @@ A light mod manager for **Deadlock**, on Windows and Linux. Native (Rust + Slint
 - **Store** — browse GameBanana skins, interfaces and sounds (with preview), install in one click.
 - **FPS** — five levels of our own plus community configs, each explained before you apply it.
 - **Share** — save your setup to a small `.cursed` file, or load a friend's and get it as a new profile.
+- **My games** — keeps the matches whose details you open in Deadlock: score, souls over time, purchases, and up to three things that stand out from your own average. Read from Steam's download cache, never from the game's memory; stays on your PC, with only your own numbers.
 - **Profiles** — keep several setups (enabled mods and their order) and switch from the sidebar.
 - **Window** — remembers its size and place, and comes back on screen when a display changes.
 - **Trash** — removed mods stay 7 days and can be restored.

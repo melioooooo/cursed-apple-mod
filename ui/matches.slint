@@ -1,0 +1,456 @@
+import { Theme } from "theme.slint";
+import { ActionButton, Hit, PageTitle, Rooms, SectionLabel, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
+
+export struct GameRow {
+    hero: string,
+    portrait: image,
+    // 1 won, 0 lost, -1 no result
+    result: int,
+    // "" for a normal game
+    mode: string,
+    kills: int,
+    deaths: int,
+    assists: int,
+    souls: string,
+    minutes: int,
+    day: string,
+    month: string,
+}
+
+/// One record of the match: souls as a share of the highest column.
+export struct GameBar {
+    minute: int,
+    mine: float,
+    others: float,
+    deaths: int,
+}
+
+export struct GameBuy {
+    minute: int,
+    name: string,
+    sold: bool,
+}
+
+export struct GameFinding {
+    code: string,
+    good: bool,
+    a: string,
+    b: string,
+}
+
+export struct GameStat {
+    code: string,
+    value: string,
+}
+
+export struct GameTotals {
+    games: int,
+    // -1: no game with a result yet
+    win-rate: int,
+    // Games still to play in this mode before anything is compared.
+    missing: int,
+}
+
+component Line inherits Text {
+    color: Theme.mute;
+    font-size: Theme.text-body;
+    font-family: Theme.font-family;
+    wrap: word-wrap;
+}
+
+component Result inherits Text {
+    in property <int> result;
+    accessible-role: none;
+    text: (root.result == 1 ? @tr("Won") : root.result == 0 ? @tr("Lost") : @tr("No result")).to-uppercase();
+    color: root.result == 1 ? Theme.mint : root.result == 0 ? Theme.ember-ink : Theme.mute;
+    font-size: Theme.text-label;
+    font-weight: 800;
+    letter-spacing: Theme.track-title;
+    font-family: Theme.font-family;
+    vertical-alignment: center;
+}
+
+component GameLine inherits Rectangle {
+    in property <GameRow> game;
+    in property <int> index;
+    in property <int> count;
+    in property <bool> compact;
+    callback open;
+    height: 66px;
+    accessible-role: button;
+    accessible-label: root.game.hero + ", " + (root.game.result == 1 ? @tr("Won") : root.game.result == 0 ? @tr("Lost") : @tr("No result"));
+    accessible-description: root.game.kills + " / " + root.game.deaths + " / " + root.game.assists;
+    accessible-action-default => { hit.press(); }
+
+    Tilt {
+        angle: hit.lifted ? 0 : Theme.tilt-bar;
+        paint: hit.hover ? Theme.ash : Theme.char;
+        animate paint { duration: Theme.fast; easing: Theme.ease; }
+    }
+    HorizontalLayout {
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-xl;
+        spacing: Theme.space-l;
+        Rectangle {
+            y: 12px;
+            width: 4px;
+            height: parent.height - 24px;
+            background: root.game.result == 1 ? Theme.mint : root.game.result == 0 ? Theme.ember : Theme.smoke;
+        }
+        if root.game.portrait.width > 0: Rectangle {
+            y: 8px;
+            width: 50px;
+            height: 50px;
+            clip: true;
+            Image {
+                y: 0;
+                width: 60px;
+                height: 84px;
+                source: root.game.portrait;
+                accessible-role: none;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: Theme.space-xs;
+            Text {
+                accessible-role: none;
+                text: root.game.hero.to-uppercase();
+                color: Theme.cream;
+                font-size: Theme.text-lede;
+                font-weight: 900;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Theme.space-s;
+                Result { result: root.game.result; }
+                if root.game.mode != "": Line {
+                    accessible-role: none;
+                    wrap: no-wrap;
+                    font-size: Theme.text-label;
+                    text: root.game.mode == "brawl" ? @tr("Street Brawl") : root.game.mode == "bots" ? @tr("Against bots") : root.game.mode == "private" ? @tr("Private lobby") : root.game.mode == "ranked" ? @tr("Ranked") : @tr("Other mode");
+                }
+            }
+        }
+        Text {
+            accessible-role: none;
+            width: 96px;
+            text: root.game.kills + " / " + root.game.deaths + " / " + root.game.assists;
+            color: Theme.cream;
+            font-size: Theme.text-lede;
+            font-weight: 800;
+            font-family: Theme.font-family;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        if !root.compact: Text {
+            accessible-role: none;
+            width: 120px;
+            text: @tr("{} souls", root.game.souls);
+            color: Theme.lamp;
+            font-size: Theme.text-body;
+            font-family: Theme.font-family;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+        Text {
+            accessible-role: none;
+            width: 92px;
+            text: @tr("{} min", root.game.minutes) + "  " + @tr("{1}/{0}", root.game.day, root.game.month);
+            color: Theme.mute;
+            font-size: Theme.text-label;
+            font-family: Theme.font-family;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+    hit := Hit {
+        group: 23;
+        index: root.index;
+        count: root.count;
+        activated => { root.open(); }
+    }
+}
+
+component StatTile inherits VerticalLayout {
+    in property <GameStat> stat;
+    alignment: start;
+    spacing: 2px;
+    Text {
+        text: root.stat.value;
+        color: Theme.cream;
+        font-size: Theme.text-section;
+        font-weight: 900;
+        font-family: Theme.font-family;
+        overflow: elide;
+    }
+    Text {
+        text: (root.stat.code == "kda" ? @tr("Kills / deaths / assists")
+            : root.stat.code == "souls" ? @tr("Souls")
+            : root.stat.code == "souls-minute" ? @tr("Souls per minute")
+            : root.stat.code == "damage" ? @tr("Player damage")
+            : root.stat.code == "objectives" ? @tr("Objective damage")
+            : root.stat.code == "healing" ? @tr("Healing")
+            : root.stat.code == "accuracy" ? @tr("Shots that hit")
+            : @tr("Last hits / denies")).to-uppercase();
+        color: Theme.mute;
+        font-size: Theme.text-label;
+        letter-spacing: Theme.track-label;
+        font-family: Theme.font-family;
+        overflow: elide;
+    }
+}
+
+component FindingLine inherits Rectangle {
+    in property <GameFinding> finding;
+    property <string> code: root.finding.code;
+    height: max(44px, words.preferred-height + 2 * Theme.space-m);
+    Tilt {
+        angle: Theme.tilt-bar;
+        paint: Theme.char;
+    }
+    HorizontalLayout {
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-xl;
+        spacing: Theme.space-l;
+        Tilt {
+            y: (parent.height - self.height) / 2;
+            width: 12px;
+            height: 24px;
+            paint: root.finding.good ? Theme.mint : Theme.ember;
+        }
+        words := Text {
+            horizontal-stretch: 1;
+            text: code == "souls-10" ? @tr("{0} souls at 10 minutes. You usually have {1}.", root.finding.a, root.finding.b)
+                : code == "souls-minute" ? @tr("{0} souls per minute over the game. Your average is {1}.", root.finding.a, root.finding.b)
+                : code == "early-deaths" ? @tr("Deaths in the first 10 minutes: {0}. Your average is {1}.", root.finding.a, root.finding.b)
+                : code == "time-dead" ? @tr("You spent {0} % of the game dead. Your average is {1} %.", root.finding.a, root.finding.b)
+                : code == "accuracy" ? @tr("{0} % of your shots hit. Your average is {1} %.", root.finding.a, root.finding.b)
+                : code == "last-hits" ? @tr("{0} last hits per minute. Your average is {1}.", root.finding.a, root.finding.b)
+                : code == "objectives" ? @tr("{0} damage to objectives per minute. Your average is {1}.", root.finding.a, root.finding.b)
+                : code == "lead-lost" ? @tr("Your team was ahead at {0} min and behind from {1} min on.", root.finding.a, root.finding.b)
+                : @tr("{0} of your {1} deaths were in the same spot of the map.", root.finding.a, root.finding.b);
+            color: Theme.cream;
+            font-size: Theme.text-body;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Souls over the game: a column per record, a pale mark for the others'
+/// average, a red square per death since the record before.
+component SoulChart inherits Rectangle {
+    in property <[GameBar]> bars;
+    property <length> step: self.width / max(1, root.bars.length);
+    property <length> tall: 120px;
+    height: root.tall + 40px;
+    accessible-role: none;
+    for bar[i] in root.bars: Rectangle {
+        x: i * root.step;
+        width: root.step;
+        height: parent.height;
+        Rectangle {
+            x: 2px;
+            width: parent.width - 4px;
+            height: max(2px, root.tall * bar.mine);
+            y: root.tall - self.height;
+            background: Theme.lamp;
+        }
+        Rectangle {
+            x: 0;
+            width: parent.width;
+            height: 3px;
+            y: root.tall - root.tall * bar.others;
+            background: Theme.cream;
+        }
+        HorizontalLayout {
+            y: root.tall + 5px;
+            height: 8px;
+            alignment: center;
+            spacing: 2px;
+            for d in min(bar.deaths, floor(root.step / 10px)): Rectangle {
+                width: 8px;
+                background: Theme.ember;
+            }
+        }
+        if mod(i, root.step < 26px ? 2 : 1) == 0: Text {
+            accessible-role: none;
+            x: -6px;
+            y: root.tall + 18px;
+            width: parent.width + 12px;
+            text: bar.minute;
+            color: Theme.mute;
+            font-size: Theme.text-label;
+            font-family: Theme.font-family;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+component Legend inherits HorizontalLayout {
+    in property <color> color;
+    in property <string> text;
+    in property <length> thick: 10px;
+    spacing: Theme.space-s;
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: 10px;
+        height: root.thick;
+        background: root.color;
+    }
+    Line {
+        text: root.text;
+        wrap: no-wrap;
+        font-size: Theme.text-label;
+    }
+}
+
+export component GamesPage inherits Rectangle {
+    in property <[GameRow]> games;
+    in property <GameTotals> totals;
+    in-out property <bool> open: false;
+    in property <GameRow> game;
+    in property <[GameStat]> stats;
+    in property <[GameBar]> bars;
+    in property <[GameBuy]> buys;
+    in property <[GameFinding]> findings;
+    callback pick(int);
+
+    property <length> inner: self.width - 2 * Theme.space-xl;
+    property <bool> narrow: self.width < 760px;
+
+    if !root.open: VerticalLayout {
+        padding: Theme.space-xl;
+        spacing: Theme.space-m;
+        PageTitle { text: @tr("My games"); }
+        Line {
+            text: @tr("Open a match's details in Deadlock and it is kept here. Everything stays on your PC, and only your own numbers are saved.");
+        }
+        if root.games.length > 0: Line {
+            color: Theme.cream;
+            text: root.totals.win-rate < 0 ? @tr("Games kept: {}", root.totals.games)
+                : @tr("Games kept: {0}. You won {1} %.", root.totals.games, root.totals.win-rate);
+        }
+        if root.games.length == 0: Rooms { most: 2; }
+        if root.games.length == 0: Line {
+            horizontal-alignment: center;
+            font-size: Theme.text-lede;
+            text: @tr("No game yet. In Deadlock, open your match history and look at a recent match.");
+        }
+        if root.games.length > 0: SmoothFlick {
+            x: Theme.space-xl - 4px;
+            width: root.inner + 8px;
+            bleed: 4px;
+            vertical-stretch: 1;
+            content-height: list.preferred-height + 8px;
+            list := VerticalLayout {
+                padding-right: Theme.space-m;
+                spacing: Theme.space-s;
+                alignment: start;
+                for game[i] in root.games: GameLine {
+                    game: game;
+                    index: i;
+                    count: root.games.length;
+                    compact: root.narrow;
+                    open => { root.pick(i); }
+                }
+            }
+        }
+        if root.games.length == 0: Rectangle { vertical-stretch: 1; }
+    }
+
+    if root.open: SmoothFlick {
+        width: parent.width;
+        height: parent.height;
+        content-height: page.preferred-height;
+        page := VerticalLayout {
+            padding: Theme.space-xl;
+            spacing: Theme.space-l;
+            alignment: start;
+            HorizontalLayout {
+                alignment: start;
+                spacing: Theme.space-l;
+                ActionButton {
+                    y: (parent.height - self.height) / 2;
+                    label: @tr("Back");
+                    icon: @image-url("icons/chevron.svg");
+                    pose: 3;
+                    clicked => { root.open = false; }
+                }
+                TitleTag { text: root.game.hero; }
+                Result {
+                    accessible-role: text;
+                    result: root.game.result;
+                    font-size: Theme.text-section;
+                }
+                Line {
+                    wrap: no-wrap;
+                    vertical-alignment: center;
+                    text: @tr("{} min", root.game.minutes) + "  " + @tr("{1}/{0}", root.game.day, root.game.month);
+                }
+            }
+            if root.findings.length > 0: SectionLabel { text: @tr("Compared with your other games"); }
+            for finding in root.findings: FindingLine { finding: finding; }
+            if root.totals.missing > 0: Line {
+                text: root.totals.missing == 1 ? @tr("One more game of this kind and the app compares it with your average.")
+                    : @tr("{} more games of this kind and the app compares them with your average.", root.totals.missing);
+            }
+            grid := Rectangle {
+                property <int> cols: root.narrow ? 2 : 4;
+                property <length> cell: self.width / self.cols;
+                height: ceil(root.stats.length / self.cols) * 58px;
+                for stat[i] in root.stats: StatTile {
+                    x: mod(i, grid.cols) * grid.cell;
+                    y: floor(i / grid.cols) * 58px;
+                    width: grid.cell - Theme.space-m;
+                    stat: stat;
+                }
+            }
+            if root.bars.length > 1: SectionLabel { text: @tr("Souls over the game"); }
+            if root.bars.length > 1: SoulChart { bars: root.bars; }
+            if root.bars.length > 1: HorizontalLayout {
+                alignment: start;
+                spacing: Theme.space-xl;
+                Legend { color: Theme.lamp; text: @tr("You"); }
+                Legend { color: Theme.cream; thick: 3px; text: @tr("Average of the other players"); }
+                Legend { color: Theme.ember; text: @tr("Your deaths"); }
+            }
+            if root.buys.length > 0: SectionLabel { text: @tr("What you bought"); }
+            if root.buys.length > 0: shop := Rectangle {
+                property <int> cols: max(1, floor(self.width / 230px));
+                property <length> cell: self.width / self.cols;
+                height: ceil(root.buys.length / self.cols) * 30px;
+                for buy[i] in root.buys: HorizontalLayout {
+                    x: mod(i, shop.cols) * shop.cell;
+                    y: floor(i / shop.cols) * 30px;
+                    width: shop.cell - Theme.space-s;
+                    height: 26px;
+                    spacing: Theme.space-s;
+                    Text {
+                        width: 46px;
+                        text: @tr("{} min", buy.minute);
+                        color: Theme.lamp;
+                        font-size: Theme.text-label;
+                        font-family: Theme.font-family;
+                        horizontal-alignment: right;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: buy.sold ? @tr("{} (sold)", buy.name) : buy.name;
+                        color: buy.sold ? Theme.mute : Theme.cream;
+                        font-size: Theme.text-body;
+                        font-family: Theme.font-family;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+}

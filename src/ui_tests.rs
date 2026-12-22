@@ -119,7 +119,7 @@ fn mods(names: &[&str]) -> ModelRc<ModRow> {
 #[test]
 fn tab_walks_the_sidebar_in_reading_order_and_wraps() {
     let ui = window();
-    let order = labels_by_tab(&ui, 10);
+    let order = labels_by_tab(&ui, 11);
     assert_eq!(
         order,
         [
@@ -128,6 +128,7 @@ fn tab_walks_the_sidebar_in_reading_order_and_wraps() {
             "My mods",
             "Store",
             "FPS",
+            "My games",
             "Share",
             "Settings",
             "Profile: Principal",
@@ -512,7 +513,7 @@ fn controls_say_what_they_are() {
     let tabs = ElementQuery::from_root(&ui)
         .match_accessible_role(AccessibleRole::Tab)
         .find_all();
-    assert_eq!(tabs.len(), 6);
+    assert_eq!(tabs.len(), 7);
     // Wrapped in a tab list, the tabs sit where they sat: 44 px each, 4 px apart.
     for pair in tabs.windows(2) {
         assert_eq!(pair[0].size().height, 44.0);
@@ -656,7 +657,11 @@ fn no_focus_ring_is_cut_by_a_clipping_parent() {
     settle();
     cut.extend(rings_of(&ui, "store"));
 
-    for page in [3, 4, 5] {
+    ui.set_games(ModelRc::new(VecModel::from(vec![GameRow {
+        hero: "Haze".into(),
+        ..Default::default()
+    }])));
+    for page in [3, 4, 5, 6] {
         ui.set_page(page);
         settle();
         cut.extend(rings_of(&ui, &format!("page {page}")));
@@ -827,7 +832,11 @@ fn every_control_has_a_name() {
     }])));
     settle();
     bad.extend(unnamed(&ui, "store"));
-    for page in [3, 4, 5] {
+    ui.set_games(ModelRc::new(VecModel::from(vec![GameRow {
+        hero: "Haze".into(),
+        ..Default::default()
+    }])));
+    for page in [3, 4, 5, 6] {
         ui.set_page(page);
         settle();
         bad.extend(unnamed(&ui, &format!("page {page}")));

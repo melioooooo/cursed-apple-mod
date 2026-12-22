@@ -254,24 +254,25 @@ export component Sidebar inherits Rectangle {
             tabs := VerticalLayout {
                 spacing: root.height < 520px ? 0px : Theme.space-xs;
                 for item[i] in [
-                    { label: @tr("Home"), icon: @image-url("icons/home.svg") },
-                    { label: @tr("My mods"), icon: @image-url("icons/mods.svg") },
-                    { label: @tr("Store"), icon: @image-url("icons/store.svg") },
-                    { label: @tr("FPS"), icon: @image-url("icons/fps.svg") },
-                    { label: @tr("Share"), icon: @image-url("icons/share.svg") },
-                    { label: @tr("Settings"), icon: @image-url("icons/settings.svg") },
+                    { label: @tr("Home"), icon: @image-url("icons/home.svg"), page: 0 },
+                    { label: @tr("My mods"), icon: @image-url("icons/mods.svg"), page: 1 },
+                    { label: @tr("Store"), icon: @image-url("icons/store.svg"), page: 2 },
+                    { label: @tr("FPS"), icon: @image-url("icons/fps.svg"), page: 3 },
+                    { label: @tr("My games"), icon: @image-url("icons/games.svg"), page: 6 },
+                    { label: @tr("Share"), icon: @image-url("icons/share.svg"), page: 4 },
+                    { label: @tr("Settings"), icon: @image-url("icons/settings.svg"), page: 5 },
                 ]: NavItem {
                     label: item.label;
                     icon: item.icon;
                     open: root.open;
                     tight: root.tight;
-                    active: root.page == i;
+                    active: root.page == item.page;
                     paused: root.running;
-                    badge: i == 1 ? root.update-count : 0;
+                    badge: item.page == 1 ? root.update-count : 0;
                     index: i;
-                    count: 6;
+                    count: 7;
                     clicked => {
-                        root.go(i);
+                        root.go(item.page);
                     }
                 }
             }
