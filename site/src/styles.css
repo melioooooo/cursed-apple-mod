@@ -62,6 +62,15 @@ html:not(.js) .js-only, .phone-only, .mac-only { display: none; }
 .lang a[aria-current] { text-decoration: underline; text-decoration-color: var(--lamp); text-decoration-thickness: 2px; text-underline-offset: 0.45em; }
 .nav .btn { min-height: 2.75rem; padding: 0.4rem 1.1rem; font-size: 0.95rem; }
 @media (min-width: 800px) { .nav-links { display: flex; } }
+
+/* The movement switch: the facade's switch with its word beside it, above it on a phone */
+.motion { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--soft); font: 500 0.85rem/1 "Geist Mono", monospace; cursor: pointer; }
+.motion:hover, .motion[aria-pressed="true"] { color: var(--text); }
+.motion .sw { --a: -1.5deg; flex: none; }
+.hero-motion { display: none; }
+html[data-reduce] .hero-motion { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.9rem; margin: 0 0 1rem; font-size: 0.9rem; color: var(--soft); }
+.hero-motion .motion { padding: 0 0.9rem; background: var(--wall); box-shadow: inset 0 0 0 1px var(--lamp); color: var(--text); }
+[data-motion="on"] .hero-motion > span { visibility: hidden; }
 @media (max-width: 439px) { .nav-in { gap: 0.75rem; } .nav .brand-word { display: none; } }
 
 /* Hero: the scene is laid out in whole art pixels, so the still and the canvas always line up */
@@ -113,19 +122,26 @@ p { color: inherit; }
    everything in whole art pixels: --x from the middle and --y from the bottom give its home. */
 .props { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
 .place > .wrap { position: relative; }
-.s { position: absolute; left: calc(50% + (var(--x) + var(--dx, 0)) * 1px * var(--k)); bottom: calc((var(--y) + var(--dy, 0)) * 1px * var(--k)); width: calc(var(--w) * 1px * var(--k)); height: calc(var(--h) * 1px * var(--k)); background: calc(var(--f, 0) * var(--w) * -1px * var(--k)) calc(var(--d, 0) * var(--h) * -1px * var(--k)) / calc(var(--n, 1) * var(--w) * 1px * var(--k)) auto no-repeat; image-rendering: pixelated; font-style: normal; text-decoration: none; -webkit-tap-highlight-color: transparent; }
-.alive .tap { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
+.s { position: absolute; left: calc(50% + var(--x) * 1px * var(--k)); bottom: calc(var(--y) * 1px * var(--k)); translate: calc(var(--dx, 0) * 1px * var(--k)) calc(var(--dy, 0) * -1px * var(--k)); width: calc(var(--w) * 1px * var(--k)); height: calc(var(--h) * 1px * var(--k)); background: calc(var(--f, 0) * var(--w) * -1px * var(--k)) calc(var(--d, 0) * var(--h) * -1px * var(--k)) / calc(var(--n, 1) * var(--w) * 1px * var(--k)) auto no-repeat; image-rendering: pixelated; font-style: normal; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+html[data-motion="on"] .tap { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
 .tap::before { content: ""; position: absolute; inset: calc(-4px * var(--k)); }
 .pigeon { --w: 17; --h: 12; --n: 7; background-image: url("/scene/pigeon.webp"); }
-.cat { --w: 20; --h: 19; --n: 5; background-image: url("/scene/cat.webp"); }
+.cat { --w: 20; --h: 19; --n: 10; background-image: url("/scene/cat.webp"); }
 /* Its eyes are two amber dots, so they can follow the pointer and shut */
-.cat u { position: absolute; left: calc((12 + var(--ex, 0)) * 1px * var(--k)); top: calc((6 + var(--ey, 0)) * 1px * var(--k)); width: calc(1px * var(--k)); height: calc(1px * var(--k)); background: var(--lamp); box-shadow: calc(3px * var(--k)) 0 var(--lamp); }
-.cat[data-shut] u, .cat[data-arch] u { display: none; }
+.cat u { position: absolute; left: calc((12 + var(--ex, 0) + var(--hx, 0)) * 1px * var(--k)); top: calc((6 + var(--ey, 0)) * 1px * var(--k)); width: calc(1px * var(--k)); height: calc(1px * var(--k)); background: var(--lamp); box-shadow: calc(3px * var(--k)) 0 var(--lamp); }
+.cat[data-shut] u, .cat[data-up] u { display: none; }
 .rat { --w: 18; --h: 8; --n: 4; background-image: url("/scene/rat.webp"); }
 .moth { --w: 4; --h: 4; --n: 2; background-image: url("/scene/moth.webp"); }
 .core { --w: 24; --h: 44; --n: 9; background-image: url("/scene/core.webp"); }
 .drip { --w: 5; --h: 5; --n: 3; background-image: url("/scene/drip.webp"); }
-.rat, .drip, .puff, .person { visibility: hidden; }
+.rat, .drip, .puff, .person, .walker, .wave { visibility: hidden; }
+.walker { --w: 20; --h: 38; --n: 4; background-image: url("/scene/walker.webp"); }
+.wave { --w: 10; --h: 10; --n: 2; background-image: url("/scene/wave.webp"); }
+.doorway { --w: 62; --h: 80; }
+.doorway.tap::before { inset: 0; }
+/* A window of the picture going out: the wall's colour over it */
+.light { background: var(--wall); opacity: 0; }
+.light[data-out] { opacity: 1; }
 [data-show] { visibility: visible; }
 /* On the roof they stand in front of the billboard's trestle; a pigeon on the wing goes behind the billboard */
 .roof .cat, .roof .pigeon:not([data-fly]) { z-index: 1; }
@@ -136,7 +152,9 @@ p { color: inherit; }
 .win[data-on="1"] { --f: 1; }
 .win[data-on="0"] u { visibility: hidden; }
 .win.tap::before { inset: 0; }
-.person { --w: 16; --h: 37; --x: 0; --y: 0; --n: 2; left: calc(var(--dx, 0) * 1px * var(--k)); background-image: url("/scene/person.webp"); }
+.person { --w: 16; --h: 37; --x: 0; --y: 0; --n: 2; left: 0; background-image: url("/scene/person.webp"); }
+/* The ones forever on the move get their own layer, so a step costs no repaint of the scene behind */
+.moth, .rat, .walker, .train { will-change: transform; }
 /* the glazing bars stay in front of whoever walks by */
 .win:has(.person[data-show])::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--ink), var(--ink)) 0 calc(31px * var(--k)) / 100% calc(2px * var(--k)) no-repeat, linear-gradient(var(--ink), var(--ink)) calc(11px * var(--k)) 0 / calc(2px * var(--k)) 100% no-repeat; }
 /* A lamp that is out: the same scene drawn without its light, laid over it */
@@ -154,7 +172,7 @@ p { color: inherit; }
 .live .pilot { animation: pilot 3.7s steps(1) infinite; }
 @keyframes pilot { 0%, 71%, 80% { background-position-x: 0; } 64%, 76% { background-position-x: calc(-13px * var(--k)); } }
 /* The machine room hangs from its ceiling: --y counts from the top there */
-.machines .s { top: calc((var(--y) - var(--dy, 0)) * 1px * var(--k)); bottom: auto; }
+.machines .s { top: calc(var(--y) * 1px * var(--k)); bottom: auto; }
 /* The phone crop is one narrow column: keep its text at the page's size, on the panel's own colour */
 @media (max-width: 639px) { .poster .cap { margin-inline: -0.75rem; } .poster .cap-fps { display: block; padding: 1rem 12%; background: #191715; } }
 
@@ -176,15 +194,22 @@ p { color: inherit; }
 .room { display: block; position: relative; height: calc(84px * var(--k)); }
 .room, .room::after { background: url("/scene/rooms.webp") calc(-56px * var(--k) * var(--i)) 0 / calc(336px * var(--k)) auto no-repeat; image-rendering: pixelated; }
 .room::after { content: ""; position: absolute; inset: 0; background-position-y: calc(-84px * var(--k)); opacity: 0; }
-.flat input:checked + label .room::after { opacity: 1; animation: flicker 420ms steps(1); }
+.flat input:checked + label .room::after { opacity: 1; }
 @keyframes flicker { 0% { opacity: 0; } 15% { opacity: 1; } 30% { opacity: 0; } 55% { opacity: 1; } 70% { opacity: 0.25; } 85% { opacity: 1; } }
+/* Under the pointer, or now and then on its own (.play), the thing in the room does something: rows 3 to 6 of rooms.webp */
+.flat input:checked + label .room::after { animation: flicker 420ms steps(1); }
+.flat input:hover + label .room, .flat.play .room { animation: room-dark 0.8s steps(1) infinite; }
+.flat input:hover + label .room::after, .flat.play .room::after { animation: room-lit 0.8s steps(1) infinite; }
+.flat input:checked:hover + label .room::after, .flat.play input:checked + label .room::after { animation: flicker 420ms steps(1), room-lit 0.8s steps(1) infinite; }
+@keyframes room-lit { 0% { background-position-y: calc(-168px * var(--k)); } 25%, 75% { background-position-y: calc(-84px * var(--k)); } 50% { background-position-y: calc(-252px * var(--k)); } }
+@keyframes room-dark { 0% { background-position-y: calc(-336px * var(--k)); } 25%, 75% { background-position-y: 0; } 50% { background-position-y: calc(-420px * var(--k)); } }
 .plate { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 0.15rem 0.6rem; margin-top: 0.7rem; }
 .plate b { grid-column: 1 / -1; white-space: nowrap; font-weight: 600; font-size: 0.95rem; letter-spacing: -0.02em; line-height: 1.25; }
 .plate small { color: var(--c); font-size: 0.875rem; }
 .sw { position: relative; width: 3.1rem; height: 1.5rem; background: #1b2a2b; box-shadow: inset 0 0 0 1px #4c6159; rotate: var(--a); transition: background-color 140ms, rotate 260ms var(--ease); }
 .sw::after { content: ""; position: absolute; top: 0.3rem; left: 0.35rem; width: 0.95rem; height: 0.9rem; background: #aab3a6; transition: translate 180ms var(--ease), background-color 140ms; }
-.flat input:checked + label .sw { background: var(--lamp); box-shadow: none; }
-.flat input:checked + label .sw::after { translate: 1.45rem 0; background: var(--ink); }
+.flat input:checked + label .sw, [data-motion="on"] .motion .sw { background: var(--lamp); box-shadow: none; }
+.flat input:checked + label .sw::after, [data-motion="on"] .motion .sw::after { translate: 1.45rem 0; background: var(--ink); }
 .flat input:hover + label .sw { rotate: calc(var(--a) * -1); }
 .flat input:hover + label b { color: var(--glow); }
 .count { grid-column: 1 / -1; color: var(--soft); font: 500 0.95rem/1.4 "Geist Mono", monospace; }
@@ -203,15 +228,9 @@ p { color: inherit; }
 
 /* Station */
 .station { background: url("/scene/tiles.webp") center top / calc(24px * var(--k)) auto repeat; }
-/* Without .live (off screen, no JS, reduced motion) the train simply stands at the platform */
+/* src/life.ts drives the train with the scroll (--tx in art pixels, --f its wheels); without it, it stands at the platform */
 .tunnel { position: relative; overflow: clip; height: calc(120px * var(--k)); background: url("/scene/tunnel.webp") center / calc(640px * var(--k)) 100% no-repeat; }
-.train { position: absolute; left: 50%; top: calc(11px * var(--k)); width: calc(1200px * var(--k)); height: calc(86px * var(--k)); margin-left: calc(-600px * var(--k)); background: url("/scene/train.webp") 0 0 / 100% 100%; }
-.live .train { animation: train 44s infinite; }
-@keyframes train {
-  0% { transform: translateX(calc(-600px * var(--k) - 50vw)); animation-timing-function: cubic-bezier(0.25, 0.55, 0.3, 1); }
-  24%, 72% { transform: none; animation-timing-function: cubic-bezier(0.6, 0, 0.85, 0.5); }
-  90%, 100% { transform: translateX(calc(600px * var(--k) + 50vw)); }
-}
+.train { position: absolute; left: 50%; top: calc(11px * var(--k)); width: calc(1200px * var(--k)); height: calc(86px * var(--k)); margin-left: calc(-600px * var(--k)); background: url("/scene/train.webp") 0 calc(var(--f, 0) * -86px * var(--k)) / 100% 400%; transform: translateX(calc(var(--tx, 0) * 1px * var(--k))); }
 .earth { position: relative; height: calc(72px * var(--k)); background: url("/scene/earth.webp") center / calc(640px * var(--k)) 100% no-repeat; }
 .wall { display: grid; gap: 1.5rem; padding: clamp(1.75rem, 3.5vw, 2.75rem) 0 clamp(1.5rem, 3vw, 2.25rem); }
 .poster { padding: clamp(1.25rem, 2.2vw, 1.75rem); background: #0a1114; box-shadow: 0 0 0 calc(1px * var(--k)) #685d36, 0 0 0 calc(2px * var(--k)) var(--ink); }
@@ -302,12 +321,18 @@ summary:hover { color: var(--glow); }
   .floor { grid-template-columns: repeat(3, calc(56px * var(--k))); justify-content: space-around; }
 }
 @media (max-width: 599px) {
+  .nav-in { gap: 0.6rem; }
+  .nav .motion { flex-direction: column; justify-content: center; gap: 0.25rem; font-size: 0.6rem; }
+  .nav .motion .sw { height: 1.1rem; }
+  .nav .motion .sw::after { top: 0.2rem; height: 0.7rem; }
+  .nav .btn { padding-inline: 0.8rem; }
   .floor { justify-content: space-between; gap: 1.4rem 0; margin-top: 1.5rem; }
   .plate b { white-space: normal; font-size: 0.9rem; min-height: 2.5em; }
   .plate small { font-size: 0.8rem; }
   .plate { gap: 0.1rem; }
   .sw { width: 2.7rem; }
-  .flat input:checked + label .sw::after { translate: 1.05rem 0; }
+  .flat input:checked + label .sw::after, [data-motion="on"] .motion .sw::after { translate: 1.05rem 0; }
+  .motion .sw { width: 2.7rem; }
   .head p, .riser p, .poster > p, .os p, dd, .faq p, .notes p { font-size: 0.97rem; line-height: 1.5; }
   .facade { padding-block: 2.25rem; }
   .notes { gap: 0.55rem; }
@@ -319,7 +344,10 @@ summary:hover { color: var(--glow); }
   .machines { padding-bottom: 1rem; }
 }
 
+/* Stillness: <html data-motion="off"> (src/motion.ts); without JS, the system's own setting */
+html[data-motion="off"] { scroll-behavior: auto; }
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after { transition: none !important; animation: none !important; }
+  html:not([data-motion]) { scroll-behavior: auto; }
+  html:not([data-motion]) *, html:not([data-motion]) *::before, html:not([data-motion]) *::after { transition: none !important; animation: none !important; }
 }

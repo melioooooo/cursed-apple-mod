@@ -57,26 +57,26 @@ def hat(d, o):
     d.rectangle((8, 19, 32, 23), fill=0)
 
 
-def streets(d, o):
+def streets(d, o, lift=0):
     d.rectangle((2, 5, 38, 41), fill=2)
     for x in (10, 19, 30):
         d.line([(x, 5), (x, 41)], fill=0, width=2)
     for y in (13, 24, 34):
         d.line([(2, y), (38, y)], fill=0, width=2)
     d.line([(2, 40), (38, 8)], fill=1, width=3)
-    d.ellipse((21, 15, 28, 22), fill=3)
-    d.polygon([(22, 20), (27, 20), (24, 26)], fill=3)
+    d.ellipse((21, 15 - lift, 28, 22 - lift), fill=3)
+    d.polygon([(22, 20 - lift), (27, 20 - lift), (24, 26 - lift)], fill=3)
 
 
-def clock(d, o):
+def clock(d, o, turn=0):
     d.ellipse((3, 5, 37, 39), fill=0)
     d.ellipse((5, 7, 35, 37), fill=2)
     d.ellipse((9, 11, 31, 33), fill=3)
     for a in range(12):
         t = a * np.pi / 6
         d.point((20 + 13 * np.sin(t), 22 - 13 * np.cos(t)), fill=0)
-    d.line([(20, 22), (20, 13)], fill=0, width=2)
-    d.line([(20, 22), (27, 26)], fill=0, width=2)
+    for t, n in ((turn * 1.6, 9), (2.1 + turn * 0.9, 8)):
+        d.line([(20, 22), (20 + round(n * np.sin(t)), 22 - round(n * np.cos(t)))], fill=0, width=2)
 
 
 def goggles(d, o):

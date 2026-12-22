@@ -27,6 +27,11 @@ function Mark() {
   return <><span className="brand-sym" aria-hidden="true" /><span className="brand-word" aria-hidden="true" /></>;
 }
 
+/** The page's own switch for movement: the system's setting is only its starting position. */
+function Motion() {
+  return <button type="button" className="motion js-only" aria-pressed="false" data-motion-switch><span>Animations</span><i className="sw" aria-hidden="true" /></button>;
+}
+
 function Nav({ c, root }: { c: Copy; root: string }) {
   // From fr/ the English page is one level up; from the English page, fr/ is below.
   const href = (l: Lang) => (l === c.lang ? "#top" : l === "en" ? root : `${root}fr/`);
@@ -44,6 +49,7 @@ function Nav({ c, root }: { c: Copy; root: string }) {
             <a key={l} href={href(l)} hrefLang={l} lang={l} data-lang={l} aria-current={c.lang === l ? "true" : undefined}>{l.toUpperCase()}</a>
           ))}
         </div>
+        <Motion />
         <Btn href="#install" tone="quiet" a={1.6}>{c.nav.download}</Btn>
       </div>
     </div>
@@ -74,6 +80,7 @@ function Hero({ c, root }: { c: Copy; root: string }) {
           <h1>{h.title}</h1>
           <p className="lede">{h.lede}</p>
           <Downloads c={c} />
+          <div className="hero-motion"><Motion /><span>{c.nav.motionOff}</span></div>
         </div>
       </div>
       <div className="wrap hero-foot">
@@ -87,13 +94,23 @@ function Hero({ c, root }: { c: Copy; root: string }) {
 
 /** A small thing in a scene (src/life.ts moves it): x from the middle, y from the bottom (from the top with
     `top`), in art pixels, like scripts/places.py draws them. */
-function S({ is, x, y, f, children, ...rest }: { is: string; x: number; y: number; f?: number; children?: ReactNode; [data: `data-${string}`]: string | number | undefined }) {
-  return <i className={`s ${is}`} style={{ "--x": x, "--y": y, "--f": f } as CSSProperties} {...rest}>{children}</i>;
+function S({ is, x, y, f, style, children, ...rest }: { is: string; x: number; y: number; f?: number; style?: object; children?: ReactNode; [data: `data-${string}`]: string | number | undefined }) {
+  return <i className={`s ${is}`} style={{ "--x": x, "--y": y, "--f": f, ...style } as CSSProperties} {...rest}>{children}</i>;
 }
 
 /** The layer they live on: decoration only, behind the words and pictures. */
 function Props({ children }: { children: ReactNode }) {
   return <div className="props" aria-hidden="true" data-live>{children}</div>;
+}
+
+/** Windows already lit in the pictures that go out and come back: x from the middle, y from the bottom, and
+    the wall's colour (one of the nine). Found in roofs.webp and door.webp: redraw those and these move. */
+const ROOF_LIGHTS = [[236, 265, 1], [242, 247, 2], [293, 244, 2], [-262, 222, 0], [248, 220, 3], [-262, 202, 0], [265, 199, 2], [299, 192, 2], [-231, 171, 0], [-291, 161, 0], [-283, 152, 0], [258, 149, 2], [278, 142, 1], [-262, 132, 0], [-262, 112, 1], [-224, 111, 1], [258, 109, 2], [-298, 101, 2], [-231, 81, 2]];
+const DOOR_LIGHTS = [[276, 195, 1], [-286, 173, 1], [-286, 163, 1], [251, 149, 0], [244, 129, 1], [-272, 123, 1], [258, 119, 1], [-232, 117, 1], [283, 115, 0], [-246, 107, 1], [290, 105, 1], [-260, 97, 1]];
+const INKS = ["#070b0d", "#0a1215", "#0f1d20", "#182d2e", "#2f4239"];
+
+function Lights({ at, w = 3, h = 4 }: { at: number[][]; w?: number; h?: number }) {
+  return at.map(([x, y, ink]) => <S key={`${x} ${y}`} is="light" x={x} y={y} style={{ "--w": w, "--h": h, "--wall": INKS[ink] }} />);
 }
 
 /** On the roof: My mods on a lit billboard. */
@@ -105,6 +122,7 @@ function Roof({ c, root }: { c: Copy; root: string }) {
         <S is="pigeon tap" x={-82} y={28} />
         <S is="pigeon tap" x={-58} y={28} />
         <S is="pigeon tap" x={150} y={28} />
+        <Lights at={ROOF_LIGHTS} />
       </Props>
       <div className="wrap">
         <div className="head"><h2 id="h-mods">{c.mods.title}</h2><p>{c.mods.text}</p></div>
@@ -126,7 +144,7 @@ function Facade({ c }: { c: Copy }) {
       </Props>
       <div className="wrap">
         <div className="head"><h2 id="h-flip">{c.flip.title}</h2><p>{c.flip.text}</p></div>
-        <fieldset className="floor">
+        <fieldset className="floor" data-live>
           <legend className="sr-only">{c.flip.legend}</legend>
           {ROOMS.map((r, i) => (
             <div className="flat" key={i} style={{ "--i": i, "--c": r.color, "--a": `${[-2.2, 1.6, -1.2, 2.1, -1.7, 1.3][i]}deg` } as CSSProperties}>
@@ -158,7 +176,9 @@ function Street({ c, root }: { c: Copy; root: string }) {
             <S key={`b ${side}`} is="moth" x={x} y={208} />,
           ];
         })}
+        <S is="walker" x={0} y={2} />
         <S is="pigeon tap" x={52} y={18} />
+        <S is="rat tap" x={-9} y={4} />
       </Props>
       <div className="wrap shop">
         <div className="sign"><h2 id="h-store">{c.store.title}</h2></div>
@@ -175,7 +195,10 @@ function Station({ c, root }: { c: Copy; root: string }) {
   return (
     <div className="place station">
       <div className="earth" aria-hidden="true">
-        <Props><S is="core tap" x={-92} y={14} /></Props>
+        <Props>
+          <S is="core tap" x={-92} y={14} />
+          <S is="drip" x={0} y={46} data-fall={42} />
+        </Props>
       </div>
       <div className="wrap wall">
         <section className="poster p-home" aria-labelledby="h-home">
@@ -195,7 +218,8 @@ function Station({ c, root }: { c: Copy; root: string }) {
       </div>
       <div className="tunnel" aria-hidden="true" data-live>
         <Props>
-          <S is="drip" x={0} y={101} />
+          <Lights at={[[-219, 75, 1], [-59, 75, 1], [101, 75, 1], [261, 75, 1]]} w={5} h={7} />
+          <S is="drip" x={0} y={101} data-fall={74} />
           <S is="rat tap" x={-9} y={5} />
         </Props>
         {/* after the props: the train passes in front of the drips */}
@@ -273,7 +297,12 @@ const WINDOWS = [[-192, 172], [-82, 124], [72, 148], [182, 196]];
 function Door({ c }: { c: Copy }) {
   return (
     <section className="place door" aria-labelledby="h-door">
-      <Props><S is="cat tap" x={-95} y={72}><u /></S></Props>
+      <Props>
+        <Lights at={DOOR_LIGHTS} />
+        <S is="doorway tap" x={-31} y={84} />
+        <S is="wave" x={3} y={108} />
+        <S is="cat tap" x={-95} y={72}><u /></S>
+      </Props>
       <div className="lights" aria-hidden="true" data-live>
         {WINDOWS.map(([x, y], i) => <i key={x} style={{ "--x": x, "--y": y, "--i": i } as CSSProperties} />)}
         <b />

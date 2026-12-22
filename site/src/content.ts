@@ -24,7 +24,7 @@ export interface Copy {
   lang: Lang;
   meta: { title: string; description: string };
   skip: string;
-  nav: { download: string; features: string; install: string; faq: string; label: string; langLabel: string };
+  nav: { download: string; features: string; install: string; faq: string; label: string; langLabel: string; motionOff: string };
   dlWindows: string; dlLinux: string;
   hero: { title: string; lede: string; phone: string; noMac: string; releases: string; early: string };
   mods: { title: string; text: string };
@@ -52,15 +52,15 @@ const en: Copy = {
   lang: "en",
   meta: {
     title: "Cursed Apple's Mods: a light mod manager for Deadlock",
-    description: "A native mod manager for Deadlock on Windows and Linux. About 39 MB of RAM, one-click installs from GameBanana, FPS levels, setups you can send to a friend. Free, MIT, no account. Early version.",
+    description: "A native mod manager for Deadlock on Windows and Linux. About 40 MB of RAM, one-click installs from GameBanana, FPS levels, setups you can send to a friend. Free, MIT, no account. Early version.",
   },
   skip: "Skip to the content",
-  nav: { download: "Download", features: "Features", install: "Install", faq: "FAQ", label: "Main", langLabel: "Language" },
+  nav: { download: "Download", features: "Features", install: "Install", faq: "FAQ", label: "Main", langLabel: "Language", motionOff: "Your system turns them off." },
   dlWindows: "Download for Windows",
   dlLinux: "Download for Linux",
   hero: {
     title: "A light mod manager for Deadlock",
-    lede: "A native app for Windows and Linux. With its window open it takes about 39 MB of RAM, measured on Linux. Free, open source, no account.",
+    lede: "A native app for Windows and Linux. With its window open it takes about 40 MB of RAM, measured on Linux. Free, open source, no account.",
     phone: "This is a PC app. Open this page on your Windows or Linux computer to download it.",
     noMac: "There is no macOS version.",
     releases: "All files on GitHub",
@@ -142,15 +142,15 @@ const fr: Copy = {
   lang: "fr",
   meta: {
     title: "Cursed Apple's Mods : un gestionnaire de mods léger pour Deadlock",
-    description: "Un gestionnaire de mods natif pour Deadlock, sur Windows et Linux. Environ 39 Mo de RAM, installation en un clic depuis GameBanana, niveaux FPS, configs à envoyer à tes potes. Gratuit, MIT, sans compte. Encore jeune.",
+    description: "Un gestionnaire de mods natif pour Deadlock, sur Windows et Linux. Environ 40 Mo de RAM, installation en un clic depuis GameBanana, niveaux FPS, configs à envoyer à tes potes. Gratuit, MIT, sans compte. Encore jeune.",
   },
   skip: "Aller au contenu",
-  nav: { download: "Télécharger", features: "Fonctions", install: "Installer", faq: "FAQ", label: "Principal", langLabel: "Langue" },
+  nav: { download: "Télécharger", features: "Fonctions", install: "Installer", faq: "FAQ", label: "Principal", langLabel: "Langue", motionOff: "Ton système les a coupées." },
   dlWindows: "Télécharger pour Windows",
   dlLinux: "Télécharger pour Linux",
   hero: {
     title: "Un gestionnaire de mods léger pour Deadlock",
-    lede: "Une appli native pour Windows et Linux. Fenêtre ouverte, elle prend environ 39 Mo de RAM, mesurés sous Linux. Gratuite, open source, sans compte.",
+    lede: "Une appli native pour Windows et Linux. Fenêtre ouverte, elle prend environ 40 Mo de RAM, mesurés sous Linux. Gratuite, open source, sans compte.",
     phone: "C'est une appli de PC. Ouvre cette page sur ton ordinateur Windows ou Linux pour la télécharger.",
     noMac: "Il n'y a pas de version macOS.",
     releases: "Tous les fichiers sur GitHub",

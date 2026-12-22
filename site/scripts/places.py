@@ -187,14 +187,38 @@ def facade():
     s.save("facade")
 
 
+def stirred(i, fn, m, s):
+    """The thing in room i, halfway through what it does when hovered; s is -1 or 1."""
+    out = m.copy()
+    if i == 0:  # the coat sways on its stand
+        for y in range(40):
+            out[y] = np.roll(m[y], s * round(3 * y / 39))
+    elif i == 1:  # the radio plays: it jumps and notes leave it
+        out = np.roll(m, -1, 0)
+        x, y = (2, 9) if s < 0 else (31, 4)
+        for dx, dy in ((0, 5), (1, 5), (0, 6), (1, 6), (2, 0), (2, 1), (2, 2), (2, 3), (2, 4), (2, 5), (3, 1), (4, 2)):
+            out[y + dy, x + dx] = 3
+    elif i == 2:  # the crosshair tracks
+        out = np.roll(np.roll(m, 3 * s, 1), 2 if s > 0 else -1, 0)
+    elif i == 3:  # the hands go round
+        out = M.motif(lambda d, o: M.clock(d, o, turn=s + 1.5))
+    elif i == 4:  # the hat tips
+        for x in range(41):
+            out[:32, x] = np.roll(m[:32, x], s * round((x - 20) / 5))
+    else:  # the pin hops
+        out = M.motif(lambda d, o: M.streets(d, o, lift=4 if s < 0 else 7))
+    return out
+
+
 def rooms():
-    """Six windows side by side; first row switched off, second row switched on."""
+    """Six windows side by side. Rows: off, on, two moments of the lit room moving, two of the dark one."""
     w, h = 56, 84
     items = [(M.coat, "skin"), (M.radio, "audio"), (M.crosshair, "ui"), (M.clock, "qol"), (M.hat, "model"), (M.streets, "map")]
-    out = np.zeros((2 * h, 6 * w, 3), np.uint8)
+    out = np.zeros((6 * h, 6 * w, 3), np.uint8)
     for i, (fn, kind) in enumerate(items):
-        m = M.motif(fn)
-        for on in (0, 1):
+        still = M.motif(fn)
+        for row, (on, move) in enumerate(((0, 0), (1, 0), (1, -1), (1, 1), (0, -1), (0, 1))):
+            m = stirred(i, fn, still, move) if move else still
             s = Art(w, h, 20 + i)
             s.rect(4, 4, w - 4, h - 7, 5.1 if on else 0.35)
             inside = (s.x >= 4) & (s.x < w - 4) & (s.y >= 4) & (s.y < h - 7)
@@ -235,7 +259,7 @@ def rooms():
             f[h - 5:h - 2] = INK[3]
             f[h - 5] = INK[7 if on else 4]
             f[h - 2:] = INK[0]
-            out[on * h:(on + 1) * h, i * w:(i + 1) * w] = rgb
+            out[row * h:(row + 1) * h, i * w:(i + 1) * w] = rgb
     write(out, "rooms")
 
 
@@ -408,7 +432,13 @@ def train():
     cut = np.clip((46 - s.y) * 0.2, 0, 9)
     s.a[(e - s.x < cut) | (s.x < cut)] = -1
     s.rect(0, 58, 4, 64, 6)
-    write(np.dstack([s.rgb(), np.where(s.a < 0, 0, 255).astype(np.uint8)]), "train")
+    rows = []
+    wheels = [x0 + dx for x0 in (k * car + 14 for k in range(n)) for dx in (24, 62, 206, 244)]
+    for dx, dy in ((0, -3), (3, 0), (0, 3), (-3, 0)):  # a mark on each wheel goes round
+        for wx in wheels:
+            s.disc(wx, 80, 5, 1); s.disc(wx, 80, 2, 3); s.disc(wx + dx, 80 + dy, 1, 5)
+        rows.append(np.dstack([s.rgb(), np.where(s.a < 0, 0, 255).astype(np.uint8)]))
+    write(np.concatenate(rows), "train")
 
 
 def machines(out=False):

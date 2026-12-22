@@ -5,8 +5,8 @@ import type { Lang } from "./shots";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-// Runs before the first paint: marks JS, picks the download for this system, sends French browsers to fr/.
-const OS = `(function(d,n){d.classList.add('js');var u=(n.userAgentData&&n.userAgentData.platform||'')+' '+n.platform+' '+n.userAgent;d.dataset.os=(n.userAgentData&&n.userAgentData.mobile)||/Android|iPhone|iPad|iPod|Mobile/i.test(u)||(/Mac/i.test(u)&&n.maxTouchPoints>1)?'phone':/Win/i.test(u)?'windows':/Mac/i.test(u)?'mac':/Linux|X11|CrOS/i.test(u)?'linux':'other'})(document.documentElement,navigator);`;
+// Runs before the first paint: marks JS, decides whether things move (src/motion.ts), picks the download for this system, sends French browsers to fr/.
+const OS = `(function(d,n){d.classList.add('js');var u=(n.userAgentData&&n.userAgentData.platform||'')+' '+n.platform+' '+n.userAgent;d.dataset.os=(n.userAgentData&&n.userAgentData.mobile)||/Android|iPhone|iPad|iPod|Mobile/i.test(u)||(/Mac/i.test(u)&&n.maxTouchPoints>1)?'phone':/Win/i.test(u)?'windows':/Mac/i.test(u)?'mac':/Linux|X11|CrOS/i.test(u)?'linux':'other'})(document.documentElement,navigator);(function(d){var q=matchMedia('(prefers-reduced-motion: reduce)').matches,m;try{m=localStorage.getItem('motion')}catch(e){}d.dataset.motion=m==='on'||m==='off'?m:q?'off':'on';if(q)d.dataset.reduce=''})(document.documentElement);`;
 const REDIRECT = `try{var s=localStorage.getItem('lang'),l=s||(navigator.language||'').slice(0,2).toLowerCase();if(l==='fr')location.replace(location.pathname.replace(/[^/]*$/,'')+'fr/'+location.search+location.hash)}catch(e){}`;
 
 /** The whole document for one language. `root` leads from the page to the public files. */

@@ -1,18 +1,21 @@
 // The hero's night: one small fragment shader over a map of the city (scripts/scene-maps.py).
 // It draws 640x360 art pixels at 12 frames a second, so it costs next to nothing beside a game,
 // and it stops when the hero is off screen or the tab is hidden. Without WebGL 2, without JS or
-// with reduced motion, the still picture underneath stays (scripts/stills.mjs makes it from here).
+// with movement switched off (src/motion.ts), the still picture underneath stays (scripts/stills.mjs makes it from here).
+
+import { moving, onMotion } from "./motion";
 
 export interface Scene {
   map: string; w: number; h: number; moon: [number, number, number]; tall: boolean;
   mast: [number, number]; // the spire that carries the aircraft light
   flue: [number, number]; // the roof that smokes
-  sky: [number, number, number, number]; // where birds cross: left and right ends, highest and lowest
+  sky: [number, number]; // where birds usually cross: highest and lowest
+  leaf: [number, number, number, number]; // the apple's leaf, stem side first
 }
 // Keep moon, mast and flue in step with scripts/scene-maps.py.
 export const SCENES: Record<"wide" | "tall", Scene> = {
-  wide: { map: "wide", w: 640, h: 360, moon: [404, 200, 96], tall: false, mast: [298, 206], flue: [522, 251], sky: [30, 610, 130, 190] },
-  tall: { map: "tall", w: 300, h: 460, moon: [150, 316, 74], tall: true, mast: [65, 324], flue: [209, 348], sky: [30, 270, 258, 292] },
+  wide: { map: "wide", w: 640, h: 360, moon: [404, 200, 96], tall: false, mast: [298, 206], flue: [522, 251], sky: [130, 190], leaf: [407, 116, 452, 157] },
+  tall: { map: "tall", w: 300, h: 460, moon: [150, 316, 74], tall: true, mast: [65, 324], flue: [209, 348], sky: [258, 292], leaf: [153, 262, 188, 294] },
 };
 const FPS = 12;
 
@@ -21,8 +24,8 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
 const FRAG = `#version 300 es
 precision highp float;
-uniform sampler2D map; uniform vec2 size; uniform vec3 moon; uniform float t, tall, calm; uniform vec2 aim, mast, flue;
-uniform vec4 birds[7]; // x, y, wings (-1 up, 0 flat, 1 down)
+uniform sampler2D map; uniform vec2 size; uniform vec3 moon; uniform float t, tall, calm, stir; uniform vec2 aim, mast, flue; uniform vec4 leaf;
+uniform vec4 birds[14]; // x, y, wings (-1 up, 0 flat, 1 down)
 uniform vec4 flip[16]; uniform float lit[16]; // windows the visitor switched
 out vec4 o;
 const vec3 ink[9] = vec3[9](
@@ -41,11 +44,14 @@ float beam(vec2 p, vec2 from, float ang, float wide){
 }
 void main(){
   vec2 p = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y);
-  vec3 m = texelFetch(map, ivec2(p), 0).rgb;
+  // The apple's leaf stirs: the further from the stem, the further it moves
+  vec2 from = p;
+  if (stir != 0. && all(greaterThan(p, leaf.xy)) && all(lessThan(p, leaf.zw))) from.y -= floor(stir * (p.x - leaf.x) / 14. + .5);
+  vec3 m = texelFetch(map, ivec2(from), 0).rgb;
   vec2 d = p - moon.xy; float r = length(d), R = moon.z, a = atan(d.y, d.x);
   float near = exp(-max(r - R, 0.) / (R * .62));
   // Clouds: long flat banks sliding slowly past
-  float cloud = fbm(vec2(p.x*.011 - t*.035, p.y*.045 + t*.006));
+  float cloud = fbm(vec2(p.x*.011 - t*.06, p.y*.045 + t*.006));
   float bank = smoothstep(.46, .72, cloud);
   // Where the text sits the sky stays low
   float open = tall > .5 ? smoothstep(150., 270., p.y) : smoothstep(190., 330., p.x);
@@ -92,6 +98,11 @@ void main(){
     if (m.g > 0.) {
       float id = m.g * 255.;
       float on = step(.16, hash(vec2(id, floor(t / 5. + id * .37))));
+      // People coming and going: block by block the lights go out and come back, one window after another
+      vec2 block = floor(p / vec2(34., 26.));
+      float cycle = fract(t / (9. + 8. * hash(block)) + hash(block + 7.));
+      float gone = (smoothstep(0., .2, cycle) - smoothstep(.4, .65, cycle)) * smoothstep(2., 6., t);
+      if (hash(vec2(id, 3.)) < gone * .8) on = 0.;
       for (int k = 0; k < 16; k++) if (all(greaterThan(p, flip[k].xy)) && all(lessThan(p, flip[k].zw))) on = lit[k];
       if (on > .5) plain = floor((m.b < .35 ? 5. : 6.) + step(.45, fract(id * .137)) * step(.4, m.b) - (1. - open) * 1.5 + .5);
     }
@@ -105,7 +116,7 @@ void main(){
   // Aircraft light
   if (step(2., mod(t, 2.8)) > .5 && all(lessThan(abs(p - mast), vec2(1.)))) plain = 7.;
   // Birds, behind the buildings
-  if (m.b == 0.) for (int k = 0; k < 7; k++) {
+  if (m.b == 0.) for (int k = 0; k < 14; k++) {
     vec2 q = floor(p) - birds[k].xy;
     float wing = floor(birds[k].z * abs(q.x) * .7 + .5);
     if (birds[k].w > 0. && abs(q.x) <= 3. && (q.y == wing || (q.x == 0. && q.y == 1.))) plain = r < R ? 0. : 5.;
@@ -123,6 +134,9 @@ export interface Painter {
   window(x: number, y: number): number[] | null;
   /** Switch that window the other way from how it looks now. */
   toggle(rect: number[]): void;
+  /** Keep these windows lit (the pointer's path); an empty list lets them go. */
+  trail(rects: number[][]): void;
+  stir(by: number): void;
   canvas: HTMLCanvasElement;
 }
 
@@ -159,16 +173,19 @@ export async function painter(scene: Scene, root: string): Promise<Painter | nul
   gl.uniform1f(u("tall"), scene.tall ? 1 : 0);
   gl.uniform2f(u("mast"), ...scene.mast);
   gl.uniform2f(u("flue"), ...scene.flue);
-  const [ut, ua, uc, ub, uf, ul] = [u("t"), u("aim"), u("calm"), u("birds"), u("flip"), u("lit")];
+  const [ut, ua, uc, ub, uf, ul, us] = [u("t"), u("aim"), u("calm"), u("birds"), u("flip"), u("lit"), u("stir")];
+  gl.uniform4f(u("leaf"), ...scene.leaf);
   // The map again, on the CPU, to know where the windows are
   const read = Object.assign(document.createElement("canvas"), { width: scene.w, height: scene.h }).getContext("2d", { willReadFrequently: true })!;
   read.drawImage(img, 0, 0);
   const map = read.getImageData(0, 0, scene.w, scene.h).data;
   const glass = (x: number, y: number) => x >= 0 && x < scene.w && y >= 0 && y < scene.h && map[(y * scene.w + x) * 4 + 1] > 0;
   let switched: { rect: number[]; on: number }[] = [];
+  let path: number[][] = [];
   const send = () => {
     const rects = new Float32Array(64), on = new Float32Array(16);
-    switched.forEach((s, i) => { rects.set(s.rect, i * 4); on[i] = s.on; });
+    // what was clicked wins over the trail
+    [...path.map((rect) => ({ rect, on: 1 })), ...switched].slice(-16).forEach((s, i) => { rects.set(s.rect, i * 4); on[i] = s.on; });
     gl.uniform4fv(uf, rects); gl.uniform1fv(ul, on);
   };
   let now: [number, number, number] = [0, REST, 0];
@@ -181,6 +198,8 @@ export async function painter(scene: Scene, root: string): Promise<Painter | nul
     canvas,
     draw,
     birds(flat) { gl.uniform4fv(ub, flat); },
+    trail(rects) { path = rects; send(); },
+    stir(by) { gl.uniform1f(us, by); },
     window(x, y) {
       for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, -2], [2, -2], [-2, 2]]) {
         let x0 = Math.floor(x) + dx, y0 = Math.floor(y) + dy;
@@ -212,17 +231,17 @@ export const REST = 0.24; // where the second searchlight points when nobody mov
 interface Bird { x: number; y: number; vx: number; vy: number; beat: number }
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
-/** A loose flock that crosses the sky now and then, and breaks up when the pointer gets close. */
+/** Loose flocks that come in from the edges of the screen every so often, and break up when the pointer gets close. */
 function flock() {
-  let birds: Bird[] = [], next = 1.5, first = true; // the first flock comes from the right, close to the moon
-  const flat = new Float32Array(28);
+  let birds: Bird[] = [], next = 0.3, first = true; // the first comes from the right, close to the moon
+  const flat = new Float32Array(56);
   return {
-    step(scene: Scene, dt: number) {
-      const [left, right, top, low] = scene.sky;
-      if (!birds.length && (next -= dt) <= 0) {
-        const dir = !first && Math.random() < 0.5 ? 1 : -1, y = rnd(top, low), vy = rnd(-0.2, 0.2);
-        birds = Array.from({ length: Math.floor(rnd(4, 8)) }, (_, i) => ({ x: (dir > 0 ? left : right) - dir * (i * 7 + rnd(0, 5)), y: y + rnd(-4, 4) + (i % 2 ? i * 2 : -i * 2), vx: dir * rnd(1.8, 2.1), vy, beat: i * 1.7 }));
-        next = rnd(12, 34); first = false;
+    step([top, low]: number[], left: number, right: number, dt: number) {
+      if ((next -= dt) <= 0 && birds.length < 8) {
+        // now and then one flies higher up than the moon
+        const dir = !first && Math.random() < 0.5 ? 1 : -1, y = !first && Math.random() < 0.35 ? rnd(top - 75, top - 30) : rnd(top, low), vy = rnd(-0.2, 0.2);
+        birds.push(...Array.from({ length: Math.floor(rnd(4, 7)) }, (_, i) => ({ x: (dir > 0 ? left : right) - dir * (i * 7 + rnd(-6, 2)), y: y + rnd(-4, 4) + (i % 2 ? i * 2 : -i * 2), vx: dir * rnd(1.8, 2.3), vy, beat: i * 1.7 })));
+        next = rnd(8, 15); first = false;
       }
       birds = birds.filter((b) => {
         b.x += b.vx; b.y += b.vy; b.beat++;
@@ -235,8 +254,9 @@ function flock() {
     scare(x: number, y: number) {
       if (!birds.some((b) => Math.hypot(b.x - x, b.y - y) < 26)) return;
       for (const b of birds) {
-        b.vx = Math.sign(b.vx) * rnd(2, 4.5);
-        b.vy = (b.y < y ? -1 : 1) * rnd(0.6, 2.6) - 0.6;
+        if (Math.hypot(b.x - x, b.y - y) > 60) continue;
+        b.vx = Math.sign(b.vx) * rnd(2.5, 4.5);
+        b.vy = (b.y < y ? -1 : 1) * rnd(1, 2.6) - 0.5;
       }
     },
   };
@@ -245,9 +265,9 @@ function flock() {
 /** Puts the moving scene over the still inside `box`. */
 export async function startScene(box: HTMLElement, root: string) {
   const narrow = matchMedia("(max-width: 899px)");
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
   let art: Painter | null = null, clock = 0, last = 0, raf = 0, seen = true, aim = REST, want = REST;
   const birds = flock();
+  let path: { rect: number[]; until: number }[] = [], stirs = 3, beat = 0;
   const scene = () => (narrow.matches ? SCENES.tall : SCENES.wide);
 
   const load = async () => {
@@ -267,19 +287,24 @@ export async function startScene(box: HTMLElement, root: string) {
     clock += dt;
     last = now;
     aim += (want - aim) * 0.12;
-    art?.birds(birds.step(scene(), dt));
+    if (!art) return;
+    // the edges of what is on screen, in art pixels, so birds come in from there
+    const s = scene(), k = art.canvas.offsetWidth / s.w, x = art.canvas.offsetLeft;
+    art.birds(birds.step(s.sky, Math.max(0, -x / k) - 4, Math.min(s.w, (box.offsetWidth - x) / k) + 4, dt));
+    if (path.length && clock > path[0].until) { path.shift(); art.trail(path.map((p) => p.rect)); }
+    if ((stirs -= dt) <= 0) { art.stir([1, 1, 0, -1, 0][beat] ?? 0); if (++beat > 8) { beat = 0; stirs = rnd(4, 10); } else stirs = 0.18; }
     art?.draw(clock, aim);
   };
   const run = async () => {
     cancelAnimationFrame(raf);
-    if (still.matches) { art?.canvas.remove(); art = null; return; }
+    if (!moving()) { art?.canvas.remove(); art = null; return; }
     if (!art) await load();
     cancelAnimationFrame(raf);
     if (art && seen && !document.hidden) raf = requestAnimationFrame(frame);
   };
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; void run(); }).observe(box);
   document.addEventListener("visibilitychange", run);
-  still.addEventListener("change", run);
+  onMotion(run);
   narrow.addEventListener("change", async () => { if (art) { await load(); void run(); } });
   // The pointer in art pixels; nothing over words, links or buttons
   const hero = box.parentElement!;
@@ -290,8 +315,14 @@ export async function startScene(box: HTMLElement, root: string) {
   };
   hero.addEventListener("pointermove", (e) => {
     const p = e.pointerType === "mouse" ? at(e) : null;
-    hero.style.cursor = p && art!.window(p.x, p.y) ? "pointer" : "";
+    const w = p && art!.window(p.x, p.y);
+    hero.style.cursor = w ? "pointer" : "";
     if (!p) return;
+    if (w) {
+      // the windows the pointer passes wake up, and stay awake a moment
+      path = [...path.filter((q) => q.rect[0] !== w[0] || q.rect[1] !== w[1]).slice(-9), { rect: w, until: clock + 2.5 }];
+      art!.trail(path.map((q) => q.rect));
+    }
     birds.scare(p.x, p.y);
     const from = p.s.tall ? [p.s.w * 0.9, p.s.h - 60] : [p.s.w * 0.36, p.s.h - 62];
     want = Math.max(-1.2, Math.min(1.2, Math.atan2(p.x - from[0], Math.max(from[1] - p.y, 1))));
