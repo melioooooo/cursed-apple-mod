@@ -29,9 +29,11 @@ The still underneath is the same picture at time zero. After any change to the s
 
 ## The places below
 
-`scripts/places.py` draws every scene under the hero in the same nine colours and dither: roof, facade, street, earth, station, machine room and the door of the apple, plus the lamps, awning and tiles that repeat. All are 640 art pixels wide, pinned to the bottom of their section and sized with `--k`. Text and pictures stay within 436 art pixels, so lamps, pipes and windows belong in x < 100 or x > 540 of a scene (1440 px shows x 80 to 560).
+`scripts/places.py` draws every scene under the hero in the same nine colours and dither: roof, facade, street, earth, tunnel, train, machine room and the door of the apple, plus the lamps, awning, tiles, panels and gauges. All are 640 art pixels wide, pinned to the bottom of their section and sized with `--k`. Text and pictures stay within 436 art pixels, so lamps, pipes and windows belong in x < 100 or x > 540 of a scene (1440 px shows x 80 to 560).
 
 The six switches on the facade are real checkboxes, CSS lights the windows. `ROOMS` in `src/content.ts` follows the order of `rooms.webp`; the drawings are in `scripts/motifs.py`.
+
+Three things move, in CSS only: the train, four windows and one lamp at the door. `src/main.ts` puts `.live` on them while they are near the screen; without it (off screen, reduced motion, no JS) the train stands at the platform. `WINDOWS` in `src/App.tsx` follows `door()`: move one, move the other.
 
 ## Captures
 

@@ -32,7 +32,7 @@ class Art:
         self.add(amp * np.clip(1 - d, 0, 1) ** 1.6, where)
 
     def disc(self, cx, cy, r, v):
-        self.a[np.hypot(self.x - cx, self.y - cy) <= r] = v
+        self.a[np.hypot(self.x - cx, self.y - cy) < r + 0.35] = v
 
     def line(self, x0, y0, x1, y1, v, t=1):
         n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
@@ -294,38 +294,37 @@ def street():
 
 def earth():
     """The road cut open, down to the vault of the station."""
-    h = 120
+    h, vault = 72, 84
     s = Art(W, h, 41)
     c = s.cloud(5, 34, 9)
-    s.rect(0, 0, W, 12, 0.5); s.add(0.9 * (c > 0.55), s.y < 12)
-    s.rect(0, 12, W, 15, 4)
-    s.a = np.where(s.y >= 15, 0.7 + 1.5 * c - s.y * 0.006, s.a)
-    for _ in range(90):  # stones
-        x, y, r = s.r.randrange(W), s.r.randrange(20, 78), s.r.choice((2, 2, 3, 4))
+    s.rect(0, 0, W, 8, 0.5)
+    s.rect(0, 8, W, 11, 4)
+    s.a = np.where(s.y >= 11, 0.7 + 1.5 * c, s.a)
+    for _ in range(70):  # stones
+        x, y, r = s.r.randrange(W), s.r.randrange(14, 60), s.r.choice((2, 2, 3, 4))
         s.a[np.hypot((s.x - x) / r, (s.y - y) / (r * 0.7)) <= 1] = 3
         s.a[np.hypot((s.x - x) / r, (s.y - y - 1) / (r * 0.7)) <= 0.8] = 2
-    s.rect(0, 40, W, 49, 0); s.rect(0, 41, W, 47, 3); s.rect(0, 42, W, 43, 5); s.rect(0, 46, W, 47, 2)  # water main
+    s.rect(0, 17, W, 26, 0); s.rect(0, 18, W, 24, 3); s.rect(0, 19, W, 20, 5); s.rect(0, 23, W, 24, 2)  # water main
     for x in range(36, W, 92):
-        s.rect(x, 38, x + 5, 50, 2); s.rect(x, 38, x + 5, 39, 5)
-    s.rect(300, 38, 326, 50, 0); s.disc(313, 44, 9, 5); s.disc(313, 44, 6, 1); s.rect(312, 32, 314, 44, 4)
-    # something buried: an apple core
-    x, y = 226, 68
+        s.rect(x, 15, x + 5, 27, 2); s.rect(x, 15, x + 5, 16, 5)
+    # something buried between two vaults: an apple core
+    x, y = 240, 43
     for i in range(20):
         n = 3 + round(5 * abs(i - 9.5) / 9.5) if 1 < i < 18 else 5
         s.rect(x - n, y - 6 + i, x + n + 1, y - 5 + i, 6 if i < 4 or i > 15 else 7)
     s.line(x, y - 7, x + 3, y - 13, 5); s.rect(x - 1, y + 1, x, y + 4, 0); s.rect(x + 1, y + 4, x + 2, y + 7, 0)
     # vaults: a row of arches
     for cx in range(-0, W + 1, 160):
-        d = np.hypot((s.x - cx) / 80, (s.y - 132) / 52)
+        d = np.hypot((s.x - cx) / 80, (s.y - vault) / 52)
         s.a[d < 1.0] = 0
         s.a[(d >= 0.86) & (d < 1.0)] = 3
         s.a[(d >= 0.98) & (d < 1.0)] = 5
-        ang = np.arctan2(s.y - 132, (s.x - cx) / 80 * 52)
+        ang = np.arctan2(s.y - vault, (s.x - cx) / 80 * 52)
         s.a[(d >= 0.86) & (d < 0.98) & (np.sin(ang * 24) > 0.93)] = 1
         inside = d < 0.86
         s.a[inside] = 1
-        s.lamp(cx, 118, 60, 34, 2.4, inside)
-    s.rect(0, 116, W, 118, 4); s.rect(0, 118, W, 120, 0)
+        s.lamp(cx, vault - 14, 60, 34, 2.4, inside)
+    s.rect(0, h - 4, W, h - 2, 4); s.rect(0, h - 2, W, h, 0)
     s.save("earth")
     t = Art(24, 16)  # glazed tiles
     t.a[:] = 2
@@ -335,58 +334,82 @@ def earth():
     t.save("tiles")
 
 
+def tunnel():
+    """What stays when the train leaves: the tunnel, the rails, the platform edge and its floor."""
+    h = 120
+    s = Art(W, h, 52)
+    c = s.cloud(17, 60, 18)
+    s.a = 0.5 + 0.9 * c
+    s.rect(0, 0, W, 12, 1); s.rect(0, 0, W, 1, 4); s.rect(0, 12, W, 14, 0)
+    for x in range(-20, W, 80):  # ribs of the vault
+        s.rect(x, 12, x + 6, 90, 2); s.rect(x, 12, x + 1, 90, 3); s.rect(x + 6, 12, x + 8, 90, 0)
+    for y in (24, 28):  # cables
+        s.rect(0, y, W, y + 1, 3); s.rect(0, y + 1, W, y + 2, 0)
+    for x in range(100, W, 160):  # work lights
+        s.lamp(x + 3, 42, 46, 36, 2.6, s.y < 90)
+        s.rect(x, 36, x + 7, 46, 0); s.rect(x + 1, 38, x + 6, 45, 7)
+    s.rect(0, 90, W, 106, 0); s.rect(0, 92, W, 93, 4)
+    for x in range(0, W, 16):
+        s.rect(x, 94, x + 7, 96, 2)
+    # platform edge, and the floor that leads to the next room
+    s.rect(0, 96, W, 99, 7); s.rect(0, 99, W, h, 2)
+    for x in range(0, W, 8):
+        s.rect(x, 96, x + 2, 99, 5)
+    s.lamp(320, 99, 420, 34, 2, s.y >= 99)
+    for y in (105, 113):
+        s.rect(0, y, W, y + 1, 0.6)
+    s.rect(0, h - 3, W, h, 0)
+    s.save("tunnel")
+
+
 def train():
-    h, y0 = 150, 34
-    s = Art(W, h, 51, -1)
-    s.rect(0, 0, W, 128, 0)
-    s.a[:20] = 0  # tunnel dark above the roof
-    s.rect(0, 22, W, y0, 1); s.rect(0, 22, W, 23, 4)
-    s.rect(0, y0, W, 112, 3); s.rect(0, y0, W, y0 + 2, 5)
-    s.rect(0, 84, W, 88, 7); s.rect(0, 88, W, 89, 5)
-    s.rect(0, 108, W, 112, 1)
-    for car in range(-1, 2):
-        x0 = car * 300 + 14
+    """Four cars on their own see-through strip: src/styles.css drives them along the tunnel."""
+    n, car, h = 4, 300, 86
+    s = Art(n * car, h, 51, -1)
+    s.rect(0, 0, s.w, 78, 3); s.rect(0, 0, s.w, 2, 5)
+    s.rect(0, 50, s.w, 54, 7); s.rect(0, 54, s.w, 55, 5)
+    s.rect(0, 74, s.w, 80, 1)
+    for k in range(n):
+        x0 = k * car + 14
         for x in (x0 + 8, x0 + 64, x0 + 108, x0 + 164, x0 + 208, x0 + 264):
             door = x in (x0 + 64, x0 + 164, x0 + 264)
             w = 26 if door else 36
+            if k == n - 1 and x == x0 + 264:
+                continue  # the driver's end
             if door:
-                s.rect(x - 4, y0 + 6, x + w, 110, 2); s.rect(x - 4, y0 + 6, x - 3, 110, 0); s.rect(x + w, y0 + 6, x + w + 1, 110, 0)
-                s.rect(x + 10, y0 + 6, x + 12, 110, 0)
+                s.rect(x - 4, 6, x + w, 76, 2); s.rect(x - 4, 6, x - 3, 76, 0); s.rect(x + w, 6, x + w + 1, 76, 0)
+                s.rect(x + 10, 6, x + 12, 76, 0)
                 panes = ((x, x + 8), (x + 14, x + 22))
             else:
                 panes = ((x, x + w),)
             for a, b in panes:
-                s.rect(a - 1, 45, b + 1, 79, 0)
-                s.rect(a, 46, b, 78, 6.6)
-                box = (s.x >= a) & (s.x < b) & (s.y >= 46) & (s.y < 78)
-                s.add(1.3 * np.clip((60 - s.y) / 14, 0, 1), box)
+                s.rect(a - 1, 11, b + 1, 45, 0)
+                s.rect(a, 12, b, 44, 6.6)
+                box = (s.x >= a) & (s.x < b) & (s.y >= 12) & (s.y < 44)
+                s.add(1.3 * np.clip((26 - s.y) / 14, 0, 1), box)
                 if not door:
                     for px in range(a + 5, b - 6, 11):
                         r = s.r.random()
                         if r < 0.62:  # somebody
-                            t = s.r.randint(56, 61)
+                            t = s.r.randint(22, 27)
                             col = s.r.choice((0, 1, 2))
-                            s.rect(px - 3, t + 7, px + 6, 78, col); s.rect(px - 1, t, px + 4, t + 6, col)
+                            s.rect(px - 3, t + 7, px + 6, 44, col); s.rect(px - 1, t, px + 4, t + 6, col)
                             if r < 0.3:  # with a hat
                                 s.rect(px - 3, t, px + 6, t + 1, col); s.rect(px - 1, t - 3, px + 4, t, col)
-                    s.rect(a, 50, b, 51, 4)
-        s.rect(x0 - 14, y0 - 10, x0 - 6, 112, 0)  # between the cars
-        for gy in range(y0, 112, 4):
-            s.rect(x0 - 13, gy, x0 - 7, gy + 2, 1)
-    s.rect(0, 112, W, 128, 0)
-    for x in range(20, W, 74):
-        s.disc(x, 114, 9, 1); s.disc(x, 114, 4, 3)
-    # platform edge, and the floor that leads to the next room
-    s.rect(0, 118, W, 121, 7); s.rect(0, 121, W, h, 2)
-    for x in range(0, W, 8):
-        s.rect(x, 118, x + 2, 121, 5)
-    s.lamp(320, 121, 420, 34, 2, s.y >= 121)
-    for y in (127, 135, 145):
-        s.rect(0, y, W, y + 1, 0.6)
-    s.rect(0, h - 3, W, h, 0)
-    s.a = s.a[22:142]
-    s.h = 120
-    s.save("train")
+                    s.rect(a, 16, b, 17, 4)
+        if k:
+            s.rect(x0 - 14, 0, x0 - 6, 78, 0)  # between the cars
+            for gy in range(2, 78, 4):
+                s.rect(x0 - 13, gy, x0 - 7, gy + 2, 1)
+        for wx in (x0 + 24, x0 + 62, x0 + 206, x0 + 244):
+            s.disc(wx, 80, 6, 0); s.disc(wx, 80, 5, 1); s.disc(wx, 80, 2, 3)
+    # both ends: a slanted nose, the driver's window and a headlight in front
+    e = s.w - 1
+    s.rect(e - 24, 12, e - 9, 40, 0); s.rect(e - 23, 13, e - 10, 39, 5.5); s.rect(e - 6, 58, e, 66, 8); s.rect(e - 8, 57, e - 6, 67, 0)
+    cut = np.clip((46 - s.y) * 0.2, 0, 9)
+    s.a[(e - s.x < cut) | (s.x < cut)] = -1
+    s.rect(0, 58, 4, 64, 6)
+    write(np.dstack([s.rgb(), np.where(s.a < 0, 0, 255).astype(np.uint8)]), "train")
 
 
 def machines():
@@ -497,6 +520,33 @@ def door():
     s.save("door")
 
 
+def cabinet():
+    """The machine room's furniture: a riveted panel (nine slices of 10), a warning lamp, louvres, four gauges on a pipe."""
+    s = Art(30, 30, 1, 1)
+    s.rect(0, 0, 30, 30, 0); s.rect(1, 1, 29, 29, 3); s.rect(1, 1, 29, 2, 5); s.rect(1, 1, 2, 29, 4); s.rect(1, 28, 29, 29, 2)
+    s.rect(5, 5, 25, 25, 0); s.rect(6, 6, 25, 25, 1)
+    for x in (3, 26):
+        for y in (3, 26):
+            s.rect(x - 1, y - 1, x + 1, y + 1, 6); s.rect(x, y, x + 1, y + 1, 1)
+    s.save("panel")
+    s = Art(6, 12, 1, 1)
+    s.rect(0, 1, 4, 11, 0); s.rect(4, 1, 5, 11, 3)
+    s.save("louvre")
+    s = Art(13, 13, 1, -1)
+    s.disc(6, 6, 6, 4); s.disc(6, 6, 5, 0); s.disc(6, 6, 4, 7); s.disc(5, 5, 1, 8)
+    write(np.dstack([s.rgb(), np.where(s.a < 0, 0, 255).astype(np.uint8)]), "pilot")
+    s = Art(27 * 4, 27, 1, -1)
+    for i, a in enumerate((-1.5, -0.4, 0.8, 1.9)):
+        cx = 27 * i + 13
+        s.disc(cx, 13, 13, 0); s.disc(cx, 13, 12, 5); s.disc(cx, 13, 10, 8)
+        for j in range(9):
+            t = -2.3 + j * 0.57
+            px, py = cx + 8 * math.sin(t), 13 - 8 * math.cos(t)
+            s.rect(round(px), round(py), round(px) + 1, round(py) + 1, 0)
+        s.line(cx, 13, cx + 7 * math.sin(a), 13 - 7 * math.cos(a), 0); s.disc(cx, 13, 1, 0)
+    write(np.dstack([s.rgb(), np.where(s.a < 0, 0, 255).astype(np.uint8)]), "gauges")
+
+
 def hardware():
     """The billboard's lamps (above) and trestle (below), repeated along its edges."""
     s = Art(80, 22, 1, -1)
@@ -515,4 +565,4 @@ def hardware():
 
 
 if __name__ == "__main__":
-    roofs(); facade(); rooms(); street(); earth(); train(); machines(); door(); hardware()
+    roofs(); facade(); rooms(); street(); earth(); tunnel(); train(); machines(); cabinet(); door(); hardware()

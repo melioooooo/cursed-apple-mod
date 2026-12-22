@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { FILES, RELEASES, REPO, ROOMS, dl, type Copy } from "./content";
-import { shots, type Lang, type ShotId } from "./shots";
+import { shots, type Lang, type Shot, type ShotId } from "./shots";
 
 // Rendered to static HTML at build time; the little that runs in the browser is src/main.ts.
 
@@ -11,12 +11,13 @@ function Btn({ href, tone = "main", a, children, ...rest }: { href: string; tone
   return <a className={`btn btn-${tone}`} href={href} style={lean(a)} {...rest}><span>{children}</span></a>;
 }
 
-/** A capture, or its tighter crop on a phone. */
+/** A capture, or its tighter crop on a tablet and on a phone. */
 function Cap({ id, root, lang }: { id: ShotId; root: string; lang: Lang }) {
-  const { size, phone, alt } = shots[id];
+  const { size, phone, tablet, alt }: Shot = shots[id];
   return (
     <picture className={`cap cap-${id}`}>
       <source media="(max-width: 639px)" srcSet={`${root}shots/${id}-m-${lang}.webp`} width={phone[0]} height={phone[1]} />
+      {tablet && <source media="(max-width: 1023px)" srcSet={`${root}shots/${id}-t-${lang}.webp`} width={tablet[0]} height={tablet[1]} />}
       <img src={`${root}shots/${id}-${lang}.webp`} width={size[0]} height={size[1]} alt={alt[lang]} loading="lazy" decoding="async" />
     </picture>
   );
@@ -77,9 +78,8 @@ function Hero({ c, root }: { c: Copy; root: string }) {
       </div>
       <div className="wrap hero-foot">
         <p className="phone-only note">{h.phone}</p>
-        <p className="small"><span className="mac-only">{h.noMac} </span><a href={RELEASES}>{h.releases}</a></p>
-        <p className="small">{h.early} <a href={`${REPO}/issues`}>{h.issues}</a></p>
-        <p className="small">{h.fan}</p>
+        <p className="small">{h.early}<span className="mac-only"> {h.noMac}</span></p>
+        <p className="small"><a href={RELEASES}>{h.releases}</a><a href={`${REPO}/issues`}>{c.footer.issues}</a></p>
       </div>
     </header>
   );
@@ -156,6 +156,7 @@ function Station({ c, root }: { c: Copy; root: string }) {
         </ul>
         <p className="small captures">{c.captures}</p>
       </div>
+      <div className="tunnel" aria-hidden="true" data-live><div className="train" /></div>
     </div>
   );
 }
@@ -196,7 +197,7 @@ function Install({ c }: { c: Copy }) {
         <details open className="fold">
           <summary>{c.install.factsTitle}</summary>
           <dl className="facts">
-            {facts.map((x) => <div key={x.name}><dt>{x.name}</dt><dd>{x.text}</dd></div>)}
+            {facts.map((x, i) => <div key={x.name} style={{ "--i": i } as CSSProperties}><dt>{x.name}</dt><dd>{x.text}</dd></div>)}
           </dl>
         </details>
       </section>
@@ -210,10 +211,17 @@ function Install({ c }: { c: Copy }) {
   );
 }
 
+/** Windows of scripts/places.py door() that go on and off: x from the middle, y from the bottom, in art pixels. */
+const WINDOWS = [[-192, 172], [-82, 124], [72, 148], [182, 196]];
+
 /** The last stop: the door at the foot of the apple. */
 function Door({ c }: { c: Copy }) {
   return (
     <section className="place door" aria-labelledby="h-door">
+      <div className="lights" aria-hidden="true" data-live>
+        {WINDOWS.map(([x, y], i) => <i key={x} style={{ "--x": x, "--y": y, "--i": i } as CSSProperties} />)}
+        <b />
+      </div>
       <div className="wrap">
         <h2 id="h-door">{c.door.title}</h2>
         <p className="lede">{c.door.text}</p>

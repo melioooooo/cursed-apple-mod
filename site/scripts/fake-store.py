@@ -26,7 +26,7 @@ MODS = [  # motif, kind, English name, French name, downloads
 ]
 
 LIB = [  # what the test player already has: motif, kind, English name, French name, on
-    (M.coat, "skin", "Rainy Night Coat", "Manteau de pluie", 1), (M.radio, "audio", "Old Radio Voices", "Vieilles voix de radio", 1),
+    (M.coat, "skin", "Rainy Night Coat", "Manteau de pluie", 1), (M.radio, "audio", "Old Radio Voices", "Voix de radio", 1),
     (M.crosshair, "ui", "Thin Crosshair", "Viseur fin", 1), (M.clock, "qol", "Clear Timers", "Minuteurs lisibles", 1),
     (M.hat, "model", "Round Hat", "Chapeau melon", 0), (M.streets, "map", "Foggy Streets", "Rues dans le brouillard", 1),
     (M.film, "other", "Old Film Grain", "Grain de vieux film", 0), (M.goggles, "skin", "Brass Goggles", "Lunettes en laiton", 1),

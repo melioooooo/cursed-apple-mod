@@ -11,7 +11,7 @@ export const dl = (file: string) => `${RELEASES}/download/${file}`;
 /** The six windows of the facade, in the order of public/scene/rooms.webp; kind colours from Kinds in ui/theme.slint. */
 export const ROOMS = [
   { on: true, color: "#f29a2e", kind: { en: "Skin", fr: "Skin" }, name: { en: "Rainy Night Coat", fr: "Manteau de pluie" } },
-  { on: true, color: "#7bd84a", kind: { en: "Audio", fr: "Audio" }, name: { en: "Old Radio Voices", fr: "Vieilles voix de radio" } },
+  { on: true, color: "#7bd84a", kind: { en: "Audio", fr: "Audio" }, name: { en: "Old Radio Voices", fr: "Voix de radio" } },
   { on: false, color: "#d565e6", kind: { en: "UI", fr: "Interface" }, name: { en: "Thin Crosshair", fr: "Viseur fin" } },
   { on: true, color: "#60cde3", kind: { en: "QoL", fr: "Confort" }, name: { en: "Clear Timers", fr: "Minuteurs lisibles" } },
   { on: false, color: "#ff6f91", kind: { en: "Model", fr: "Modèle" }, name: { en: "Round Hat", fr: "Chapeau melon" } },
@@ -26,7 +26,7 @@ export interface Copy {
   skip: string;
   nav: { download: string; features: string; install: string; faq: string; label: string; langLabel: string };
   dlWindows: string; dlLinux: string;
-  hero: { title: string; lede: string; phone: string; noMac: string; releases: string; early: string; issues: string; fan: string };
+  hero: { title: string; lede: string; phone: string; noMac: string; releases: string; early: string };
   mods: { title: string; text: string };
   flip: { title: string; text: string; legend: string; count: string };
   store: { title: string; text: string; sensitive: string };
@@ -64,9 +64,7 @@ const en: Copy = {
     phone: "This is a PC app. Open this page on your Windows or Linux computer to download it.",
     noMac: "There is no macOS version.",
     releases: "All files on GitHub",
-    early: "Early version. Something breaks?",
-    issues: "Open an issue",
-    fan: "Fan project, not affiliated with Valve.",
+    early: "Early version of a fan project, not affiliated with Valve.",
   },
   mods: {
     title: "Pick a hero, see what they wear",
@@ -156,9 +154,7 @@ const fr: Copy = {
     phone: "C'est une appli de PC. Ouvre cette page sur ton ordinateur Windows ou Linux pour la télécharger.",
     noMac: "Il n'y a pas de version macOS.",
     releases: "Tous les fichiers sur GitHub",
-    early: "L'appli est encore jeune. Un truc casse ?",
-    issues: "Ouvre une issue",
-    fan: "Projet de fan, sans lien avec Valve.",
+    early: "Une appli encore jeune, faite par des fans, sans lien avec Valve.",
   },
   mods: {
     title: "Choisis un héros, vois ce qu'il porte",

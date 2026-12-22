@@ -1,15 +1,15 @@
 // The app captures: real ones, on a test game with made-up mods, one file per language.
-// To replace them, see scripts/crops.py. `phone` is a tighter crop shown under 640 px.
+// To replace them, see scripts/crops.py. `phone` is a tighter crop shown under 640 px, `tablet` one under 1024 px.
 export type Lang = "en" | "fr";
 
-export interface Shot { size: [number, number]; phone: [number, number]; alt: Record<Lang, string> }
+export interface Shot { size: [number, number]; phone: [number, number]; tablet?: [number, number]; alt: Record<Lang, string> }
 
 export const shots = {
   mods: {
-    size: [1600, 880], phone: [920, 760],
+    size: [1600, 880], phone: [748, 798], tablet: [1240, 1021],
     alt: {
-      en: "The My mods page: a grid of heroes on the left, and on the right the installed mods, each with a picture, its kind in colour and an on/off switch.",
-      fr: "La page Mes mods : la grille des héros à gauche et les mods installés à droite, chacun avec une image, son type en couleur et son interrupteur.",
+      en: "The My mods page: the installed mods, each with its picture, its hero and an on/off switch.",
+      fr: "La page Mes mods : les mods installés, chacun avec son image, son héros et son interrupteur.",
     },
   },
   store: {
@@ -20,17 +20,17 @@ export const shots = {
     },
   },
   home: {
-    size: [1080, 750], phone: [1040, 780],
+    size: [1080, 750], phone: [726, 984],
     alt: {
-      en: "The Home page. It says Almost ready, with buttons Repair and Play anyway, then three things to fix before playing and one thing worth a look.",
-      fr: "L'accueil. Il affiche Presque prêt, avec les boutons Réparer et Jouer quand même, puis trois choses à régler avant de jouer et un point à vérifier.",
+      en: "The Home page when something is wrong: buttons Repair and Play anyway, then three things to fix before playing and one thing worth a look.",
+      fr: "L'accueil quand quelque chose cloche : les boutons Réparer et Jouer quand même, puis trois choses à régler avant de jouer et un point à vérifier.",
     },
   },
   fps: {
-    size: [1260, 873], phone: [940, 486],
+    size: [1260, 873], phone: [453, 635],
     alt: {
-      en: "The FPS page: a line from off to potato with the lean level picked, and the list of the 13 settings it changes.",
-      fr: "La page FPS : une ligne de désactivé à patate, le niveau léger choisi, et la liste des 13 réglages qu'il change.",
+      en: "The FPS page with the lean level picked: the 13 settings it changes, counted by group.",
+      fr: "La page FPS, niveau léger choisi : les 13 réglages qu'il change, comptés par groupe.",
     },
   },
 } satisfies Record<string, Shot>;
