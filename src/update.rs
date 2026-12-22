@@ -135,7 +135,7 @@ pub fn should_show(last_seen: Option<&str>, current: &str, first_run: bool) -> b
 }
 
 /// Release notes for `version` as plain text, or `None` when offline or empty.
-pub fn notes(version: &str) -> Option<String> {
+pub fn notes(version: &str, french: bool) -> Option<String> {
     let text = crate::gamebanana::agent()
         .get(&format!("{}/tags/v{version}", api_root()))
         .header("Accept", "application/vnd.github+json")
@@ -145,7 +145,7 @@ pub fn notes(version: &str) -> Option<String> {
         .read_to_string()
         .ok()?;
     let release: ReleaseBody = serde_json::from_str(&text).ok()?;
-    let plain = plain_notes(release.body.as_deref()?);
+    let plain = plain_notes(in_language(release.body.as_deref()?, french));
     (!plain.is_empty()).then_some(plain)
 }
 
@@ -153,6 +153,16 @@ pub fn notes(version: &str) -> Option<String> {
 struct ReleaseBody {
     #[serde(default)]
     body: Option<String>,
+}
+
+/// Notes hold an English part, then a French one under `## Nouveautés…`. Older
+/// releases have one language only: they are shown whole.
+fn in_language(body: &str, french: bool) -> &str {
+    match body.find("\n## Nouveautés") {
+        Some(at) if french => &body[at..],
+        Some(at) => &body[..at],
+        None => body,
+    }
 }
 
 /// GitHub release Markdown reduced to what the window shows: headings lose
@@ -651,6 +661,21 @@ mod tests {
         assert!(should_show(Some("0.1.5"), "0.2.0", false));
         assert!(!should_show(Some("0.2.0"), "0.2.0", false));
         assert!(!should_show(Some("0.1.5"), "0.2.0", true));
+    }
+
+    #[test]
+    fn notes_come_in_the_player_s_language() {
+        let both = "## What's new in v1\n- Faster\n\n## Nouveautés de la v1\n- Plus rapide";
+        assert_eq!(
+            plain_notes(in_language(both, false)),
+            "What's new in v1\n• Faster"
+        );
+        assert_eq!(
+            plain_notes(in_language(both, true)),
+            "Nouveautés de la v1\n• Plus rapide"
+        );
+        let one = "## Nouveautés de la v0\n- Corrigé";
+        assert_eq!(in_language(one, false), one);
     }
 
     #[test]

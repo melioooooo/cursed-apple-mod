@@ -111,7 +111,7 @@ export component UntestedPrompt inherits Modal {
         }
     }
     Text {
-        text: @tr("Deadlock was updated and this version of the app has not been checked with it yet. Mods may cause problems: we advise playing without mods until the next release.");
+        text: @tr("Deadlock was updated and we have not tried the app with this version yet. Go ahead and play with your mods: if it works, great. If something breaks, play without mods and wait for the next app version.");
         color: Theme.cream;
         font-size: Theme.text-body;
         font-family: Theme.font-family;
@@ -121,15 +121,15 @@ export component UntestedPrompt inherits Modal {
         alignment: end;
         spacing: Theme.space-s;
         ActionButton {
-            label: @tr("Play with my mods");
+            label: @tr("Play without mods");
             pose: 4;
-            clicked => { root.answer(false); }
+            clicked => { root.answer(true); }
         }
         ActionButton {
-            label: @tr("Play without mods");
+            label: @tr("Play with my mods");
             pose: 0;
             primary: true;
-            clicked => { root.answer(true); }
+            clicked => { root.answer(false); }
         }
     }
 }

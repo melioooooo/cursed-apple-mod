@@ -10,11 +10,15 @@
 #        whatsnew share-import  onboard0 onboard1 onboard2
 #        resize-<page> (starts at 1920x1040, shrinks to the size asked)
 #        hero (a hero tile clicked)  store-sheet-<GameBanana id>
+# SHOTS_ASSETS=<app data>/assets copies the imported game fonts and portraits
+# into the profiles: without it, captures use the fallback font.
+# No visible window (KDE): dbus-run-session kwin_wayland --virtual \
+#   --width 2560 --height 1440 --exit-with-session "tools/shots.sh ..."
 # Everything lives under the given directory: fake game folder, HOME and XDG_*
 # of every run. The real game and the real app data are never touched.
 set -euo pipefail
 
-usage() { sed -n '2,15p' "$0"; exit 2; }
+usage() { sed -n '2,19p' "$0"; exit 2; }
 [ $# -ge 1 ] || usage
 OUT=$(realpath -m "$1"); shift
 
@@ -194,6 +198,8 @@ for count in "${A_MODS[@]}"; do
    tpl="$OUT/tpl-$count-$lang-$side"; fresh="$OUT/tpl-$count-$lang-$side-first"
    rm -rf "$tpl" "$fresh"
    make_profile "$tpl" "$count" "$lang" "$([ "$side" = folded ] && echo 1 || echo 0)" 1 "$VERSION"
+   # The player sees the game's fonts, whose metrics differ from the fallback's.
+   if [ -n "${SHOTS_ASSETS:-}" ]; then cp -r "$SHOTS_ASSETS" "$tpl/data/cursed-apple-mod/assets"; fi
    # First launch: no settings.json (onboarding); language through the system.
    make_profile "$fresh" "$count" "$lang" 0 0 "$VERSION"
    for size in "${A_SIZES[@]}"; do

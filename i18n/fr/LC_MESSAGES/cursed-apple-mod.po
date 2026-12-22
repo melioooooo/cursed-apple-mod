@@ -44,10 +44,10 @@ msgid "Audio"
 msgstr "Audio"
 
 msgid "UI"
-msgstr "UI"
+msgstr "Interface"
 
 msgid "QoL"
-msgstr "QoL"
+msgstr "Confort"
 
 msgid "Map"
 msgstr "Carte"
@@ -619,7 +619,7 @@ msgid "Hide installed"
 msgstr "Masquer les installés"
 
 msgid "Mods from GameBanana"
-msgstr "Mods tirés de GameBanana"
+msgstr "Les mods de GameBanana"
 
 msgid "Most downloaded"
 msgstr "Téléchargés"
@@ -920,8 +920,8 @@ msgstr "Impossible de vérifier les mises à jour de tes mods. Es-tu en ligne ?"
 msgid "Deadlock was just updated"
 msgstr "Deadlock vient d'être mis à jour"
 
-msgid "Deadlock was updated and this version of the app has not been checked with it yet. Mods may cause problems: we advise playing without mods until the next release."
-msgstr "Deadlock a été mis à jour et cette version de l'app n'a pas encore été testée avec. Les mods peuvent poser problème : on te conseille de jouer sans mods jusqu'à la prochaine version."
+msgid "Deadlock was updated and we have not tried the app with this version yet. Go ahead and play with your mods: if it works, great. If something breaks, play without mods and wait for the next app version."
+msgstr "Deadlock a été mis à jour et on n'a pas encore essayé l'appli avec cette version. Lance quand même avec tes mods : si ça marche, tant mieux. Si quelque chose casse, joue sans mods et attends la prochaine version de l'appli."
 
 msgid "Play with my mods"
 msgstr "Jouer avec mes mods"

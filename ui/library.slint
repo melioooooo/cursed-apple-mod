@@ -338,7 +338,8 @@ export component LibraryPage inherits Rectangle {
                 Text {
                     text: @tr("Choose a hero").to-uppercase();
                     color: Theme.mute;
-                    font-size: Theme.text-section;
+                    // Whole in the narrowest panel, in French too.
+                    font-size: root.panel < 300px ? Theme.text-lede : Theme.text-section;
                     font-weight: 900;
                     font-family: Theme.font-family;
                 }
@@ -433,7 +434,7 @@ export component LibraryPage inherits Rectangle {
                     }
                 }
                 ActionButton {
-                    label: root.checking ? @tr("Checking…") : root.compact ? "" : @tr("Check for updates");
+                    label: root.checking ? @tr("Checking…") : root.compact || root.list-room < 760px ? "" : @tr("Check for updates");
                     spoken: root.checking ? @tr("Checking…") : @tr("Check for updates");
                     icon: @image-url("icons/refresh.svg");
                     pose: 1;

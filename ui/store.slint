@@ -183,12 +183,15 @@ component Tile inherits Rectangle {
             }
         }
         // Two lines at most, centred under the picture.
-        Text {
+        name := Text {
+            // Top-aligned in a box that is centred itself: centring the text would
+            // drop the first line of a name longer than the box.
+            property <length> room: parent.height - pic.y - pic.height - 4px;
             accessible-role: none;
             x: 3px;
-            y: pic.y + pic.height + 2px;
+            y: pic.y + pic.height + 2px + (self.room - self.height) / 2;
             width: parent.width - 6px;
-            height: parent.height - self.y - 2px;
+            height: min(self.room, self.preferred-height);
             text: root.card.name;
             color: Theme.paper-ink;
             font-size: Theme.text-label;
@@ -197,7 +200,6 @@ component Tile inherits Rectangle {
             wrap: word-wrap;
             overflow: elide;
             horizontal-alignment: center;
-            vertical-alignment: center;
         }
     }
 
@@ -279,6 +281,8 @@ component Plaque inherits Rectangle {
     VerticalLayout {
         alignment: center;
         spacing: 0px;
+        // The capitals sit low in their line: lift the block to the eye's centre.
+        padding-bottom: root.line != "" ? 6px : 2px;
         Text {
             accessible-role: none;
             text: root.title.to-uppercase();

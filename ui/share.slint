@@ -49,12 +49,6 @@ export component SharePage inherits Rectangle {
                         // Room for a title on two lines in a narrow window.
                         height: root.width < 1100px ? 52px : 26px;
                         spacing: Theme.space-m;
-                        Icon {
-                            y: (parent.height - self.height) / 2;
-                            source: @image-url("icons/share.svg");
-                            size: 22px;
-                            color: Theme.blue;
-                        }
                         SectionLabel {
                             text: @tr("SEND MY SETUP");
                         }
@@ -125,12 +119,6 @@ export component SharePage inherits Rectangle {
                         // Room for a title on two lines in a narrow window.
                         height: root.width < 1100px ? 52px : 26px;
                         spacing: Theme.space-m;
-                        Icon {
-                            y: (parent.height - self.height) / 2;
-                            source: @image-url("icons/dl.svg");
-                            size: 22px;
-                            color: Theme.blue;
-                        }
                         SectionLabel {
                             text: @tr("LOAD A FRIEND'S SETUP");
                         }

@@ -1024,7 +1024,8 @@ fn main() -> Result<(), slint::PlatformError> {
     }
     watch_game(&ui);
     check_app_update(&ui, &state);
-    check_whats_new(&ui, show_notes);
+    let french = current_language(&state.borrow().settings).starts_with("fr");
+    check_whats_new(&ui, show_notes, french);
     show_news(
         &ui,
         &state.borrow(),
@@ -1079,7 +1080,7 @@ fn put_mods_back(app: &mut App) {
 }
 
 /// Show the release notes window when the app was just updated.
-fn check_whats_new(ui: &AppWindow, show: bool) {
+fn check_whats_new(ui: &AppWindow, show: bool, french: bool) {
     ui.on_whats_new_done({
         let weak = ui.as_weak();
         move || {
@@ -1092,7 +1093,7 @@ fn check_whats_new(ui: &AppWindow, show: bool) {
     let version = env!("CARGO_PKG_VERSION").to_string();
     let weak = ui.as_weak();
     std::thread::spawn(move || {
-        let Some(text) = update::notes(&version) else {
+        let Some(text) = update::notes(&version, french) else {
             return;
         };
         on_ui(&weak, move |ui, _| {
@@ -2329,12 +2330,11 @@ fn wire_settings(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             } else {
                 Some(lang.clone())
             };
-            let selected = app
-                .settings
-                .language
-                .clone()
-                .unwrap_or_else(system_language);
+            let selected = current_language(&app.settings);
             let _ = slint::select_bundled_translation(&selected);
+            if let Some(ui) = weak.upgrade() {
+                check_whats_new(&ui, false, selected.starts_with("fr"));
+            }
             save_settings(&mut app);
             show_settings(&weak, &app);
         }
@@ -4113,6 +4113,10 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     ui.set_cache_path(app.cache.display().to_string().into());
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     show_build(ui, app);
+}
+
+fn current_language(settings: &config::Settings) -> String {
+    settings.language.clone().unwrap_or_else(system_language)
 }
 
 fn system_language() -> String {

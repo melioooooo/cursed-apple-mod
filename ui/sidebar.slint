@@ -201,7 +201,8 @@ export component Sidebar inherits Rectangle {
                     color: Theme.blue;
                     font-size: Theme.text-label;
                     font-weight: 800;
-                    letter-spacing: Theme.track-title;
+                    // Tighter than other labels: the French line is as wide as the name.
+                    letter-spacing: 0.2px;
                     font-family: Theme.font-family;
                     overflow: elide;
                 }
