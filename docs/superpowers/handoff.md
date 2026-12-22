@@ -1,6 +1,27 @@
-# Reprise du travail (état au 2026-12-21, `master`)
+# Reprise du travail (état au 2026-12-22)
 
-## Reprise immédiate — v0.3.5 publiée
+## Reprise immédiate — v0.3.6 publiée, site prêt mais pas en ligne
+
+**Où est quoi** (tout est sur GitHub, rien en local seulement)
+- `master` : l'appli, **v0.3.6 publiée**. 304 tests passés, 14 ignorés, `fmt` et `clippy` propres, CI verte (Linux, Windows, audit).
+- `feat/site-hero` (`9d1bb07`) : **le site**, dossier `site/`, EN `/` et FR `/fr/`. Fini après trois tours, validé par l'utilisateur. **Ne pas le mettre en ligne ni ouvrir de PR sans sa demande.** Tout est expliqué dans `site/README.md`. Cette branche part d'avant la v0.3.6 : y fusionner `master` avant de la fusionner.
+- `feat/site` : anciennes maquettes A, B et C du site, remplacées par `feat/site-hero`.
+- Les autres branches (`fix/*`, `feat/store-panel`, `feat/mymods-update-image`, `integrate/app-fixes`, `polish/v0.3.6`…) sont déjà dans `master`.
+
+**Reprendre sur un autre PC**
+- Appli : `git clone`, puis `cargo run` et `cargo test` (Rust fixé par `rust-toolchain.toml`).
+- Site : `git switch feat/site-hero && cd site && npm install && npm run dev` → http://localhost:5199/fr/ (Node 22).
+
+**À faire**
+1. **L'utilisateur essaie Deadlock avec ses mods** sur la v0.3.6. Si tout marche, monter `tested_build` dans `compat.json` sur `master` (aujourd'hui `27334807`, build installé chez lui le 22/12 : `27545739`). Pas de release à faire : les applis le lisent au lancement et toutes les 6 h.
+2. Site : choisir l'hébergement quand il le demande (`SITE_URL=… npm run build` ajoute les adresses absolues). Le regarder avant sur un vrai téléphone et dans Safari. Petit défaut connu : sur téléphone, les noms de mods dans l'image de la Boutique font environ 8 px.
+3. Essai à la main sous Windows : mise à jour de l'appli et choix de fichier avec un accent dans le chemin (corrigés en v0.3.6, seulement compilés par la CI).
+
+**Limites connues** : deux mods du même nom téléchargés en même temps partagent une ligne de progression ; RAM pas remesurée depuis le nouveau fond (le site annonce environ 39 Mo sous Linux, mesurés avant : à refaire avant la mise en ligne).
+
+**Habitudes de l'utilisateur** : le PC de dev est aussi son PC de jeu, donc pas de fenêtre visible (captures dans un `kwin_wayland --virtual`, voir l'en-tête de `tools/shots.sh`, un seul à la fois) et compilations avec `nice -n 19`. Chaque bouton garde sa propre inclinaison. Les polices et images de Valve ne sont jamais livrées, ni dans l'appli ni sur le site. Notes de version en anglais puis en français (`## Nouveautés…`).
+
+## Détail des v0.3.4 à v0.3.6
 
 - 21/12 : `e7f9699` ajoute sur Mes mods un bouton « Vérifier les mises à jour » (relance le contrôle GameBanana des mods installés sans rien télécharger ; « Vérification… » pendant la recherche ; panneau des mises à jour s'il y en a ; notice à jour / vérification partielle / rien à vérifier ; une page illisible garde la mise à jour déjà connue ; icône seule sur fenêtre étroite). `c1672a1 chore: v0.3.4` monte la version et ajoute `docs/releases/v0.3.4.md`. CI master `50821274131` verte (Linux, Windows, audit), tag `v0.3.4` sur `c1672a1`, CI de release `50822754561` verte (4 fichiers + `SHA256SUMS` + notes), release publiée : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.4. Tests : **294 passés, 14 ignorés**. Toujours pas essayé à la main sous Windows ni dans le vrai jeu.
 - 21/12, branche `fix/home-fps` (fusionnée dans master, v0.3.5) : l'Accueil range ses contrôles par urgence, avec un titre en mots par groupe (« N choses à régler avant de jouer » en `ember-ink`, « N points à vérifier » en jaune, « Pour info » discret sans barre) ; tout va bien = une seule ligne « Tout est en ordre : rien à régler. ». Le classement vient de `health::Code::level()` (0 bloquant, 1 à vérifier, 2 info : `Outdated`, `SteamUpdating`) et de `home_rows` dans `main.rs`, qui ajoute les mises à jour (`updates-choose` niveau 1, `updates-auto` niveau 2) et le build non testé en tête du niveau 1 ; `ProblemRow` gagne `level` et `count`, `home-untested` et les `updates-*` de `HomePage` sont retirés. FPS : la fiche de la config choisie a `space-xxl` en haut et `space-xl` ailleurs (l'inclinaison du panneau mangeait ~10 px), le titre passe à la ligne.
@@ -13,7 +34,6 @@
 - **Captures avec la vraie police** : `SHOTS_ASSETS=~/.local/share/cursed-apple-mod/assets tools/shots.sh …` ; sans elle les images montrent la police de secours, pas ce que voit le joueur.
 - **Pas vérifié** : Windows (les deux corrections PowerShell ne sont que compilées par la CI), vrai jeu.
 - **v0.3.6 publiée le 22/12** : tag sur `0f4c814`, CI de release `51089063906` verte : https://github.com/melioooooo/cursed-apple-mod/releases/tag/v0.3.6.
-- **Reprise suivante** : site sur `feat/site-hero` (poussée à jour) ; l'utilisateur ne veut pas encore le mettre en ligne.
 
 ---
 
