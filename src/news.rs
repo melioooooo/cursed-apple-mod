@@ -14,6 +14,8 @@ const HOSTS: [&str; 3] = [
 const EXCERPT: usize = 160;
 /// How much of a post is read for its excerpt.
 const INPUT: usize = 8192;
+/// The longest tag taken out, address included.
+const TAG: usize = 400;
 /// The most of the feed that is read.
 const MAX_BYTES: u64 = 512 * 1024;
 
@@ -58,10 +60,15 @@ pub fn parse(text: &str) -> Vec<Item> {
     items
 }
 
-/// The first `[img]` of a post, as a real address on Steam's picture server.
+/// The first picture of a post, `[img]address[/img]` or `[img src="address"]`,
+/// as a real address on Steam's picture server.
 fn image_of(contents: &str) -> Option<String> {
-    let start = contents.find("[img]")? + 5;
-    let path = contents[start..start + contents[start..].find("[/img]")?].trim();
+    let after = &contents[contents.find("[img")? + 4..];
+    let path = match after.strip_prefix(" src=\"") {
+        Some(rest) => rest.split_once('"')?.0,
+        None => after.strip_prefix(']')?.split_once("[/img]")?.0,
+    }
+    .trim();
     let path = path
         .strip_prefix("{STEAM_CLAN_LOC_IMAGE}")
         .or_else(|| path.strip_prefix("{STEAM_CLAN_IMAGE}"))?;
@@ -83,12 +90,14 @@ fn excerpt_of(contents: &str) -> String {
     let mut space = false;
     let mut i = 0;
     while i < chars.len() && count <= EXCERPT {
-        // A tag or placeholder closes within 40 characters, or is plain text.
+        // A tag or placeholder closes soon, or is plain text.
         let close = || {
-            chars[i..]
-                .iter()
-                .take(41)
-                .position(|&c| c == ']' || c == '}')
+            let end = match chars[i] {
+                '[' => ']',
+                '{' => '}',
+                _ => return None,
+            };
+            chars[i..].iter().take(TAG).position(|&c| c == end)
         };
         let inner = |n: usize| chars[i + 1..i + n].iter().collect::<String>();
         let c = if starts(i, "[img]") {
@@ -134,9 +143,13 @@ fn excerpt_of(contents: &str) -> String {
     out.chars().take(EXCERPT - 1).collect::<String>() + "…"
 }
 
+/// `b`, `/b`, `url=address` or `img src="address"`; not `two words`.
 fn is_tag(s: &str) -> bool {
     let name = s.strip_prefix('/').unwrap_or(s);
-    let name = name.split('=').next().unwrap_or_default();
+    let name = match name.split_once([' ', '=']) {
+        Some((name, _)) if s.contains('=') => name,
+        _ => name,
+    };
     !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
@@ -274,6 +287,21 @@ mod tests {
             &long,
         )]));
         assert_eq!(items[0].excerpt.chars().count(), 160);
+    }
+
+    /// Steam's newer form (seen 2026-12-22): the picture's address and the
+    /// links are attributes of the tag.
+    #[test]
+    fn tags_with_attributes_are_read() {
+        let body = "[p][img src=\"{STEAM_CLAN_LOC_IMAGE}/45164767/1cd0d600fc4bf4c138db1c85b4d3a93a7aafd4a1.png\"][/img][/p][p][b]THE BROKER[/b]\nSee [url=\"https://store.steampowered.com/a/rather/long/address/of/a/page\" style=\"button\"]the shop[/url] [not a tag] {n}[/p]";
+        assert_eq!(
+            image_of(body).as_deref(),
+            Some(
+                "https://clan.fastly.steamstatic.com/images/45164767/1cd0d600fc4bf4c138db1c85b4d3a93a7aafd4a1.png"
+            )
+        );
+        assert_eq!(excerpt_of(body), "THE BROKER See the shop [not a tag] {n}");
+        assert_eq!(image_of("[img src=\"https://evil.example/a.png\"]"), None);
     }
 
     #[test]

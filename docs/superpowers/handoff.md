@@ -2,7 +2,7 @@
 
 ## Reprise immédiate — appli ambre, « Mes games » et site vivant, à essayer sur le PC gaming
 
-**v0.4.0 publiée** le 22/12 (`master`, tag `v0.4.0`). Site en ligne : https://cursed-apple-mod.vercel.app (déployé à la main depuis `site/`). **Nouveau fond** sur `feat/oracle-background` : un sceau à la craie remplace la ville (`tools/oracle.py`), pas encore publié.
+**v0.4.0 publiée** le 22/12 (`master`, tag `v0.4.0`). Site en ligne : https://cursed-apple-mod.vercel.app (déployé à la main depuis `site/`). **v0.4.1** : nouveau fond, un sceau à la craie (`tools/oracle.py`), et news Steam au nouveau format `[img src="…"]`.
 
 **Branches** (toutes sur GitHub, aucune fusionnée ni publiée : demander avant)
 - `feat/match-tracker` : l'appli à essayer. Part de `feat/raccord-site` (palette nuit et ambre du site, dessins pixel, validée par l'utilisateur) et ajoute la page **Mes games** (`src/matches.rs`, `ui/matches.slint`). 311 tests passés, 14 ignorés, `fmt` et `clippy` propres. Aucune CI sur ces branches : elle ne tourne que sur `master`, les tags et les PR.
