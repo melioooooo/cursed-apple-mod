@@ -1,6 +1,25 @@
-# Reprise du travail (état au 2026-12-22)
+# Reprise du travail (état au 2026-12-22, soir)
 
-## Reprise immédiate — v0.3.6 publiée, site prêt mais pas en ligne
+## Reprise immédiate — appli ambre, « Mes games » et site vivant, à essayer sur le PC gaming
+
+**Branches** (toutes sur GitHub, aucune fusionnée ni publiée : demander avant)
+- `feat/match-tracker` : l'appli à essayer. Part de `feat/raccord-site` (palette nuit et ambre du site, dessins pixel, validée par l'utilisateur) et ajoute la page **Mes games** (`src/matches.rs`, `ui/matches.slint`). 311 tests passés, 14 ignorés, `fmt` et `clippy` propres. Aucune CI sur ces branches : elle ne tourne que sur `master`, les tags et les PR.
+- `feat/site-hero` : le site, `master` (v0.3.6) déjà fusionné dedans. Interrupteur « Animations », train au scroll, ville qui réagit. Validé par l'utilisateur, **pas en ligne**.
+
+**Mes games en bref** : lit les `.meta.bz2` du cache HTTP de Steam (zstd malgré le nom), garde un petit JSON par match dans `data/matches/`. Ni réseau ni mémoire du jeu : choix confirmé par l'utilisateur le 22/12 (pas de deadlock-api.com). Il faut ouvrir les détails du match dans Deadlock pour que Steam garde le fichier. Têtes de minimap (`<codename>_mm`) et images d'objets sont extraites de `pak01`.
+
+**À faire sur le PC gaming**
+1. `git clone` ou `git fetch`, `git switch feat/match-tracker`, `cargo run --release`. Ouvrir les détails d'un match dans Deadlock, puis Mes games → Synchroniser, et comparer les chiffres avec ceux du jeu. **Jamais essayé avec un vrai fichier de match.** Un vrai fichier ne va jamais sur GitHub.
+2. `cargo test assets::tests::real -- --ignored` : vérifie dans le vrai `pak01` que chaque héros et chaque objet a son image (58 objets sont compressés, DXT5 ou BC7, déduit de leur taille). Une image illisible est notée dans le journal : `cannot decode …`.
+3. Finir une partie sans ouvrir ses détails, et regarder si un `.meta.bz2` apparaît quand même dans `appcache/httpcache`.
+4. **Refaire les captures du site** : elles montrent encore l'appli en bleu. Il faut les polices du jeu, absentes du PC de dev. Lancer l'appli une fois sur le PC gaming les copie dans `<données de l'appli>/assets/fonts` ; donner à `SHOTS_ASSETS` une copie d'`assets` qui ne contient QUE `fonts/`. Marche à suivre et tailles : en-têtes de `site/scripts/crops.py` et `site/scripts/fake-store.py` (branche du site). `tools/shots.sh` demande Linux et KDE, et la copie modifiée de l'outil n'est pas dans le dépôt : elle est à refaire. Vérifier les cadrages : la barre latérale a un onglet de plus. Jamais de vraie Boutique ni de portraits.
+5. Essayer Deadlock avec ses mods, puis monter `tested_build` (voir plus bas).
+
+**Perf (22/12)** : environ 40 Mo en fenêtre sous Linux, 50 avec la Boutique en plein écran, polices et portraits du jeu non comptés. Images de mods gardées à la taille affichée : 0,4 s de calcul au lancement au lieu de 5 avec 60 mods. Sous Windows le jeu est cherché toutes les 10 s (non essayé).
+
+---
+
+## Reprise précédente — v0.3.6 publiée, site prêt mais pas en ligne
 
 **Où est quoi** (tout est sur GitHub, rien en local seulement)
 - `master` : l'appli, **v0.3.6 publiée**. 304 tests passés, 14 ignorés, `fmt` et `clippy` propres, CI verte (Linux, Windows, audit).
