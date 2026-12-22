@@ -1027,8 +1027,10 @@ export component TextField inherits Rectangle {
     if root.text == "": Text {
         accessible-role: none;
         x: root.inset;
+        width: parent.width - root.inset - 12px;
         height: parent.height;
         text: root.placeholder;
+        overflow: elide;
         color: root.light ? Theme.smoke : Theme.mute;
         font-size: Theme.text-body;
         font-family: Theme.font-family;
