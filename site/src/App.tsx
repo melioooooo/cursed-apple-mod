@@ -197,14 +197,14 @@ function Street({ c, root }: { c: Copy; root: string }) {
   );
 }
 
-/** Three cars; the riders are the heroes who do not live on the facade. The scroll drives it (src/life.ts). */
+/** Three cars; the riders (not lazy: they come from off screen) are the heroes who do not live on the facade. The scroll drives it (src/life.ts). */
 function Train({ root }: { root: string }) {
   return (
     <div className="train" data-train="">
       {[[0, 1], [2, 3], [4, 5]].map((riders, i) => (
         <div className="car" key={i}>
           <span className="door-pair" />
-          {[riders[0], null, riders[1]].map((r, j) => <span className="pane" key={j}>{r !== null && <img src={`${root}decor/rider-${r}-300.webp`} width={300} height={320} alt="" loading="lazy" decoding="async" />}</span>)}
+          {[riders[0], null, riders[1]].map((r, j) => <span className="pane" key={j}>{r !== null && <img src={`${root}decor/rider-${r}-300.webp`} width={300} height={320} alt="" fetchPriority="low" decoding="async" />}</span>)}
           <span className="door-pair" />
         </div>
       ))}
