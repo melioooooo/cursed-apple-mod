@@ -34,7 +34,7 @@ for (const [name, calm, out] of [["wide", 0, "public/scene/wide-still.png"], ["t
 }
 if (process.argv.includes("--og")) {
   await tab.reload({ waitUntil: "networkidle" });
-  await tab.addStyleTag({ content: ".nav-links,.lang,.nav .btn,.dl,.hero .small{display:none!important}:root{--k:2!important}html{font-size:19px!important}h1{font-size:4.2rem!important}.hero-in{min-height:630px!important;padding:5rem 0 3rem!important}" });
+  await tab.addStyleTag({ content: ".nav-links,.lang,.nav .btn,.dl,.hero-foot{display:none!important}:root{--k:2!important}html{font-size:19px!important}.wrap{width:1080px!important}h1{font-size:4.2rem!important}.lede{max-width:22rem!important}.hero{height:630px!important;min-height:0!important;padding:0 0 1rem!important}" });
   await tab.evaluate(() => document.fonts.ready);
   await tab.screenshot({ path: "public/brand/og.png" });
   console.log("public/brand/og.png");

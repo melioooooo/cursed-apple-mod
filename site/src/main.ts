@@ -4,6 +4,9 @@ import { startScene } from "./scene";
 const sky = document.querySelector<HTMLElement>("[data-scene]");
 if (sky) void startScene(sky, sky.dataset.scene!);
 
+// On a phone nobody installs: fold the install panels and the facts, one tap opens them.
+if (matchMedia("(max-width: 599px)").matches) for (const d of document.querySelectorAll<HTMLDetailsElement>("[data-os-panel], .fold")) d.open = false;
+
 for (const a of document.querySelectorAll<HTMLAnchorElement>("[data-lang]")) {
   a.addEventListener("click", () => { try { localStorage.setItem("lang", a.dataset.lang!); } catch { /* storage may be blocked */ } });
 }

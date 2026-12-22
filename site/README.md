@@ -13,7 +13,7 @@ One-page site for Cursed Apple's Mods, in English (`/`) and French (`/fr/`). Vit
 
 - `src/content.ts`: all the text, both languages. Every claim must hold in the root README or the release notes.
 - `src/App.tsx`: the markup. `src/styles.css`: the look. `src/main.ts`: what runs in the browser (scene, copy button, language memory). The download for the visitor's system is picked by a small script in the head (`src/entry-server.tsx`).
-- `src/scene.ts`: the hero's night, a WebGL 2 shader.
+- `src/scene.ts`: the hero's night, a WebGL 2 shader. Below it, every scene is a still from `scripts/places.py`.
 - `src/shots.ts`: app captures, one set per language.
 
 ## The hero
@@ -27,9 +27,15 @@ The still underneath is the same picture at time zero. After any change to the s
     PLAYWRIGHT=/folder/with/playwright node scripts/stills.mjs --og
     python3 scripts/pack.py
 
+## The places below
+
+`scripts/places.py` draws every scene under the hero in the same nine colours and dither: roof, facade, street, earth, station, machine room and the door of the apple, plus the lamps, awning and tiles that repeat. All are 640 art pixels wide, pinned to the bottom of their section and sized with `--k`. Text and pictures stay within 436 art pixels, so lamps, pipes and windows belong in x < 100 or x > 540 of a scene (1440 px shows x 80 to 560).
+
+The six switches on the facade are real checkboxes, CSS lights the windows. `ROOMS` in `src/content.ts` follows the order of `rooms.webp`; the drawings are in `scripts/motifs.py`.
+
 ## Captures
 
-`scripts/crops.py` cuts `public/shots/` and explains how the captures were made. Then fix sizes in `src/shots.ts`. Store captures are never published: they hold other people's pictures. The Store on the page is a drawing (`StoreDrawing` in `App.tsx`).
+`scripts/crops.py` cuts `public/shots/` and explains how the captures were made. Then fix sizes in `src/shots.ts`. Never capture the real Store: it holds other people's pictures. `scripts/fake-store.py` serves the app a pretend one, with made-up mods and our own tiles.
 
 ## Fonts
 

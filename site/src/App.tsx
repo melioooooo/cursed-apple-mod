@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { FILES, KINDS, RELEASES, REPO, dl, type Copy } from "./content";
+import { FILES, RELEASES, REPO, ROOMS, dl, type Copy } from "./content";
 import { shots, type Lang, type ShotId } from "./shots";
 
 // Rendered to static HTML at build time; the little that runs in the browser is src/main.ts.
@@ -12,12 +12,12 @@ function Btn({ href, tone = "main", a, children, ...rest }: { href: string; tone
 }
 
 /** A capture, or its tighter crop on a phone. */
-function Cap({ id, root, lang, eager }: { id: ShotId; root: string; lang: Lang; eager?: boolean }) {
+function Cap({ id, root, lang }: { id: ShotId; root: string; lang: Lang }) {
   const { size, phone, alt } = shots[id];
   return (
     <picture className={`cap cap-${id}`}>
       <source media="(max-width: 639px)" srcSet={`${root}shots/${id}-m-${lang}.webp`} width={phone[0]} height={phone[1]} />
-      <img src={`${root}shots/${id}-${lang}.webp`} width={size[0]} height={size[1]} alt={alt[lang]} loading={eager ? undefined : "lazy"} decoding="async" />
+      <img src={`${root}shots/${id}-${lang}.webp`} width={size[0]} height={size[1]} alt={alt[lang]} loading="lazy" decoding="async" />
     </picture>
   );
 }
@@ -49,24 +49,34 @@ function Nav({ c, root }: { c: Copy; root: string }) {
   );
 }
 
+function Downloads({ c }: { c: Copy }) {
+  return (
+    <div className="row dl">
+      <Btn href={dl(FILES.windows.installer)} a={-1.6} data-for="windows">{c.dlWindows}</Btn>
+      <Btn href={dl(FILES.linux.installer)} a={1.3} data-for="linux">{c.dlLinux}</Btn>
+    </div>
+  );
+}
+
 function Hero({ c, root }: { c: Copy; root: string }) {
   const h = c.hero;
   return (
     <header className="hero" id="top">
-      <div className="scene" data-scene={root}>
-        <picture>
-          <source media="(max-width: 899px)" srcSet={`${root}scene/tall-still.webp`} width={300} height={460} />
-          <img src={`${root}scene/wide-still.webp`} width={640} height={360} alt="" fetchPriority="high" />
-        </picture>
-      </div>
-      <div className="wrap hero-in">
-        <h1>{h.title}</h1>
-        <p className="lede">{h.lede}</p>
-        <p className="phone-only note">{h.phone}</p>
-        <div className="row dl">
-          <Btn href={dl(FILES.windows.installer)} a={-1.6} data-for="windows">{c.dlWindows}</Btn>
-          <Btn href={dl(FILES.linux.installer)} a={1.3} data-for="linux">{c.dlLinux}</Btn>
+      <div className="hero-in">
+        <div className="scene" data-scene={root}>
+          <picture>
+            <source media="(max-width: 899px)" srcSet={`${root}scene/tall-still.webp`} width={300} height={460} />
+            <img src={`${root}scene/wide-still.webp`} width={640} height={360} alt="" fetchPriority="high" />
+          </picture>
         </div>
+        <div className="wrap">
+          <h1>{h.title}</h1>
+          <p className="lede">{h.lede}</p>
+          <Downloads c={c} />
+        </div>
+      </div>
+      <div className="wrap hero-foot">
+        <p className="phone-only note">{h.phone}</p>
         <p className="small"><span className="mac-only">{h.noMac} </span><a href={RELEASES}>{h.releases}</a></p>
         <p className="small">{h.early} <a href={`${REPO}/issues`}>{h.issues}</a></p>
         <p className="small">{h.fan}</p>
@@ -75,127 +85,140 @@ function Hero({ c, root }: { c: Copy; root: string }) {
   );
 }
 
-const ico = (root: string, id: string) => ({ maskImage: `url(${root}brand/kinds/${id}.svg)` }) as CSSProperties;
-
-/** Not a capture: real Store captures show other people's pictures. */
-function StoreDrawing({ c, root }: { c: Copy; root: string }) {
-  const cards = [0, 1, 2, 0].map((k) => KINDS[k]);
+/** On the roof: My mods on a lit billboard. */
+function Roof({ c, root }: { c: Copy; root: string }) {
   return (
-    <div className="shop" role="img" aria-label={c.store.drawing}>
-      <div className="shop-tabs">
-        {KINDS.map((k) => <i key={k.id} style={{ "--k": k.color } as CSSProperties}><b style={ico(root, k.id)} /></i>)}
+    <section className="place roof" id="features" aria-labelledby="h-mods">
+      <div className="wrap">
+        <div className="head"><h2 id="h-mods">{c.mods.title}</h2><p>{c.mods.text}</p></div>
+        <div className="board"><Cap id="mods" root={root} lang={c.lang} /></div>
       </div>
-      <div className="shop-panel">
-        {cards.map((k, i) => (
-          <div key={i} className={`shop-card${i === 3 ? " veiled" : ""}`} style={{ "--k": k.color } as CSSProperties}>
-            <div className="shop-pic"><b style={ico(root, k.id)} />{i === 3 && <em>{c.store.show}</em>}</div>
-            <span>{c.store.sample[i] ?? "\u00a0"}</span>
-          </div>
-        ))}
-      </div>
-    </div>
+    </section>
   );
 }
 
-function Features({ c, root }: { c: Copy; root: string }) {
+/** The facade: six real checkboxes, each lights its window. CSS only, so it works without JS. */
+function Facade({ c }: { c: Copy }) {
   return (
-    <div id="features">
-      <section className="wrap sec sec-mods" aria-labelledby="h-mods">
-        <div className="head">
-          <h2 id="h-mods">{c.mods.title}</h2>
-          <div className="text"><p>{c.mods.text}</p><p>{c.mods.update}</p></div>
-        </div>
-        <Cap id="mods" root={root} lang={c.lang} />
-      </section>
-      <section className="wrap sec split" aria-labelledby="h-home">
-        <div className="text">
+    <section className="place facade" aria-labelledby="h-flip">
+      <div className="wrap">
+        <div className="head"><h2 id="h-flip">{c.flip.title}</h2><p>{c.flip.text}</p></div>
+        <fieldset className="floor">
+          <legend className="sr-only">{c.flip.legend}</legend>
+          {ROOMS.map((r, i) => (
+            <div className="flat" key={i} style={{ "--i": i, "--c": r.color, "--a": `${[-2.2, 1.6, -1.2, 2.1, -1.7, 1.3][i]}deg` } as CSSProperties}>
+              <input type="checkbox" role="switch" id={`room-${i}`} defaultChecked={r.on} />
+              <label htmlFor={`room-${i}`}>
+                <span className="room" aria-hidden="true" />
+                <span className="plate"><b>{r.name[c.lang]}</b><small>{r.kind[c.lang]}</small><i className="sw" aria-hidden="true" /></span>
+              </label>
+            </div>
+          ))}
+          <p className="count" aria-hidden="true">{c.flip.count}</p>
+        </fieldset>
+      </div>
+    </section>
+  );
+}
+
+/** Street level: the Store is a shop. */
+function Street({ c, root }: { c: Copy; root: string }) {
+  return (
+    <section className="place street" aria-labelledby="h-store">
+      <div className="wrap shop">
+        <div className="sign"><h2 id="h-store">{c.store.title}</h2></div>
+        <div className="awning" aria-hidden="true" />
+        <div className="pane"><Cap id="store" root={root} lang={c.lang} /></div>
+        <div className="riser"><p>{c.store.text}</p><p>{c.store.sensitive}</p></div>
+      </div>
+    </section>
+  );
+}
+
+/** Under the street: posters and notices on a station wall. */
+function Station({ c, root }: { c: Copy; root: string }) {
+  return (
+    <div className="place station">
+      <div className="earth" aria-hidden="true" />
+      <div className="wrap wall">
+        <section className="poster p-home" aria-labelledby="h-home">
           <h2 id="h-home">{c.home.title}</h2>
           <p>{c.home.text}</p>
-          <ul className="urgency">{c.home.list.map((l) => <li key={l}>{l}</li>)}</ul>
-        </div>
-        <Cap id="home" root={root} lang={c.lang} />
-      </section>
-      <section className="wrap sec split flip" aria-labelledby="h-store">
-        <div className="text">
-          <h2 id="h-store">{c.store.title}</h2>
-          <p>{c.store.text}</p>
-          <p>{c.store.sensitive}</p>
-        </div>
-        <StoreDrawing c={c} root={root} />
-      </section>
-      <section className="wrap sec split" aria-labelledby="h-fps">
-        <div className="text">
+          <Cap id="home" root={root} lang={c.lang} />
+        </section>
+        <section className="poster p-fps" aria-labelledby="h-fps">
           <h2 id="h-fps">{c.fps.title}</h2>
           <p>{c.fps.text}</p>
-          <p>{c.fps.when}</p>
-        </div>
-        <Cap id="fps" root={root} lang={c.lang} />
-      </section>
-      <section className="wrap sec">
-        <div className="more">
-          {c.more.map((m) => <div key={m.name}><h3>{m.name}</h3><p>{m.text}</p></div>)}
-        </div>
+          <Cap id="fps" root={root} lang={c.lang} />
+        </section>
+        <ul className="notes">
+          {c.notes.map((n, i) => <li key={n.name} style={lean([-1.1, 0.8, -0.6][i])}><h3>{n.name}</h3><p>{n.text}</p></li>)}
+        </ul>
         <p className="small captures">{c.captures}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The machine room: how to install, and the facts people check first. */
+function Install({ c }: { c: Copy }) {
+  const { win, linux, facts } = c.install;
+  return (
+    <div className="place machines">
+      <section className="wrap" id="install" aria-labelledby="h-install">
+        <h2 id="h-install">{c.install.title}</h2>
+        <p className="note">{c.install.early}</p>
+        <div className="os">
+          <details open data-os-panel="windows">
+            <summary><h3>Windows</h3></summary>
+            <div className="os-in">
+              {win.lines.map((l) => <p key={l}>{l}</p>)}
+              <div className="row">
+                <Btn href={dl(FILES.windows.installer)} a={-1.2}>{win.get}</Btn>
+                <a href={dl(FILES.windows.raw)}>{win.raw}</a>
+              </div>
+            </div>
+          </details>
+          <details open data-os-panel="linux">
+            <summary><h3>Linux</h3></summary>
+            <div className="os-in">
+              {linux.lines.map((l) => <p key={l}>{l}</p>)}
+              <pre tabIndex={0}><code id="linux-code">{linux.code}</code></pre>
+              <div className="row">
+                <Btn href={dl(FILES.linux.installer)} a={1.4}>{linux.get}</Btn>
+                <button type="button" className="btn btn-quiet js-only" style={lean(-1.8)} data-copy="linux-code" data-done={linux.copied}><span>{linux.copy}</span></button>
+                <span className="sr-only" role="status" />
+                <a href={dl(FILES.linux.raw)}>{linux.raw}</a>
+              </div>
+            </div>
+          </details>
+        </div>
+        <details open className="fold">
+          <summary>{c.install.factsTitle}</summary>
+          <dl className="facts">
+            {facts.map((x) => <div key={x.name}><dt>{x.name}</dt><dd>{x.text}</dd></div>)}
+          </dl>
+        </details>
+      </section>
+      <section className="wrap faq" id="faq" aria-labelledby="h-faq">
+        <h2 id="h-faq">{c.faq.title}</h2>
+        <div className="lines">
+          {c.faq.items.map((f) => <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>)}
+        </div>
       </section>
     </div>
   );
 }
 
-function Install({ c }: { c: Copy }) {
-  const { win, linux } = c.install;
+/** The last stop: the door at the foot of the apple. */
+function Door({ c }: { c: Copy }) {
   return (
-    <section className="wrap sec" id="install" aria-labelledby="h-install">
-      <div className="head">
-        <h2 id="h-install">{c.install.title}</h2>
-        <p className="note">{c.install.early}</p>
-      </div>
-      <div className="os">
-        <div data-os-panel="windows">
-          <h3>Windows</h3>
-          {win.lines.map((l) => <p key={l}>{l}</p>)}
-          <div className="row">
-            <Btn href={dl(FILES.windows.installer)} a={-1.2}>{win.get}</Btn>
-            <a href={dl(FILES.windows.raw)}>{win.raw}</a>
-          </div>
-        </div>
-        <div data-os-panel="linux">
-          <h3>Linux</h3>
-          {linux.lines.map((l) => <p key={l}>{l}</p>)}
-          <pre tabIndex={0}><code id="linux-code">{linux.code}</code></pre>
-          <div className="row">
-            <Btn href={dl(FILES.linux.installer)} a={1.4}>{linux.get}</Btn>
-            <button type="button" className="btn btn-quiet js-only" style={lean(-1.8)} data-copy="linux-code" data-done={linux.copied}><span>{linux.copy}</span></button>
-            <span className="sr-only" role="status" />
-            <a href={dl(FILES.linux.raw)}>{linux.raw}</a>
-          </div>
-        </div>
-      </div>
-      <p className="small">{c.install.link}</p>
-    </section>
-  );
-}
-
-function Touches({ c }: { c: Copy }) {
-  const t = c.touches;
-  return (
-    <section className="wrap sec split top" id="privacy" aria-labelledby="h-touch">
-      <div className="text">
-        <h2 id="h-touch">{t.title}</h2>
-        <p>{t.lede}</p>
-      </div>
-      <dl className="lines">
-        {[...t.items, { name: t.undoName, text: t.undo }].map((x) => <div key={x.name}><dt>{x.name}</dt><dd>{x.text}</dd></div>)}
-      </dl>
-    </section>
-  );
-}
-
-function Faq({ c }: { c: Copy }) {
-  return (
-    <section className="wrap sec split top" id="faq" aria-labelledby="h-faq">
-      <h2 id="h-faq">{c.faq.title}</h2>
-      <div className="lines faq">
-        {c.faq.items.map((f) => <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>)}
+    <section className="place door" aria-labelledby="h-door">
+      <div className="wrap">
+        <h2 id="h-door">{c.door.title}</h2>
+        <p className="lede">{c.door.text}</p>
+        <Downloads c={c} />
+        <p className="phone-only">{c.door.phone}</p>
       </div>
     </section>
   );
@@ -227,10 +250,12 @@ export function App({ copy: c, root }: { copy: Copy; root: string }) {
       <Nav c={c} root={root} />
       <main id="main">
         <Hero c={c} root={root} />
-        <Features c={c} root={root} />
+        <Roof c={c} root={root} />
+        <Facade c={c} />
+        <Street c={c} root={root} />
+        <Station c={c} root={root} />
         <Install c={c} />
-        <Touches c={c} />
-        <Faq c={c} />
+        <Door c={c} />
       </main>
       <Footer c={c} root={root} />
     </>

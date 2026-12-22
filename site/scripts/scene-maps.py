@@ -102,8 +102,33 @@ class Map:
         mask = np.asarray(im.convert("L").resize((self.w, self.h), Image.BOX)) > 127
         self.a[mask] = (16, 0, APPLE)
         sides = mask & ~(np.roll(mask, 1, 1) & np.roll(mask, -1, 1))
+        # Rows of rooms in the round body: nearly all dark, a few awake
+        own = random.Random(3)  # its own dice: the skyline around it stays as it was
+        foot = max(y for y in range(self.h) if mask[y, cx])  # where the body lifts off the ground, in the middle
+        room = lambda x, y: mask[y - 3:y + 8, x - 4:x + 8].all() and not (abs(x + 1 - cx) < 13 and y > foot - 24)
+        for wy in range(round(bottom - 32 * scale) + 12, bottom - 8, 9):
+            for wx in range(cx - 1 - 8 * 14, cx + 8 * 14, 8):
+                if room(wx, wy) and all(not (round(min(p[1] for p in map(to, h)) / ss) - 6 < wy < round(max(p[1] for p in map(to, h)) / ss) + 4) for h in holes):
+                    self.a[wy:wy + 5, wx:wx + 4, 0] = 58
+                    self.a[wy + 2, wx:wx + 4, 0] = 10
+                    if own.random() < 0.07:
+                        self.a[wy:wy + 5, wx:wx + 4, 1] = own.randint(1, 255)
+                        self.a[wy + 2, wx:wx + 4, 1] = 0
         self.a[sides] = (110, 0, APPLE)  # rim light, stronger on what faces up
         self.a[mask & ~np.roll(mask, 1, 0)] = (170, 0, APPLE)
+        # Moonlight wraps the lower body, two pixels deep
+        low = np.arange(self.h)[:, None] > bottom - 22 * scale
+        for i, lum in ((1, 215), (2, 90)):
+            shell = mask & ~(np.roll(mask, i, 1) & np.roll(mask, -i, 1) & np.roll(mask, -i, 0))
+            self.a[shell & low & (self.a[..., 0] < lum) & (self.a[..., 1] == 0), 0] = lum
+        # The door, lit: the last scene of the page stands in front of it
+        for y in range(foot - 15, foot - 1):
+            half = 5 if y > foot - 11 else {foot - 15: 2, foot - 14: 3, foot - 13: 4}.get(y, 5)
+            self.a[y - 1:y + 1, cx - half - 1:cx + half + 1] = (190, 0, APPLE)
+        for y in range(foot - 14, foot - 1):
+            half = 4 if y > foot - 12 else {foot - 14: 2, foot - 13: 3}.get(y, 4)
+            self.a[y, cx - half:cx + half] = (16, 255, APPLE)
+        self.a[foot - 10, cx - 4:cx + 4, 1] = 0
         for pts in holes:
             xs, ys = zip(*[to(p) for p in pts])
             x0, x1, y0, y1 = (round(v / ss) for v in (min(xs), max(xs), min(ys), max(ys)))
@@ -167,27 +192,7 @@ def scene(name, w, h, seed, moon, scale, ground):
     m.save(name)
 
 
-def facade():
-    """The wall the page scrolls down below the hero: dark windows everywhere (facade.png),
-    a few lit ones for the outer margins only, never behind text (facade-lit.png, transparent)."""
-    rnd = random.Random(9)
-    wall = Image.new("RGB", (24, 20), (7, 11, 13))
-    lit = Image.new("RGBA", (240, 480), (0, 0, 0, 0))
-    panes = lambda x, y: ([x + 3, y + 4, x + 7, y + 6], [x + 3, y + 8, x + 7, y + 11])
-    for x in (0, 12):
-        for box in panes(x, 0):
-            ImageDraw.Draw(wall).rectangle(box, fill=(10, 16, 19))
-    for y in range(0, 480, 20):
-        for x in range(0, 240, 12):
-            if rnd.random() < 0.035:
-                for box in panes(x, y):
-                    ImageDraw.Draw(lit).rectangle(box, fill=rnd.choice([(104, 93, 54, 255), (47, 66, 57, 255), (178, 128, 56, 255)]))
-    wall.quantize(4).save("public/scene/facade.png", optimize=True)
-    lit.save("public/scene/facade-lit.png", optimize=True)
-
-
 if __name__ == "__main__":
     # Keep moon and size in step with SCENES in src/scene.ts.
     scene("wide", 640, 360, 12, (404, 200), 2.8, 300)
     scene("tall", 300, 460, 5, (150, 316), 2.1, 402)
-    facade()
