@@ -1,28 +1,28 @@
-# Reprise du travail (état au 2026-12-22, 23h55)
+# Reprise du travail (état au 2026-12-23)
 
-## Reprise immédiate — v0.4.1 taguée, release à vérifier
+## Reprise immédiate — v0.4.2 publiée, nouveau site en ligne
 
 **Où est quoi**
-- `master` = `feat/oracle-background` : l'appli. **v0.4.0 publiée** (Mes games, palette ambre) et vérifiée. **v0.4.1 taguée** sur `6983b77` à 23h54 : fond à la craie (`tools/oracle.py` : notre logo, sans œil dans la pomme, choix de l'utilisateur) et news Steam au nouveau format `[img src="…"]` (`src/news.rs`). 312 tests passés, 14 ignorés, `fmt` et `clippy` propres en local. Le PC a été éteint pendant le build GitHub : **résultat pas encore vu**.
-- `feat/site-jeu` : le site **gardé** (choix de l'utilisateur, 23/12), avec les images officielles de Deadlock, en ligne sur https://cursed-apple-deadlock.vercel.app (EN `/`, FR `/fr/`). Fusionné dans `master` le 23/12 (dossier `site/`), pour que Vercel trouve `site/` à chaque push. La production suit la branche `feat/site-jeu` : un push sur `master` ne donne qu'un aperçu ; pour mettre en ligne, avancer aussi la branche (`git push origin master:feat/site-jeu`).
-- `feat/site-hero` : l'ancienne version en pixel art, encore en ligne sur https://cursed-apple-mod.vercel.app (projet Vercel `cursed-apple-mod`). Remplacée par `feat/site-jeu`, qui contient tous ses commits.
+- `master` : l'appli et le site (`site/`). **v0.4.2 publiée et vérifiée** (CI verte, sommes SHA-256 bonnes) : sur la fiche d'un mod installé, « Mettre à jour » montre la progression jusqu'au bout et ses messages s'affichent dans la fiche. 313 tests passés, 14 ignorés, `fmt` et `clippy` propres.
+- **Le site** : https://cursed-apple-deadlock.vercel.app (EN `/`, FR `/fr/`), l'adresse gardée par l'utilisateur. **La production suit la branche `feat/site-jeu`** : un push sur `master` ne donne qu'un aperçu ; pour mettre en ligne, `git push origin master:feat/site-jeu`. Fonctionnement et scripts : `site/README.md`.
+- `feat/site-hero` : l'ancien site en pixel art, encore en ligne sur https://cursed-apple-mod.vercel.app. Remplacé.
+- Essayé en jeu le 23/12 : les mods marchent sur le build `27610422` (`tested_build` dans `compat.json`).
 
-**v0.4.2 taguée le 23/12** (résultat : `gh release view v0.4.2`) : fiche d'un mod installé, « Mettre à jour » montre la progression jusqu'au bout, et les messages (jeu ouvert, fichier à choisir, mis à jour) s'affichent dans la fiche au lieu d'être cachés derrière.
+**Site refait le 23/12** : transitions peintes entre les étages (immeubles, fenêtre, arche, terre, feu, porte), défilement doux vers « Installer », ascenseur utilisable (dans la marge dès 1100 px, en bas de l'écran en dessous), couleurs nuit et ambre, captures refaites. Sur téléphone : ville fixée au premier écran, « M'envoyer le lien » à la place des téléchargements, mur peint au-dessus de la porte. Contrôlé dans Chromium et Firefox, et le site en ligne avec un téléphone simulé.
 
-**À faire en premier**
-1. Vérifier la release : `gh run list -L 3`, `gh release view v0.4.1`, puis télécharger les fichiers et `sha256sum -c SHA256SUMS`, `./cursed-apple-mod-linux-x86_64 --version` → `0.4.1`. Si le run du tag a échoué, rien n'est publié et la v0.4.0 reste la dernière.
-2. Faire les essais sur le PC gaming (liste plus bas). Si un chiffre de Mes games est faux : corriger en v0.4.2.
-3. RAM à remesurer : l'image de fond est plus grande (environ 3 Mo de plus, estimés). Le site annonce environ 40 Mo.
-4. Site : captures à refaire (encore en bleu, ancien fond), et Mes games à y présenter une fois testée. À regarder sur un vrai téléphone et dans Safari.
+**À faire**
+1. Site : le regarder sur un **vrai téléphone** et dans **Safari** (jamais fait). Surtout la fluidité de l'entrée par la fenêtre et de la montée du feu. Recueillir l'avis de l'utilisateur sur la version mobile. Petit défaut connu : les bords des immeubles sont flous pendant le zoom dans la fenêtre.
+2. Site : présenter Mes games, pas encore montrée.
+3. RAM à remesurer depuis le fond à la craie (environ 3 Mo de plus, estimés). Le site annonce environ 40 Mo.
+4. Appli, petits défauts connus : la grille des héros coupe « DOORMA/N » et « SOLOMO/N » dans les cases étroites ; en 1200×680, la barre des téléchargements cache en partie le pourcentage du bouton. Un mod sans numéro de fichier GameBanana connu n'a pas de recherche de mise à jour (6 des 13 mods de l'utilisateur).
+5. Sur le PC de jeu : `cargo test assets::tests::real -- --ignored` (images des héros et des objets dans le vrai `pak01`), et voir si un `.meta.bz2` apparaît après une partie sans ouvrir ses détails.
+6. Windows : toujours pas essayé à la main.
+
+**Âmes dans Mes games : ne pas y toucher.** Vérifié le 23/12 sur 6 vrais matchs : le chiffre est bien le total du joueur, pas celui de la partie. L'utilisateur a dit de laisser comme ça.
+
+**Refaire les captures du site** : en-têtes de `site/scripts/crops.py` et `site/scripts/fake-store.py`. Jamais de vraie Boutique ni de portraits. Un vrai fichier de match ne va jamais sur GitHub.
 
 **Mes games en bref** : lit les `.meta.bz2` du cache HTTP de Steam (zstd malgré le nom), garde un petit JSON par match dans `data/matches/`. Ni réseau ni mémoire du jeu : choix confirmé par l'utilisateur le 22/12 (pas de deadlock-api.com). Il faut ouvrir les détails du match dans Deadlock pour que Steam garde le fichier. Têtes de minimap (`<codename>_mm`) et images d'objets sont extraites de `pak01`.
-
-**À faire sur le PC gaming**
-1. `git clone` ou `git fetch`, `git switch master && git pull`, `cargo run --release` (ou l'appli installée, mise à jour). Ouvrir les détails d'un match dans Deadlock, puis Mes games → Synchroniser, et comparer les chiffres avec ceux du jeu. **Jamais essayé avec un vrai fichier de match.** Un vrai fichier ne va jamais sur GitHub.
-2. `cargo test assets::tests::real -- --ignored` : vérifie dans le vrai `pak01` que chaque héros et chaque objet a son image (58 objets sont compressés, DXT5 ou BC7, déduit de leur taille). Une image illisible est notée dans le journal : `cannot decode …`.
-3. Finir une partie sans ouvrir ses détails, et regarder si un `.meta.bz2` apparaît quand même dans `appcache/httpcache`.
-4. **Refaire les captures du site** : elles montrent encore l'appli en bleu. Il faut les polices du jeu, absentes du PC de dev. Lancer l'appli une fois sur le PC gaming les copie dans `<données de l'appli>/assets/fonts` ; donner à `SHOTS_ASSETS` une copie d'`assets` qui ne contient QUE `fonts/`. Marche à suivre et tailles : en-têtes de `site/scripts/crops.py` et `site/scripts/fake-store.py` (branche du site). `tools/shots.sh` demande Linux et KDE, et la copie modifiée de l'outil n'est pas dans le dépôt : elle est à refaire. Vérifier les cadrages : la barre latérale a un onglet de plus. Jamais de vraie Boutique ni de portraits.
-5. ~~Essayer Deadlock avec ses mods~~ Fait le 23/12 sur le build `27610422`, `tested_build` monté dans `compat.json`.
 
 **Perf (22/12)** : environ 40 Mo en fenêtre sous Linux, 50 avec la Boutique en plein écran, polices et portraits du jeu non comptés. Images de mods gardées à la taille affichée : 0,4 s de calcul au lancement au lieu de 5 avec 60 mods. Sous Windows le jeu est cherché toutes les 10 s (non essayé).
 
