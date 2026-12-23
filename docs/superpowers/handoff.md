@@ -4,7 +4,7 @@
 
 **Où est quoi**
 - `master` = `feat/oracle-background` : l'appli. **v0.4.0 publiée** (Mes games, palette ambre) et vérifiée. **v0.4.1 taguée** sur `6983b77` à 23h54 : fond à la craie (`tools/oracle.py` : notre logo, sans œil dans la pomme, choix de l'utilisateur) et news Steam au nouveau format `[img src="…"]` (`src/news.rs`). 312 tests passés, 14 ignorés, `fmt` et `clippy` propres en local. Le PC a été éteint pendant le build GitHub : **résultat pas encore vu**.
-- `feat/site-jeu` : le site **gardé** (choix de l'utilisateur, 23/12), avec les images officielles de Deadlock, en ligne sur https://cursed-apple-deadlock.vercel.app (EN `/`, FR `/fr/`). Pas encore fusionné dans `master`. Pas de déploiement automatique : depuis `site/`, `npx vercel deploy --prod` (vérifier avant que le dossier est lié au bon projet Vercel).
+- `feat/site-jeu` : le site **gardé** (choix de l'utilisateur, 23/12), avec les images officielles de Deadlock, en ligne sur https://cursed-apple-deadlock.vercel.app (EN `/`, FR `/fr/`). Fusionné dans `master` le 23/12 (dossier `site/`), pour que Vercel trouve `site/` à chaque push. Pas de déploiement automatique : depuis `site/`, `npx vercel deploy --prod` (vérifier avant que le dossier est lié au bon projet Vercel).
 - `feat/site-hero` : l'ancienne version en pixel art, encore en ligne sur https://cursed-apple-mod.vercel.app (projet Vercel `cursed-apple-mod`). Remplacée par `feat/site-jeu`, qui contient tous ses commits.
 
 **Pas encore publié (pour la v0.4.2)** : fiche d'un mod installé, « Mettre à jour » montre la progression jusqu'au bout, et les messages (jeu ouvert, fichier à choisir, mis à jour) s'affichent dans la fiche au lieu d'être cachés derrière.
