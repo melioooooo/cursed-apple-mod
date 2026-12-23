@@ -1,0 +1,18 @@
+/* Cursed Apple's Mods: brand tokens (site/brand/). Same values as ui/theme.slint. */
+@font-face { font-family: "Purple Purse"; src: url("./fonts/purple-purse-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+:root {
+  --coal: #100e0e;       /* ground, 55% */
+  --char: #1a1715;       /* panels and bands, 15% */
+  --cream: #f7e9d5;      /* text on dark, paper tags, 12% */
+  --paper: #f3e7cf;      /* light ground (proposal C, print) */
+  --brass: #c9a45c;      /* the logo, thin rules; never a button. 5% */
+  --brass-deep: #86662a; /* the logo on paper */
+  --blue: #4d9de0;       /* action: buttons, switches, the descriptor. 8% */
+  --blue-deep: #1f5f9e;  /* links and descriptor on paper */
+  --mute: #b3a692;       /* secondary text on dark */
+  --yellow: #ffe14d;     /* look here */
+  --ember: #fb6c34;      /* broken */
+  --font-display: "Purple Purse", Georgia, serif;  /* name and titles, never under 20 px */
+  --font-text: "Archivo Variable", Arial, sans-serif; /* everything read or clicked; labels 800 at width 118% */
+  --poses: -2deg, -1.4deg, -2.6deg, -1deg, -1.8deg, 1.2deg, -2.3deg; /* each control's own lean, flat on hover */
+}

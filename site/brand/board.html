@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- The brand board. Render: board.png (1600 wide). Every logo here is the real file from logo/. -->
+<html lang="en"><head><meta charset="utf-8"><title>Cursed Apple's Mods: brand board</title>
+<style>
+@font-face { font-family: "Purple Purse"; src: url("fonts/purple-purse-400.woff2"); }
+@font-face { font-family: "Archivo"; font-weight: 100 900; font-stretch: 62% 125%; src: url("../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2-variations"); }
+:root { --coal: #100e0e; --char: #1a1715; --ash: #2c2926; --smoke: #3d3833; --cream: #f7e9d5; --mute: #b3a692; --paper: #e8d9bb; --paper-tile: #f3e7cf; --brass: #c9a45c; --brass-deep: #86662a; --blue: #4d9de0; --blue-deep: #1f5f9e; --yellow: #ffe14d; --ember: #fb6c34; --black: #070707; }
+* { box-sizing: border-box; margin: 0; }
+body { width: 1600px; padding: 28px; background: #2a2623; font: 400 15px/1.5 "Archivo", sans-serif; color: var(--cream); }
+.row { display: grid; gap: 20px; margin-bottom: 20px; }
+.t { position: relative; overflow: hidden; min-height: 300px; padding: 36px 40px; }
+.lab { font: 600 12px/1 "Archivo"; letter-spacing: .02em; color: var(--mute); }
+.coal { background: var(--coal); } .char { background: var(--char); } .paper { background: var(--paper-tile); color: var(--coal); } .brass { background: var(--brass); color: var(--coal); }
+.paper .lab, .brass .lab { color: #5d5243; }
+.center { display: grid; place-items: center; }
+h2 { font: 400 44px/1.05 "Purple Purse"; }
+/* fifth element: every control at its own angle, flat on hover */
+.btn { position: relative; isolation: isolate; display: inline-flex; padding: 13px 24px; font: 800 14px/1 "Archivo"; font-stretch: 118%; letter-spacing: .04em; text-transform: uppercase; color: var(--black); }
+.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--blue); transform: rotate(var(--a)); }
+.btn.s { color: var(--cream); } .btn.s::before { background: var(--smoke); }
+.btn.c::before { background: var(--cream); }
+.sw { display: grid; grid-template-rows: 1fr auto; padding: 18px 20px; min-height: 240px; font: 600 13px/1.45 "Archivo"; }
+.sw b { display: block; font: 400 26px/1 "Purple Purse"; margin-bottom: 6px; }
+.pairs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 22px; }
+.pair { padding: 14px 16px; font: 600 14px/1.3 "Archivo"; }
+.pair small { display: block; font-weight: 500; opacity: .8; margin-top: 4px; }
+.bg { background-size: cover; background-position: center bottom; min-height: 260px; }
+.bgcap { position: absolute; left: 0; right: 0; top: 0; padding: 12px 16px; background: rgb(16 14 14 / .86); font: 600 13px/1.3 "Archivo"; }
+</style></head><body>
+
+<div class="row" style="grid-template-columns: 2fr 1fr">
+  <div class="t coal center" style="min-height: 420px">
+    <img src="logo/lockup-en-dark.svg" width="780" alt="Cursed Apple, mods for Deadlock">
+    <span class="lab" style="position:absolute;left:40px;top:32px">Primary lockup, on coal</span>
+  </div>
+  <div class="t brass center">
+    <img src="logo/symbol-mono.svg" width="210" style="filter: brightness(0) saturate(100%)" alt="">
+    <span class="lab" style="position:absolute;left:40px;top:32px">Symbol: the city is the top of the apple</span>
+  </div>
+</div>
+
+<div class="row" style="grid-template-columns: 1fr 1fr 1fr">
+  <div class="t paper center"><img src="logo/stacked-fr-light.svg" width="380" alt=""><span class="lab" style="position:absolute;left:40px;top:32px">Stacked, on paper (FR)</span></div>
+  <div class="t char" style="display:grid;align-content:space-between">
+    <span class="lab">Favicon and app icon: no windows under 48 px</span>
+    <div style="display:flex;align-items:end;gap:28px">
+      <img src="logo/favicon.svg" width="16" alt=""><img src="logo/favicon.svg" width="32" alt=""><img src="logo/favicon.svg" width="64" alt="">
+      <img src="logo/icon.svg" width="150" alt="" style="outline:1px solid #3a342f">
+    </div>
+  </div>
+  <div class="t coal" style="display:grid;align-content:space-between">
+    <span class="lab">The repeated device: every control has its own lean (−2, −1.4, −2.6, −1, −1.8, +1.2, −2.3°), and lies flat on hover. Text never leans.</span>
+    <div style="display:flex;flex-wrap:wrap;gap:16px 14px">
+      <span class="btn" style="--a:-2deg">Play</span><span class="btn s" style="--a:-1.4deg">Without mods</span>
+      <span class="btn c" style="--a:1.2deg">My mods</span><span class="btn s" style="--a:-2.6deg">Store</span><span class="btn" style="--a:-1deg">Download</span>
+    </div>
+  </div>
+</div>
+
+<div class="row" style="grid-template-columns: 2.2fr 1fr 1fr 1fr 0.8fr 0.8fr 0.8fr; gap: 0">
+  <div class="sw" style="background:var(--coal)"><span><b>Coal</b>The ground. 55%</span><span>#100E0E, ui/theme.slint coal</span></div>
+  <div class="sw" style="background:var(--char)"><span><b>Char</b>Panels, bands. 15%</span><span>#1A1715</span></div>
+  <div class="sw" style="background:var(--cream);color:var(--coal)"><span><b>Cream</b>Text, paper tags. 12%</span><span>#F7E9D5</span></div>
+  <div class="sw" style="background:var(--brass);color:var(--coal)"><span><b>Brass</b>The logo only, and thin rules. 5%</span><span>#C9A45C, deep #86662A</span></div>
+  <div class="sw" style="background:var(--blue);color:var(--coal)"><span><b>Blue</b>Action. 8%</span><span>#4D9DE0, deep #1F5F9E</span></div>
+  <div class="sw" style="background:var(--yellow);color:var(--coal)"><span><b>Yellow</b>Look here</span><span>#FFE14D</span></div>
+  <div class="sw" style="background:var(--ember);color:var(--coal)"><span><b>Ember</b>Broken</span><span>#FB6C34</span></div>
+</div>
+
+<div class="row" style="grid-template-columns: 1.3fr 1fr">
+  <div class="t paper">
+    <span class="lab">Type: Purple Purse for the name and titles (never under 20 px), Archivo for everything you read or click</span>
+    <h2 style="font-size:64px;margin-top:26px">Tes mods Deadlock,<br>en moins de 40 Mo</h2>
+    <p style="font:800 15px/1.3 Archivo;font-stretch:118%;letter-spacing:.04em;text-transform:uppercase;margin-top:22px;color:var(--blue-deep)">Mods pour Deadlock, Archivo 800, width 118%</p>
+    <p style="max-width:560px;margin-top:12px;font-size:17px">Une appli native pour Windows et Linux, écrite en Rust. Pas de navigateur embarqué : fenêtre ouverte, elle tient dans 39 Mo de RAM environ. (Archivo 400)</p>
+  </div>
+  <div class="t coal">
+    <span class="lab">Text pairs that pass (WCAG ratio)</span>
+    <div class="pairs" style="grid-template-columns:1fr 1fr">
+      <div class="pair" style="background:var(--coal);outline:1px solid var(--ash);color:var(--cream)">Cream on coal<small>16.1</small></div>
+      <div class="pair" style="background:var(--coal);outline:1px solid var(--ash);color:var(--mute)">Mute on coal<small>8.1</small></div>
+      <div class="pair" style="background:var(--coal);outline:1px solid var(--ash);color:var(--brass)">Brass on coal<small>8.2</small></div>
+      <div class="pair" style="background:var(--blue);color:var(--coal)">Coal on blue<small>6.6</small></div>
+      <div class="pair" style="background:var(--paper-tile);color:var(--blue-deep)">Deep blue on paper<small>5.4</small></div>
+      <div class="pair" style="background:var(--paper-tile);color:#6b5f4f">Mute ink on paper<small>5.1</small></div>
+    </div>
+    <p class="lab" style="margin-top:18px">Never: brass for a button, blue in the logo, ember as decoration.</p>
+  </div>
+</div>
+
+<div class="row" style="grid-template-columns: 1fr 1fr 1fr">
+  <div class="t bg" style="background-image:url(app-background/mockup-1.webp)"><div class="bgcap">App background 1, Toits: a skyline along the foot of the window</div></div>
+  <div class="t bg" style="background-image:url(app-background/mockup-2.webp)"><div class="bgcap">App background 2, Grain: coal with a fine warm grain</div></div>
+  <div class="t bg" style="background-image:url(app-background/mockup-3.webp)"><div class="bgcap">App background 3, Plan: a street plan in hairlines</div></div>
+</div>
+</body></html>

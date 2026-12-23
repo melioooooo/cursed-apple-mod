@@ -1,0 +1,19 @@
+/* Proposition 02 · Enseigne. Contrast measured (WCAG): see README. */
+@font-face { font-family: "Bungee"; src: url("./fonts/bungee-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("./fonts/instrument-sans-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url("./fonts/instrument-sans-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+:root {
+  --ground: #0e121a;  /* nuit, 55% */
+  --panel: #171d28;   /* façade, 15% */
+  --raised: #232b3a;
+  --text: #f3ece0;    /* néon froid, 12% (16.0 on ground) */
+  --mute: #9aa3b5;    /* 7.4 on ground, 6.7 on panel */
+  --accent: #ff6b3d;  /* enseigne: action AND logo, text on it = --ground (6.6) */
+  --ok: #57d6b4;      /* menthe: active, up to date (9.4 on panel) */
+  --light: #f3ece0;
+  --light-ink: #0e121a;
+  --light-accent-text: #a8341a; /* orange text on light (5.6) */
+  --font-display: "Bungee", Impact, sans-serif;   /* name, titles, big buttons; caps only, never under 18 px */
+  --font-text: "Instrument Sans", Arial, sans-serif; /* text 400; labels and small buttons 600 uppercase, tracking .1em */
+  --poses: -2deg, -1.4deg, -2.6deg, -1deg, -1.8deg, 1.2deg, -2.3deg;
+}

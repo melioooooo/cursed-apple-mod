@@ -1,0 +1,25 @@
+/* Proposition 03 · Pomme. Contrast measured (WCAG): see README. Site on paper, app on ink. */
+@font-face { font-family: "Unbounded"; src: url("./fonts/unbounded-800.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "Unbounded"; src: url("./fonts/unbounded-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Familjen Grotesk"; src: url("./fonts/familjen-grotesk-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Familjen Grotesk"; src: url("./fonts/familjen-grotesk-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Familjen Grotesk"; src: url("./fonts/familjen-grotesk-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+:root {
+  /* site (paper) */
+  --paper: #f2ebdd;
+  --ink: #1a1414;          /* 15.3 on paper */
+  --ink-mute: #5e534a;     /* 6.3 on paper */
+  --apple: #c42a22;        /* action on paper; paper text on it 4.8 */
+  --leaf: #376b2b;         /* active on paper (5.4) */
+  /* app (ink) */
+  --ground: #161112;
+  --panel: #211a1a;
+  --raised: #2e2424;
+  --text: #f6efe3;         /* 16.4 on ground */
+  --mute: #c9bba7;         /* 9.9 on ground, 9.1 on panel */
+  --apple-lit: #ef4a3f;    /* action on dark; text on it = --ground (5.1) */
+  --leaf-lit: #7fb35a;     /* active on dark (6.9 on panel) */
+  --font-display: "Unbounded", "Arial Black", sans-serif; /* name 800, titles 600, lowercase */
+  --font-text: "Familjen Grotesk", Arial, sans-serif;    /* text 400/500, labels 700 uppercase tracking .06em */
+  --poses: -2deg, -1.4deg, -2.6deg, -1deg, -1.8deg, 1.2deg, -2.3deg;
+}

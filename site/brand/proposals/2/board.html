@@ -1,0 +1,104 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Proposition 02 · Enseigne</title><style>@font-face{font-family:Bungee;src:url(fonts/bungee-400.ttf);font-weight:400}@font-face{font-family:Inst;src:url(fonts/instrument-sans-400.ttf);font-weight:400}@font-face{font-family:Inst;src:url(fonts/instrument-sans-600.ttf);font-weight:600}
+*{box-sizing:border-box;margin:0}
+body{width:1920px;height:1080px;background:#d8d3ca;font-family:'Inst';color:#f3ece0;padding:28px;display:grid;gap:16px;
+ grid-template-columns:600px 780px 1fr;grid-template-rows:84px 448px 448px;grid-template-areas:"head head head" "logo app type" "pal hero kit";overflow:hidden}
+.tile{position:relative;overflow:hidden;background:#0e121a}
+.cap{position:absolute;left:20px;bottom:14px;font:600 11px/1 'Inst';letter-spacing:.14em;text-transform:uppercase;color:#9aa3b5}
+.head{grid-area:head;display:flex;align-items:center;gap:28px;color:#1b1816;padding:0 4px}
+.head .num{font:800 64px/1 'Bungee';color:#1b1816}
+.head h1{font:400 44px/1 'Bungee';letter-spacing:0.01em;text-transform:uppercase}
+.head p{font:400 18px/1.35 'Inst';max-width:820px;color:#3b352f;margin-left:auto}
+.t{font-family:'Bungee';font-weight:800;text-transform:uppercase;letter-spacing:0.01em;color:#f3ece0;line-height:1}
+.tag{font:800 38px/1 'Bungee';text-transform:uppercase;color:#0e121a;padding:16px 26px;position:relative;isolation:isolate;letter-spacing:0.01em}
+.tag::before{content:"";position:absolute;inset:0;background:#f3ece0;transform:rotate(-2.6deg);z-index:-1}
+.b{position:relative;isolation:isolate;display:inline-flex;align-items:center;gap:8px;padding:11px 18px;font:700 13px/1 'Inst';letter-spacing:0.1em;text-transform:uppercase;white-space:nowrap}
+.b::before{content:"";position:absolute;inset:0;transform:rotate(var(--a));z-index:-1;background:var(--bg)}
+.b.pri{--bg:#ff6b3d;color:#0e121a} .b.sec{--bg:#232b3a;color:#f3ece0} .b.flat::before{transform:none}
+.b.chip{padding:7px 11px;font-size:11px;--bg:#232b3a;color:#f3ece0} .b.chip.on{--bg:#f3ece0;color:#0e121a}
+.b.big{font-size:22px;padding:16px 28px;font-family:'Bungee';font-weight:400}
+.app{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0}
+.app>img:first-child{width:1600px;height:900px;display:block}
+.sw{display:grid;grid-template-columns:repeat(3,1fr);gap:0;height:150px}
+.sw div{padding:10px 12px;display:flex;flex-direction:column;justify-content:flex-end;font:600 11px/1.3 'Inst';letter-spacing:.04em}
+.sw b{font:700 14px/1.2 'Inst'}
+</style><body>
+<div class="head"><span class="num">02</span><h1>Enseigne</h1><p>La façade de nuit : lettres de devanture, fenêtres allumées, bleu nuit. Franc, lisible de loin, un peu forain.</p></div>
+
+<section class="tile" style="grid-area:logo;display:flex;flex-direction:column;justify-content:center;padding:44px 40px 60px;gap:34px">
+  <img src="logo/lockup-en-dark.svg" style="width:360px">
+  <div style="display:flex;align-items:flex-end;gap:28px">
+    <img src="logo/lockup-fr-dark.svg" style="height:70px">
+  </div>
+  <div style="display:flex;align-items:flex-end;gap:18px">
+    <img src="logo/favicon.svg" width="64"><img src="logo/favicon.svg" width="32"><img src="logo/favicon.svg" width="16">
+    <span style="width:64px;height:64px;background:#f3ece0;display:grid;place-items:center;margin-left:14px"><img src="logo/symbol-light.svg" style="height:48px"></span>
+  </div>
+  <span class="cap">Logo · symbole conservé · 64 / 32 / 16 px</span>
+</section>
+
+<section class="tile" style="grid-area:app;background:#0d0f19"><div class="app" style="transform:scale(0.4875)">
+    <img src="app-mockup.webp">
+    <div style="position:absolute;left:0;top:0;width:234px;height:78px;background:#15181e"></div>
+    <img src="logo/lockup-fr-dark.svg" style="position:absolute;left:18px;top:20px;height:50px;max-width:200px">
+    <div style="position:absolute;left:262px;top:34px;width:300px;height:46px;background:#0d0f19"></div>
+    <div class="t" style="position:absolute;left:272px;top:38px;font-size:30px">Choisis un héros</div>
+    <div style="position:absolute;left:748px;top:82px;width:340px;height:82px;background:#0d0f19"></div>
+    <div class="tag" style="position:absolute;left:756px;top:92px">Tous mes mods</div>
+  </div><span class="cap" style="background:#0e121a;padding:6px 8px;left:12px;bottom:10px">Appli · Mes mods (capture recolorée)</span></section>
+
+<section class="tile" style="grid-area:type;padding:26px 30px 16px;display:flex;flex-direction:column;gap:12px">
+  <div style="display:flex;align-items:baseline;gap:16px"><span style="font:400 104px/0.9 'Bungee';color:#ff6b3d">Aa</span><span style="white-space:nowrap;font:400 24px/1.05 'Bungee';text-transform:uppercase;color:#f3ece0">Héros<br>skins 60</span></div>
+  <div class="t" style="font-size:30px">Tous mes mods</div>
+  <div class="t" style="font-size:20px;color:#9aa3b5">Profil · Partage · FPS</div>
+  <p style="font:400 15px/1.45 'Inst';color:#f3ece0">Une appli native pour Windows et Linux, écrite en Rust. Fenêtre ouverte, elle tient dans 39 Mo de RAM.</p>
+  <div style="font:700 11px/1 'Inst';letter-spacing:0.1em;text-transform:uppercase;color:#ff6b3d">Étiquette 11 · bouton 13 · texte 13–15</div>
+  <div style="margin-top:auto;font:400 12px/1.5 'Inst';color:#9aa3b5"><b style="color:#f3ece0;font-weight:600">Bungee 400</b> — <span>le nom, les titres, les gros boutons</span><br><b style="color:#f3ece0;font-weight:600">Bungee 400 (capitales seules)</b> — <span>titres de page, jamais sous 18 px</span><br><b style="color:#f3ece0;font-weight:600">Instrument Sans 400 / 600</b> — <span>texte · étiquettes en capitales</span><br></div>
+  <span style="font:600 10px/1.4 'Inst';letter-spacing:.12em;text-transform:uppercase;color:#9aa3b5">Type · Bungee (David Jonathan Ross) · Instrument Sans (Instrument) · SIL OFL 1.1</span>
+</section>
+
+<section class="tile" style="grid-area:pal;background:#f3ece0;color:#0e121a;display:flex;flex-direction:column">
+  <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:20px 40px"><img src="logo/lockup-en-light.svg" style="width:280px"></div>
+  <div class="sw"><div style="background:#0e121a;color:#f3ece0;"><b>Nuit</b>#0e121a · fond 55 %</div><div style="background:#171d28;color:#f3ece0;"><b>Façade</b>#171d28 · panneaux 15 %</div><div style="background:#f3ece0;color:#16130f;box-shadow:inset 0 0 0 1px #0002"><b>Néon froid</b>#f3ece0 · texte 12 %</div><div style="background:#ff6b3d;color:#16130f;"><b>Enseigne</b>#ff6b3d · action + logo 10 %</div><div style="background:#57d6b4;color:#16130f;"><b>Menthe</b>#57d6b4 · actif, à jour</div><div style="background:#a8341a;color:#f3ece0;"><b>Brique</b>#a8341a · orange sur clair</div></div>
+  <div style="display:flex;gap:6px;padding:10px 12px;background:#f3ece0;flex-wrap:wrap"><span style="background:#0e121a;color:#f3ece0;font:700 12px/1 'Inst';padding:6px 8px">Aa 16.0:1</span><span style="background:#ff6b3d;color:#0e121a;font:700 12px/1 'Inst';padding:6px 8px">Aa 6.6:1</span><span style="background:#0e121a;color:#9aa3b5;font:700 12px/1 'Inst';padding:6px 8px">Aa 7.4:1</span><span style="background:#171d28;color:#57d6b4;font:700 12px/1 'Inst';padding:6px 8px">Aa 9.4:1</span><span style="background:#f3ece0;color:#a8341a;font:700 12px/1 'Inst';padding:6px 8px">Aa 5.6:1</span></div>
+</section>
+
+<section class="tile" style="grid-area:hero;background:#0e121a">
+  <div style="position:absolute;left:0;top:0;width:1560px;height:896px;transform:scale(.5);transform-origin:0 0;color:#f3ece0;background:url(app-background-skyline.png) repeat-x left bottom / auto 200px, linear-gradient(180deg,#0e121a 40%,#151b29 100%)">
+    <div style="display:flex;align-items:center;gap:40px;padding:34px 60px">
+      <img src="logo/lockup-fr-dark.svg" style="height:70px">
+      <span style="margin-left:auto;font:600 19px/1 'Inst';display:flex;gap:34px;opacity:.85"><span>Fonctions</span><span>Comment ça marche</span><span>Installer</span><span>FAQ</span></span>
+      <span class="b chip on" style="--a:1.2deg;font-size:14px;">FR</span>
+    </div>
+    <div style="position:absolute;left:60px;top:200px;width:660px">
+      <h2 style="font:400 74px/1.02 'Bungee';text-transform:uppercase;letter-spacing:0">Tes mods<br>Deadlock, en<br><span style="white-space:nowrap;color:#ff6b3d">moins de 40&nbsp;Mo</span></h2>
+      <p style="font:400 22px/1.45 'Inst';margin:28px 0 34px;max-width:600px;opacity:.85">Une appli native pour Windows et Linux, écrite en Rust. Pas de navigateur embarqué. Gratuite, licence MIT, sans compte.</p>
+      <div style="display:flex;gap:18px;align-items:center"><span class="b pri big" style="--a:-2deg;">Télécharger pour Windows</span><span class="b sec big" style="--a:-1deg;">Linux</span></div>
+      <p style="font:500 16px/1 'Inst';margin-top:22px;opacity:.7">Choisi pour ton système.</p>
+    </div>
+    <div style="position:absolute;left:740px;top:200px;width:800px;height:450px;overflow:hidden;box-shadow:0 30px 60px #0006"><div class="app" style="transform:scale(0.5)">
+    <img src="app-mockup.webp">
+    <div style="position:absolute;left:0;top:0;width:234px;height:78px;background:#15181e"></div>
+    <img src="logo/lockup-fr-dark.svg" style="position:absolute;left:18px;top:20px;height:50px;max-width:200px">
+    <div style="position:absolute;left:262px;top:34px;width:300px;height:46px;background:#0d0f19"></div>
+    <div class="t" style="position:absolute;left:272px;top:38px;font-size:30px">Choisis un héros</div>
+    <div style="position:absolute;left:748px;top:82px;width:340px;height:82px;background:#0d0f19"></div>
+    <div class="tag" style="position:absolute;left:756px;top:92px">Tous mes mods</div>
+  </div></div>
+  </div>
+  <span class="cap" style="">Site · haut de page</span>
+</section>
+
+<section class="tile" style="grid-area:kit;padding:28px 26px;display:flex;flex-direction:column;gap:18px">
+  <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center"><span class="b pri big" style="--a:-2deg;">▶ Jouer</span><span class="b sec" style="--a:-1deg;">Ajouter depuis mon PC</span></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><span class="b chip" style="--a:-1.4deg;">Skins 9</span><span class="b chip" style="--a:-2.6deg;">Audio 9</span><span class="b chip" style="--a:-1deg;">Interface 9</span><span class="b chip" style="--a:-1.8deg;">Confort 9</span><span class="b chip on" style="--a:1.2deg;">Tous 60</span><span class="b chip" style="--a:-2.3deg;">Actifs 12</span></div>
+  <div style="display:flex;gap:18px;align-items:center;font:600 12px/1 'Inst';letter-spacing:.08em;text-transform:uppercase;color:#9aa3b5">
+    <span class="b pri flat" style="--a:-2.6deg;">Survol : à plat</span>
+    <span style="position:relative;width:52px;height:24px;display:inline-block"><span style="position:absolute;inset:0;background:#ff6b3d;transform:rotate(-1.4deg)"></span><span style="position:absolute;right:5px;top:4px;width:16px;height:16px;background:#0e121a"></span></span>
+    <span style="position:relative;width:52px;height:24px;display:inline-block"><span style="position:absolute;inset:0;background:#232b3a;transform:rotate(1.2deg)"></span><span style="position:absolute;left:5px;top:4px;width:16px;height:16px;background:#f3ece0"></span></span>
+  </div>
+  <div style="margin-top:auto;margin-bottom:26px;position:relative;height:200px;background:url(app-background-skyline.png) repeat-x left bottom / auto 110px, linear-gradient(180deg,#0e121a 40%,#151b29 100%);box-shadow:inset 0 0 0 1px #ffffff14">
+    <span style="position:absolute;left:12px;top:10px;font:600 11px/1.35 'Inst';letter-spacing:.04em;color:#9aa3b5;max-width:330px">Fond d'appli · Dégradé Slint (2 arrêts) + bande skyline 1280×220 transparente en pied, tiling repeat-x · ~1,1 Mo</span>
+  </div>
+  <span class="cap">Boutons · chaque contrôle a sa pente, à plat au survol</span>
+</section>
+</body></html>

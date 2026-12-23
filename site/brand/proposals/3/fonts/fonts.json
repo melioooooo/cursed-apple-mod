@@ -1,0 +1,52 @@
+[
+  {
+    "family": "Unbounded",
+    "id": "unbounded",
+    "weight": 600,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "unbounded-600.ttf",
+    "woff2": "unbounded-600.woff2"
+  },
+  {
+    "family": "Unbounded",
+    "id": "unbounded",
+    "weight": 800,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "unbounded-800.ttf",
+    "woff2": "unbounded-800.woff2"
+  },
+  {
+    "family": "Familjen Grotesk",
+    "id": "familjen-grotesk",
+    "weight": 400,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "familjen-grotesk-400.ttf",
+    "woff2": "familjen-grotesk-400.woff2"
+  },
+  {
+    "family": "Familjen Grotesk",
+    "id": "familjen-grotesk",
+    "weight": 500,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "familjen-grotesk-500.ttf",
+    "woff2": "familjen-grotesk-500.woff2"
+  },
+  {
+    "family": "Familjen Grotesk",
+    "id": "familjen-grotesk",
+    "weight": 700,
+    "style": "normal",
+    "licence": "OFL-1.1",
+    "source": "https://github.com/google/fonts",
+    "ttf": "familjen-grotesk-700.ttf",
+    "woff2": "familjen-grotesk-700.woff2"
+  }
+]
