@@ -65,8 +65,11 @@ g, r = im[..., 1].astype(int), im[..., 2].astype(int)
 seen_through = ((g > 72) & (g * 5 > r * 6)).astype(np.uint8) * 255  # lit floor between the coat, the umbrella and the legs
 seen_through = cv2.morphologyEx(seen_through, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
 layers("window", im, np.minimum(a, cv2.GaussianBlur(255 - cv2.dilate(seen_through, np.ones((3, 3), np.uint8)), (0, 0), 0.9)))
-# The room by the fire, behind the last door
-save("room", im[60:960, 1230:1830], (600,))
+# The room by the fire, behind the last door: the bench stands in front
+room = np.clip((im[0:1054, 1150:1810] / 255.0) ** 0.72 * np.array([0.92, 1.03, 1.05]) * 255, 0, 255).astype(np.uint8)  # its lamps are lit for the visitor
+a = cut(room, [[(262, 632), (272, 620), (290, 630), (300, 652), (420, 655), (470, 650), (476, 625), (500, 618), (535, 626), (540, 650), (528, 712), (510, 716), (500, 704), (300, 692), (290, 700), (276, 690)]], grow=5, shrink=6)
+save("room-back", fill(room, a), (660,))
+save("room-front", np.dstack([room, a]), (660,), 74)
 
 # Street: the alley, and the arch, railings and leaves one looks through
 im = load("ss4.jpg")
@@ -99,9 +102,14 @@ a = np.maximum(a, antlers)
 fade = np.clip((730 - np.arange(1080)) / 90, 0, 1)[:, None]
 layers("foundry", im, (a * fade).astype(np.uint8))
 
-# Rooftops: the foot of the store artwork, below its title
+# Rooftops: the foot of the store artwork, below its title. A hole in the middle tower: `window` (scripts/matter.py) stands
+# there, and the page goes in through it.
 art = load("herocap_2x.jpg")[548:, :]
-save("roofs", cv2.resize(art, None, fx=2, fy=2, interpolation=cv2.INTER_LANCZOS4), (1496, 748), 70)
+roofs = cv2.resize(art, None, fx=2, fy=2, interpolation=cv2.INTER_LANCZOS4)
+hole = np.zeros((roofs.shape[0] * 8, roofs.shape[1] * 8), np.uint8)
+cv2.circle(hole, (688 * 8, 235 * 8), 23 * 8, 255, -1)
+cv2.rectangle(hole, (665 * 8, 235 * 8), (711 * 8, 284 * 8), 255, -1)
+save("roofs", np.dstack([roofs, 255 - cv2.resize(hole, roofs.shape[1::-1], interpolation=cv2.INTER_AREA)]), (1496, 748), 70)
 
 # The panorama: the same artwork taken apart, tower by tower, and set up again as a wider city, in three depths.
 # Ours: the sky, the placing, the two roof lines and the spire the title hid. The moon and the apple are in the page.
@@ -118,7 +126,7 @@ masks = [cut(big, [t], grow=4, shrink=5) for t in TOWERS]
 masks[0][:150] = cv2.GaussianBlur(polys(big.shape, [TOWERS[0]]), (0, 0), 0.9)[:150]
 
 
-def city(places, haze=0.0, tone=(98, 104, 42)):
+def city(places, haze=0.0, tone=(98, 104, 42), dark=(760, 1060)):
     """places: (tower, x of its left edge, y of its top, scale, mirrored), on a 1920x1080 sheet, all standing past its foot."""
     sheet = np.zeros((1080, 1920, 4), np.float32)
     for n, x, y, k, flip in places:
@@ -141,13 +149,20 @@ def city(places, haze=0.0, tone=(98, 104, 42)):
         area[..., 3:] = np.maximum(area[..., 3:], piece[..., 3:])
     sheet[..., :3] = sheet[..., :3] * (1 - haze) + np.array(tone, np.float32) * haze
     # the street is lost in the coal of the page
-    down = np.clip((np.arange(1080) - 760) / 300, 0, 1)[:, None, None]
-    sheet[..., :3] = sheet[..., :3] * (1 - down) + np.array((14, 14, 16), np.float32) * down
+    down = np.clip((np.arange(1080) - dark[0]) / (dark[1] - dark[0]), 0, 1)[:, None, None]
+    sheet[..., :3] = sheet[..., :3] * (1 - down) + np.array((13, 11, 7), np.float32) * down
     return np.clip(sheet, 0, 255).astype(np.uint8)
 
 
 save("city-far", city([(3, 40, 800, 1.5, 0), (0, 185, 660, 0.62, 0), (2, 430, 740, 0.7, 1), (1, 560, 700, 0.6, 0), (3, 800, 690, 1.9, 1), (2, 1120, 700, 0.75, 0), (0, 1000, 640, 0.6, 1), (1, 1290, 690, 0.62, 0), (0, 1560, 600, 0.66, 0), (3, 1760, 700, 1.8, 0)], haze=0.42))
 save("city-near", city([(2, -60, 720, 0.95, 0), (3, 250, 900, 1.6, 0), (3, 640, 860, 2.0, 1), (0, 770, 560, 0.86, 0), (3, 1110, 880, 1.7, 0), (3, 1300, 850, 1.9, 1), (1, 1500, 470, 0.98, 0)]))
+# The towers that rise in front of it when one goes down; their feet melt into the roofs
+edge = city([(3, 380, 420, 2.4, 0), (3, 1010, 430, 2.6, 1), (3, 1410, 400, 2.2, 0), (0, 1180, 270, 0.72, 1), (0, 330, 330, 0.66, 0), (1, -120, 170, 1.12, 1), (2, 1500, 190, 1.25, 1), (0, 620, 60, 1.05, 0)], dark=(620, 1250))
+mist = np.clip((np.arange(1080) - 540) / 120, 0, 1)[:, None] * 255.0  # nothing shows between them at the join (line 690)
+al = np.maximum(edge[..., 3], mist)
+edge[..., :3] = np.where(edge[..., 3:] > 0, edge[..., :3] * (edge[..., 3:] / 255.0) + np.array((58, 58, 26)) * (1 - edge[..., 3:] / 255.0), (58, 58, 26))
+edge[..., 3] = al * np.clip((890 - np.arange(1080)) / 170, 0, 1)[:, None]
+save("city-edge", edge[:900])
 rng = np.random.default_rng(5)
 yy, xx = np.mgrid[0:1080, 0:1920].astype(np.float32)
 t = np.clip(0.15 + 0.75 * xx / 1920 + 0.25 * yy / 1080, 0, 1)[..., None]
