@@ -13,7 +13,7 @@ One-page site for Cursed Apple's Mods, in English (`/`) and French (`/fr/`). Vit
 
 - `src/content.ts`: all the text, both languages. Every claim must hold in the root README or the release notes.
 - `src/App.tsx`: the markup. `src/styles.css`: the look. `src/main.ts`: what runs in the browser (copy button, language memory, and the three files below). The download for the visitor's system is picked by a small script in the head (`src/entry-server.tsx`).
-- `src/life.ts`: what moves in the scenes, and the camera moves between them. `src/travel.ts`: links inside the page. `src/lift.ts`: the lift in the margin.
+- `src/life.ts`: what moves in the scenes, and the camera moves between them. `src/travel.ts`: links inside the page. `src/lift.ts`: the lift, in the margin or along the bottom of a narrow window.
 - `src/shots.ts`: app captures, one set per language.
 
 ## The way down
@@ -31,7 +31,7 @@ One trip, top to bottom: the city, its roofs (My mods on a billboard), the top f
 
 Joints (`Joint`) are painted matter that simply scrolls by. Camera moves (`data-turn`) are functions of one number, 0 to 1, in `turns` (`src/life.ts`), and last `--T` windows. When nothing moves, `--T` is 0 and a stone ledge (`.still`) hides the join instead.
 
-The lift (from 1100 px wide) is a list of links to the storeys plus a cage, a slider one drags or moves with the arrows. Links inside the page travel with `src/travel.ts`: eased, 0.9 to 2 s, dropped at the first wheel, touch, click or key.
+The lift (in the margin from 1100 px wide, lying along the bottom below that; hidden under 540 px high) is a list of links to the storeys plus a cage, a slider one drags or moves with the arrows. Links inside the page travel with `src/travel.ts`: eased, 0.9 to 2 s, dropped at the first wheel, touch, click or key.
 
 What one reads never sits straight on a picture, except in the hero (dark sky): cream tag, dark plate, like the app (`ui/theme.slint`).
 

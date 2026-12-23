@@ -1,4 +1,4 @@
-// The lift in the margin. Its stops are plain links (src/travel.ts takes them there); the cage is a slider: drag it, or use the arrows.
+// The lift, upright in the margin or lying along the bottom of a narrow window. Its stops are plain links (src/travel.ts takes them there); the cage is a slider: drag it, or use the arrows.
 // The stops are evenly spread on the cable, so the cage's place is read between the two storeys the page stands between.
 import { landing, stop, travel } from "./travel";
 
@@ -7,7 +7,7 @@ export function startLift() {
   const cage = lift.querySelector<HTMLElement>(".cage")!, links = [...lift.querySelectorAll<HTMLAnchorElement>("a")];
   const storeys = links.map((a) => document.getElementById(a.hash.slice(1))!);
   const last = storeys.length - 1;
-  let stops: number[] = [], run = 0, here = -1, held = false;
+  let stops: number[] = [], run = 0, here = -1, held = false, lying = false;
 
   /** Page to cable, 0 to `last`. */
   const place = (y: number) => {
@@ -18,8 +18,10 @@ export function startLift() {
   const draw = () => {
     if (!run) return;
     const p = place(scrollY), now = Math.min(last, Math.floor(p + 0.4));
-    cage.style.transform = `translate3d(0, ${(p / last * run).toFixed(1)}px, 0)`;
+    const at = `${(p / last * run).toFixed(1)}px`;
+    cage.style.transform = lying ? `translate3d(${at}, 0, 0)` : `translate3d(0, ${at}, 0)`;
     if (now === here) return;
+    if (held) navigator.vibrate?.(8);
     here = now;
     links.forEach((a, i) => (i === now ? a.setAttribute("aria-current", "location") : a.removeAttribute("aria-current")));
     cage.setAttribute("aria-valuenow", String(now + 1));
@@ -27,7 +29,9 @@ export function startLift() {
   };
   const measure = () => {
     stops = storeys.map(landing);
-    run = lift.clientHeight - cage.offsetHeight; // 0 when the lift is hidden
+    lying = lift.clientWidth > lift.clientHeight;
+    run = lying ? lift.clientWidth - cage.offsetWidth : lift.clientHeight - cage.offsetHeight; // 0 when the lift is hidden
+    cage.setAttribute("aria-orientation", lying ? "horizontal" : "vertical");
     here = -1;
     draw();
   };
@@ -37,13 +41,14 @@ export function startLift() {
     if (e.button) return;
     stop();
     held = true;
-    grab = e.clientY - cage.getBoundingClientRect().top;
+    grab = lying ? e.clientX - cage.getBoundingClientRect().left : e.clientY - cage.getBoundingClientRect().top;
     cage.setPointerCapture(e.pointerId);
     lift.classList.add("held");
   });
   cage.addEventListener("pointermove", (e) => {
     if (!held) return;
-    const p = Math.min(1, Math.max(0, (e.clientY - grab - lift.getBoundingClientRect().top) / run)) * last, i = Math.min(last - 1, Math.floor(p));
+    const box = lift.getBoundingClientRect(), at = lying ? e.clientX - box.left : e.clientY - box.top;
+    const p = Math.min(1, Math.max(0, (at - grab) / run)) * last, i = Math.min(last - 1, Math.floor(p));
     scrollTo(0, stops[i] + (p - i) * (stops[i + 1] - stops[i]));
   });
   const drop = () => { held = false; lift.classList.remove("held"); };

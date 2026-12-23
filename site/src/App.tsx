@@ -65,6 +65,11 @@ function Downloads({ c }: { c: Copy }) {
   );
 }
 
+/** On a phone, instead of the downloads: hand the link over to whatever the visitor uses to reach their PC (src/main.ts). */
+function Share({ c, a }: { c: Copy; a: number }) {
+  return <button type="button" className="btn share js-only" style={lean(a)} data-share={c.share.copied}><span aria-live="polite">{c.share.send}</span></button>;
+}
+
 /** Painted matter that goes by in front of the cut between two scenes (scripts/decor.py, scripts/matter.py). */
 function Joint({ is, root, h, still }: { is: string; root: string; h: number; still?: boolean }) {
   return <img className={`joint ${is}${still ? " still" : ""}`} data-joint={still ? undefined : ""} src={`${root}decor/${is}-1920.webp`} srcSet={`${root}decor/${is}-960.webp 960w, ${root}decor/${is}-1920.webp 1920w`} sizes="max(100vw, 62rem)"
@@ -128,10 +133,11 @@ function Hero({ c, root }: { c: Copy; root: string }) {
           <h1>{h.title}</h1>
           <p className="lede">{h.lede}</p>
           <Downloads c={c} />
+          <p className="phone-only small">{h.phone}</p>
+          <Share c={c} a={-1.6} />
           <div className="hero-motion"><Motion /><span>{c.nav.motionOff}</span></div>
         </div>
         <div className="wrap hero-foot">
-          <p className="phone-only note">{h.phone}</p>
           <p className="small">{h.early}<span className="mac-only"> {h.noMac}</span></p>
           <p className="small"><a href={RELEASES}>{h.releases}</a><a href={`${REPO}/issues`}>{c.footer.issues}</a></p>
         </div>
@@ -314,15 +320,18 @@ function Door({ c, root }: { c: Copy; root: string }) {
     }>
       <div className="over wrap words" id="door">
         <h2 id="h-door">{c.door.title}</h2>
-        <p className="lede">{c.door.text}</p>
-        <Downloads c={c} />
-        <p className="phone-only">{c.door.phone}</p>
+        <div className="words-in">
+          <p className="lede">{c.door.text}</p>
+          <Downloads c={c} />
+          <p className="phone-only">{c.door.phone}</p>
+          <Share c={c} a={1.4} />
+        </div>
       </div>
     </Place>
   );
 }
 
-/** The lift in the margin: a list of storeys to call it to, and its cage, to drag or to move with the arrows (src/lift.ts). */
+/** The lift, in the margin or, on a narrow window, along the bottom: a list of storeys to call it to, and its cage, to drag or to move with the arrows (src/lift.ts). */
 const STOPS = ["top", "features", "switches", "store", "station", "install", "door"];
 function Lift({ c }: { c: Copy }) {
   return (

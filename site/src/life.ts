@@ -21,7 +21,7 @@ export function startLife() {
   const roof = scenes[1], machines = scenes.find((s) => s.turn === "fire")!, door = scenes.at(-1)!;
   const gate = one(".gate"), fire = one(".fire"), pane = one(".pane"), leaves = all(".leaf"), room = all("[data-in]"), roomIn = one(".room-in");
 
-  let w = 0, h = 0, fireH = 0, end = 0, pinned = false; // pinned: the hero stays while the roofs rise (not on a narrow window)
+  let w = 0, h = 0, fireH = 0, end = 0, pinned = false; // pinned: the hero stays while the roofs rise
   /** An opening in a scene: its middle, and how much to grow it until the window is inside. */
   let hole = { x: 0, y: 0, s: 1 }, way = { x: 0, y: 0, s: 1 };
   const opening = (layer: HTMLElement, size: number, x: number, y: number, halfW: number, halfH: number) => {
@@ -97,16 +97,15 @@ export function startLife() {
     let busy = Math.abs(toX - x) + Math.abs(toY - y) > 0.002;
     scenes.forEach((s, i) => { const next = scenes[i + 1]; s.away = next ? clamp((scrollY - next.top) / (next.pin || 1)) * +!!next.pin : 0; });
     for (const s of scenes) {
-      if (!s.el.classList.contains("live")) continue;
       const top = s.top - scrollY;
+      // even far away: after a jump it must not keep the size it had
+      if (s.joint && s !== roof) s.joint.style.transform = `translate3d(-50%, 0, 0) scale(${(1 + 0.22 * clamp((h - top) / (2 * h))).toFixed(4)})`;
+      if (!s.el.classList.contains("live")) continue;
       const p = clamp((h - top) / (2 * h + s.pin)); // 0 as the storey comes in at the bottom, 1 a whole window after it has settled
       for (const { n, z, d } of s.layers) put(n, x * d * (1 - s.away), y * d * 0.6 * (1 - s.away), 1 + z * p);
       if (s.turn) turns[s.turn](clamp(-top / s.pin), s);
-      else if (s.joint) {
-        // what is behind a joint comes up more slowly than the joint itself
-        put(s.cam!, 0, s === roof ? 0 : Math.max(0, top) * -0.4);
-        if (s !== roof) s.joint.style.transform = `translate3d(-50%, 0, 0) scale(${(1 + 0.22 * clamp((h - top) / (2 * h))).toFixed(4)})`;
-      } else if (s === scenes[0] && pinned) s.layers.forEach(({ n, z, d }) => put(n, x * d, y * d * 0.6 - clamp(-top / h) * h * (z * 1.1 + 0.02), 1 + z * p));
+      else if (s.joint) put(s.cam!, 0, s === roof ? 0 : Math.max(0, top) * -0.4); // comes up more slowly than the joint before it
+      else if (s === scenes[0] && pinned) s.layers.forEach(({ n, z, d }) => put(n, x * d, y * d * 0.6 - clamp(-top / h) * h * (z * 1.1 + 0.02), 1 + z * p));
       if (s === door && top < h) { if (swing(dt)) busy = true; }
     }
     if (busy) kick();

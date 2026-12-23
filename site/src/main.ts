@@ -25,6 +25,17 @@ for (const a of document.querySelectorAll<HTMLAnchorElement>("[data-lang]")) {
   a.addEventListener("click", () => { try { localStorage.setItem("lang", a.dataset.lang!); } catch { /* storage may be blocked */ } });
 }
 
+for (const b of document.querySelectorAll<HTMLButtonElement>("[data-share]")) {
+  const label = b.querySelector("span")!, idle = label.textContent;
+  b.addEventListener("click", async () => {
+    const url = location.origin + location.pathname;
+    if (navigator.share) return navigator.share({ title: document.title, url }).catch(() => {}); // closed without sending
+    try { await navigator.clipboard.writeText(url); } catch { return; }
+    label.textContent = b.dataset.share!;
+    setTimeout(() => { label.textContent = idle; }, 2500);
+  });
+}
+
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
   const label = b.querySelector("span")!, idle = label.textContent, status = b.nextElementSibling!;
   let timer = 0;

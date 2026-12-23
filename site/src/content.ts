@@ -44,6 +44,7 @@ export interface Copy {
   };
   faq: { title: string; items: { q: string; a: string }[] };
   door: { title: string; text: string; phone: string };
+  share: { send: string; copied: string };
   footer: { github: string; releases: string; license: string; issues: string; fonts: string; unofficial: string; images: string; steam: string; made: string };
 }
 
@@ -63,7 +64,7 @@ const en: Copy = {
   hero: {
     title: "A light mod manager for Deadlock",
     lede: "A native app for Windows and Linux. With its window open it takes about 40 MB of RAM, measured on Linux. Free, open source, no account.",
-    phone: "This is a PC app. Open this page on your Windows or Linux computer to download it.",
+    phone: "It runs on a PC, so keep the link for later.",
     noMac: "There is no macOS version.",
     releases: "All files on GitHub",
     early: "Early version of a fan project, not affiliated with Valve.",
@@ -133,6 +134,7 @@ const en: Copy = {
     ],
   },
   door: { title: "Come in, it's open", text: "Free, open source, no account.", phone: "See you on your PC: Windows or Linux." },
+  share: { send: "Send me the link", copied: "Link copied" },
   footer: {
     github: "Source on GitHub", releases: "Releases", license: "MIT licence", issues: "Report a problem", fonts: "Font licence",
     unofficial: "Cursed Apple's Mods is an unofficial fan project. It is not affiliated with or endorsed by Valve or GameBanana. Deadlock is a trademark of Valve Corporation.",
@@ -156,7 +158,7 @@ const fr: Copy = {
   hero: {
     title: "Un gestionnaire de mods léger pour Deadlock",
     lede: "Une appli native pour Windows et Linux. Fenêtre ouverte, elle prend environ 40 Mo de RAM, mesurés sous Linux. Gratuite, open source, sans compte.",
-    phone: "C'est une appli de PC. Ouvre cette page sur ton ordinateur Windows ou Linux pour la télécharger.",
+    phone: "Elle s'installe sur un PC. Garde le lien pour plus tard.",
     noMac: "Il n'y a pas de version macOS.",
     releases: "Tous les fichiers sur GitHub",
     early: "Une appli encore jeune, faite par des fans, sans lien avec Valve.",
@@ -226,6 +228,7 @@ const fr: Copy = {
     ],
   },
   door: { title: "Entre, c'est ouvert", text: "Gratuit, open source, sans compte.", phone: "On se retrouve sur ton PC, Windows ou Linux." },
+  share: { send: "M'envoyer le lien", copied: "Lien copié" },
   footer: {
     github: "Code sur GitHub", releases: "Versions", license: "Licence MIT", issues: "Signaler un problème", fonts: "Licence des polices",
     unofficial: "Cursed Apple's Mods est un projet de fan non officiel. Il n'est ni affilié à Valve ou GameBanana, ni approuvé par eux. Deadlock est une marque de Valve Corporation.",

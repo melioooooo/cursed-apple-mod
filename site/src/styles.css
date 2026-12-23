@@ -35,7 +35,7 @@ a, button, summary, label { touch-action: manipulation; }
 .skip:focus { top: 1rem; }
 [tabindex="-1"]:focus { outline: none; }
 .label, #station, #install, #faq { scroll-margin-top: calc(var(--nav-h) + 1.5rem); }
-html:not(.js) .js-only, .phone-only, .mac-only { display: none; }
+html:not(.js) .js-only, .phone-only, .mac-only, .btn.share { display: none; }
 
 /* Buttons: the plate leans, the words stay level. The hovered one lies flat, like in the app. */
 .btn { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0.6rem 1.5rem; border: 0; background: none; color: var(--black); font: 700 1rem/1.2 "Geist", Arial, sans-serif; text-decoration: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
@@ -56,7 +56,7 @@ html:not(.js) .js-only, .phone-only, .mac-only { display: none; }
 .lang a { padding: 0; font: 500 0.85rem/1 "Geist Mono", monospace; }
 .lang a[aria-current] { text-decoration: underline; text-decoration-color: var(--lamp); text-decoration-thickness: 2px; text-underline-offset: 0.45em; }
 .nav .btn { min-height: 2.75rem; padding: 0.4rem 1.1rem; font-size: 0.95rem; }
-@media (min-width: 800px) { .nav-links { display: flex; } }
+@media (min-width: 960px) { .nav-links { display: flex; } }
 
 /* The app's switch, everywhere the same */
 .sw { position: relative; flex: none; width: 3.1rem; height: 1.5rem; background: var(--smoke); rotate: var(--a); transition: background-color 140ms, rotate 220ms var(--ease); }
@@ -123,6 +123,23 @@ html[data-motion="on"] .still { display: none; }
 .cage i::before { content: ""; display: block; height: 100%; background: var(--lamp); mask: url("/brand/symbol.svg") center / 56% no-repeat; }
 .held .cage i { background: var(--smoke-lit); scale: 1.08; }
 @media (min-width: 1100px) and (min-height: 540px) { html.js .lift { display: block; } .wrap { width: min(100% - 8.2rem, 74rem); } }
+/* No margin to hang in: it lies along the bottom, under the thumb, with the name of the storey at its left */
+@media (max-width: 1099px) and (min-height: 540px) {
+  html.js { --bar: calc(3.4rem + env(safe-area-inset-bottom, 0px)); }
+  html.js .lift { display: block; inset: auto 0.75rem 0 8.4rem; width: auto; height: var(--bar); padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .lift::before { inset: 1.65rem calc(100% / 14) auto; width: auto; height: 2px; pointer-events: none; }
+  .lift::after { content: ""; position: absolute; z-index: -1; inset: 0 -0.75rem 0 -8.4rem; background: var(--coal); }
+  .lift ul { position: relative; flex-direction: row; }
+  .lift li { flex: 1; }
+  .lift a { position: static; height: 3.4rem; }
+  .lift a::after { display: none; }
+  .lift a::before { width: 0.3rem; height: 0.85rem; }
+  .lift .stop { right: calc(100% + 0.5rem); top: 1.7rem; width: max-content; max-width: 6.6rem; transform: translateY(-50%); font-size: 0.8rem; line-height: 1.1; padding: 0.3rem 0.55rem 0.35rem; white-space: normal; }
+  .lift li a:not([aria-current]) .stop { opacity: 0; visibility: hidden; }
+  .lift li a[aria-current] .stop { opacity: 1; translate: 0 0; visibility: visible; }
+  .cage { width: calc(100% / 7); height: 3.4rem; padding: 0.3rem 0; }
+  .cage i { width: 2.2rem; margin: 0 auto; }
+}
 
 /* The panorama. It stays while the towers of the next storey rise in front of it. */
 .hero { position: relative; height: calc(max(38rem, 100vh) + 100vh + max(100vw, 62rem) * 0.36); }
@@ -141,7 +158,9 @@ h1 { max-width: 11ch; font-weight: 700; font-size: clamp(2.5rem, 1rem + 4.3vw, 4
 .hero-in > .hero-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; padding: 0.5rem 0 1.75rem; }
 .hero-foot a + a { margin-left: 1.5rem; }
 [data-os="phone"] .phone-only { display: block; }
-[data-os="phone"] .dl { display: none; }
+[data-os="phone"] :is(.dl, .hero-foot) { display: none; }
+[data-os="phone"].js .btn.share { display: inline-flex; margin-top: 1rem; }
+.hero .phone-only { margin-top: 1.1rem; }
 [data-os="mac"] .mac-only { display: inline; }
 
 /* Roofs: the middle tower has a hole (scripts/decor.py) and a window painted much larger around it, for the camera to go in */
@@ -266,7 +285,7 @@ html[data-motion="on"] :is(.roof, .machines, .door) > .scene { background: none;
 .words h2 { max-width: 9ch; font-size: clamp(2.6rem, 1rem + 4.8vw, 5.4rem); line-height: 0.98; letter-spacing: -0.045em; }
 .words .lede { color: #dfdac8; }
 
-.footer { position: relative; z-index: 2; padding: 2.25rem 0 calc(2.5rem + env(safe-area-inset-bottom, 0px)); background: var(--char); }
+.footer { position: relative; z-index: 2; padding: 2.25rem 0 calc(2.5rem + var(--bar, env(safe-area-inset-bottom, 0px))); background: var(--char); }
 .footer-in { display: grid; gap: 0.75rem; }
 .footer li a { display: inline-flex; align-items: center; min-height: 2.75rem; }
 .footer .small { max-width: 60rem; }
@@ -292,24 +311,26 @@ html[data-motion="on"] :is(.roof, .machines, .door) > .scene { background: none;
   .room img { object-position: top; }
 }
 @media (max-width: 959px) {
-  .hero { height: auto; }
-  .hero-in { position: relative; display: block; height: auto; padding: calc(var(--nav-h) + 1.4rem) 0 calc(118vw + 5rem); }
-  .roof { margin-top: 0; }
-  .hero-in > .hero-foot { position: relative; padding: 0.5rem 0 0; }
-  .hero-in > .hero-foot > * { width: auto; }
+  /* the words above, the city as large as the room left under them (--words) */
+  .hero-in { align-items: flex-start; padding: calc(var(--nav-h) + 1.4rem) 0 0; --words: 25rem; }
+  html[data-reduce] .hero-in { --words: 28.5rem; }
+  .hero-in > .hero-foot { padding-bottom: calc(var(--bar, 0px) + 1rem); }
   .roof { --view: 54vh; }
   .roof > .scene { --fx: 0.45; }
   /* the doorway under the words instead of beside them */
   .door > .scene .layer { --W: max(min(272cqw, 106cqh), 100cqw); left: max(50cqw - var(--W) * 0.7, 100cqw - var(--W)); top: auto; bottom: 0; }
-  .door > .scene .layer::before { content: ""; position: absolute; inset: auto 0 calc(100% - 1px); height: 100cqh; background: var(--coal); }
+  /* the wall goes on above the picture: its plain left half, upside down so the courses meet, twice around the axis of the door */
+  .door > .scene .layer::before, .door > .scene .layer::after { content: ""; position: absolute; left: 20%; bottom: calc(100% - 1px); width: 50%; aspect-ratio: 960 / 780; background: url("/decor/door-1920.webp") 0 0 / 200% auto; transform: scaleY(-1); }
+  .door > .scene .layer::after { left: calc(70% - 1px); transform: scale(-1); }
   .words { justify-content: flex-start; padding-top: calc(var(--nav-h) + 1.6rem); }
-  .words > :not(.dl) { background: var(--coal); box-shadow: 0 0 0 0.7rem var(--coal); }
-  .words > h2 { position: relative; z-index: 1; }
-  .words > .lede { margin-top: 0; padding-top: 1.3rem; }
+  .words h2 { position: relative; z-index: 1; max-width: none; padding: 0.35rem 1.1rem 0.6rem; background: var(--cream); color: var(--black); rotate: -1.6deg; }
+  .words-in { margin: -0.7rem 0 0 1.1rem; padding: 1.5rem 1.4rem 1.4rem; background: var(--char); }
+  .words .lede { margin-top: 0; }
+  .words .dl { margin: 1.1rem 0 0; }
   .hero-in > .scene { --fx: 0.79; }
-  .hero-in > .scene .layer { --W: 188cqw; }
+  .hero-in > .scene .layer { --W: max(100cqw, min(188cqw, (100cqh - var(--words)) * 1.7778)); }
   .moon { left: 51%; top: 17%; width: 33.5%; }
-  .hero-in > .scene { background: #173633; --oy: 60%; }
+  .hero-in > .scene { bottom: var(--bar, 0px); background: #173633; --oy: 60%; }
   .hero-in > .scene .layer:first-child { mask: linear-gradient(transparent, #000 35%); }
 }
 @media (max-width: 599px) {
