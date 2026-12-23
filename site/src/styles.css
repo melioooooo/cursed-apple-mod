@@ -217,7 +217,8 @@ html[data-motion="on"] .station { --next: 1.1; }
 .notes p { margin-top: 0.2rem; }
 .captures { width: fit-content; padding: 0.5rem 0.9rem; background: var(--char); }
 @media (min-width: 900px) { .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); } .notes, .captures { grid-column: 1 / -1; } }
-@media (min-width: 640px) { .notes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 640px) { .notes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1200px) { .notes { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 /* Machine room */
 .machines { --view: 84vh; }

@@ -235,7 +235,7 @@ function Station({ c, root }: { c: Copy; root: string }) {
           <Cap id="fps" root={root} lang={c.lang} />
         </section>
         <ul className="notes">
-          {c.notes.map((n, i) => <li key={n.name} style={lean([-1.4, 1, -0.8][i])}><h3>{n.name}</h3><p>{n.text}</p></li>)}
+          {c.notes.map((n, i) => <li key={n.name} style={lean([-1.4, 1, -0.8, 1.2][i])}><h3>{n.name}</h3><p>{n.text}</p></li>)}
         </ul>
         <p className="small captures">{c.captures}</p>
       </div>
@@ -321,7 +321,6 @@ function Door({ c, root }: { c: Copy; root: string }) {
       <div className="over wrap words" id="door">
         <h2 id="h-door">{c.door.title}</h2>
         <div className="words-in">
-          <p className="lede">{c.door.text}</p>
           <Downloads c={c} />
           <p className="phone-only">{c.door.phone}</p>
           <Share c={c} a={1.4} />
