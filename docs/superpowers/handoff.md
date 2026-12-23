@@ -7,7 +7,7 @@
 - `feat/site-jeu` : le site **gardé** (choix de l'utilisateur, 23/12), avec les images officielles de Deadlock, en ligne sur https://cursed-apple-deadlock.vercel.app (EN `/`, FR `/fr/`). Fusionné dans `master` le 23/12 (dossier `site/`), pour que Vercel trouve `site/` à chaque push. Pas de déploiement automatique : depuis `site/`, `npx vercel deploy --prod` (vérifier avant que le dossier est lié au bon projet Vercel).
 - `feat/site-hero` : l'ancienne version en pixel art, encore en ligne sur https://cursed-apple-mod.vercel.app (projet Vercel `cursed-apple-mod`). Remplacée par `feat/site-jeu`, qui contient tous ses commits.
 
-**Pas encore publié (pour la v0.4.2)** : fiche d'un mod installé, « Mettre à jour » montre la progression jusqu'au bout, et les messages (jeu ouvert, fichier à choisir, mis à jour) s'affichent dans la fiche au lieu d'être cachés derrière.
+**v0.4.2 taguée le 23/12** (résultat : `gh release view v0.4.2`) : fiche d'un mod installé, « Mettre à jour » montre la progression jusqu'au bout, et les messages (jeu ouvert, fichier à choisir, mis à jour) s'affichent dans la fiche au lieu d'être cachés derrière.
 
 **À faire en premier**
 1. Vérifier la release : `gh run list -L 3`, `gh release view v0.4.1`, puis télécharger les fichiers et `sha256sum -c SHA256SUMS`, `./cursed-apple-mod-linux-x86_64 --version` → `0.4.1`. Si le run du tag a échoué, rien n'est publié et la v0.4.0 reste la dernière.
