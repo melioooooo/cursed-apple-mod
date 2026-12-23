@@ -120,7 +120,7 @@ const en: Copy = {
     factsTitle: "Files and network",
     facts: [
       { name: "In the game folder", text: "Your mods in game/citadel/addons, and gameinfo.gi in game/citadel, with a copy kept. Files it did not put there are left alone." },
-      { name: "Online", text: "GameBanana for mods, GitHub for updates, Steam for Deadlock news. No account, no telemetry." },
+      { name: "Online", text: "GameBanana for mods, GitHub for updates, Steam for Deadlock news. If you turn it on, deadlock-api.com for your past games: the app sends it your Steam account number. Nothing to sign up for, no telemetry." },
       { name: "App updates", text: "One click. The download is checked (SHA-256), and if anything fails the old version stays." },
       { name: "Going back to the plain game", text: "Turn your mods off, run Verify integrity of game files in Steam, uninstall. The app's two folders keep your mods until you delete them." },
     ],
@@ -214,7 +214,7 @@ const fr: Copy = {
     factsTitle: "Fichiers et réseau",
     facts: [
       { name: "Dans le dossier du jeu", text: "Tes mods dans game/citadel/addons, et gameinfo.gi dans game/citadel, dont elle garde une copie. Elle ne touche pas aux fichiers qui ne viennent pas d'elle." },
-      { name: "En ligne", text: "GameBanana pour les mods, GitHub pour les mises à jour, Steam pour les annonces de Deadlock. Pas de compte, pas de télémétrie." },
+      { name: "En ligne", text: "GameBanana pour les mods, GitHub pour les mises à jour, Steam pour les annonces de Deadlock. Si tu l'actives, deadlock-api.com pour tes games passées : l'appli lui envoie ton numéro de compte Steam. Pas d'inscription, pas de télémétrie." },
       { name: "Mises à jour de l'appli", text: "Un clic. Le téléchargement est vérifié (SHA-256), et en cas d'échec l'ancienne version reste." },
       { name: "Revenir au jeu d'origine", text: "Désactive tes mods, lance Vérifier l'intégrité des fichiers du jeu dans Steam, désinstalle. Les deux dossiers de l'appli gardent tes mods tant que tu ne les supprimes pas." },
     ],
