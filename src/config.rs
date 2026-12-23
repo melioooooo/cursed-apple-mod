@@ -44,6 +44,9 @@ pub struct Settings {
     /// Last window size and place, restored on the next launch.
     #[serde(default)]
     pub window: Option<WindowPlace>,
+    /// Onboarding started and not finished: show it again on the next launch.
+    #[serde(default)]
+    pub onboarding_pending: bool,
 }
 
 /// Window geometry remembered between launches: logical inner size and outer
@@ -326,6 +329,17 @@ impl Settings {
         write_atomic(&data.join("settings.json"), &json)
     }
 
+    /// The settings to start with, and whether to show onboarding. `loaded`
+    /// is `None` when there is no settings file yet.
+    pub fn first_launch(loaded: Option<Self>) -> (Self, bool) {
+        let settings = loaded.unwrap_or_else(|| Settings {
+            onboarding_pending: true,
+            ..Settings::default()
+        });
+        let first_run = settings.onboarding_pending;
+        (settings, first_run)
+    }
+
     pub fn game(&self) -> Option<GamePaths> {
         self.game_dir.as_deref().and_then(game::validate)
     }
@@ -371,6 +385,7 @@ mod tests {
             warned_build: Some("27334808".into()),
             reduce_motion: true,
             show_sensitive: true,
+            onboarding_pending: true,
             window: Some(WindowPlace {
                 width: 1280,
                 height: 760,
@@ -672,5 +687,15 @@ mod tests {
             fs::read_to_string(tmp.path().join("gameinfo.gi.cursed-backup-build")).unwrap(),
             "1"
         );
+    }
+
+    #[test]
+    fn onboarding_resumes_until_finished_and_spares_old_players() {
+        let (fresh, first) = Settings::first_launch(None);
+        assert!(first);
+        let (_, again) = Settings::first_launch(Some(fresh));
+        assert!(again);
+        let old: Settings = serde_json::from_str(r#"{"language":"fr"}"#).unwrap();
+        assert!(!Settings::first_launch(Some(old)).1);
     }
 }

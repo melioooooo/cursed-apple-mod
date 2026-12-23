@@ -4,7 +4,6 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 
@@ -13,10 +12,9 @@ use crate::gamebanana::{self, ModSummary, Sort};
 use crate::library::Source;
 use crate::{App, AppWindow, Category, StoreCard, StoreSection, images, on_ui};
 
-use super::StoreState;
 use super::downloads::{check_updates, show_downloads, update_all};
 use super::sheet::{install, listen, open, show_files, show_images, veiled, zoom};
-use super::{SKINS, THUMB_WORKERS};
+use super::{LIST_LIFE, List, SKINS, StoreState, THUMB_WORKERS};
 
 pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     ui.on_store_search({
@@ -51,6 +49,7 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let (state, weak) = (state.clone(), ui.as_weak());
         move |kind| {
             let mut app = state.borrow_mut();
+            load_categories(&weak.unwrap(), &mut app);
             let s = &mut app.store;
             s.audio = kind == "audio";
             s.category = s
@@ -108,6 +107,7 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let (state, weak) = (state.clone(), ui.as_weak());
         move || {
             let ui = weak.unwrap();
+            load_categories(&ui, &mut state.borrow_mut());
             if !ui.get_store_loading() {
                 ui.set_store_ended(false);
                 fetch(&ui, &mut state.borrow_mut());
@@ -211,17 +211,9 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     });
     ui.on_store_cancel({
         let (state, weak) = (state.clone(), ui.as_weak());
-        move |name| {
+        move |id| {
             let mut app = state.borrow_mut();
-            // The thread stops at its next chunk; the row goes now.
-            if let Some(flag) = app.store.cancels.remove(name.as_str()) {
-                flag.store(true, Ordering::Relaxed);
-            }
-            // A mod still waiting in the "Update all" queue leaves it too.
-            app.store
-                .queue
-                .retain(|(p, _)| p.summary.name.as_str() != name.as_str());
-            app.store.downloads.retain(|d| d.name != name);
+            app.store.cancel(id as u64);
             show_downloads(&weak.unwrap(), &app);
         }
     });
@@ -234,10 +226,20 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
 /// First load: categories, hero list, first page, and the update check.
 pub fn start(ui: &AppWindow, app: &mut App) {
     reload(ui, app);
+    load_categories(ui, app);
+    check_updates(ui, app);
+}
+
+/// Category and hero lists. A launch offline leaves them empty: asked again
+/// on retry, on a type tab and on a hero.
+fn load_categories(ui: &AppWindow, app: &mut App) {
+    if !app.store.claim_categories() {
+        return;
+    }
     let weak = ui.as_weak();
     std::thread::spawn(move || {
         let Ok(categories) = gamebanana::categories() else {
-            return;
+            return on_ui(&weak, |_, app| app.store.categories_loading = false);
         };
         let skins_id = categories
             .iter()
@@ -250,6 +252,7 @@ pub fn start(ui: &AppWindow, app: &mut App) {
             .filter(|(_, name)| !crate::classify::lab_hero(name))
             .collect();
         on_ui(&weak, move |ui, app| {
+            app.store.categories_loading = false;
             app.store.categories = categories;
             app.store.skins_id = skins_id;
             app.store.heroes = heroes;
@@ -259,7 +262,6 @@ pub fn start(ui: &AppWindow, app: &mut App) {
             }
         });
     });
-    check_updates(ui, app);
 }
 
 /// Our type of mod for a GameBanana category; unknown ones are "other".
@@ -324,6 +326,10 @@ fn show_filters(ui: &AppWindow, app: &App) {
 fn show_hero_skins(ui: &AppWindow, app: &mut App, key: &str) {
     let Some(skins) = app.store.skins_id else {
         app.store.wanted_hero = Some(key.to_string());
+        // Loaded without a skins category: asking again would never end.
+        if app.store.categories.is_empty() {
+            load_categories(ui, app);
+        }
         return;
     };
     let s = &mut app.store;
@@ -352,16 +358,45 @@ fn reload(ui: &AppWindow, app: &mut App) {
     // Any filter the user picks wins over a hero still waiting for its list.
     app.store.wanted_hero = None;
     app.store.generation += 1;
-    app.store.page = 0;
-    // The view stays: the grid reports it again whenever it moves.
     app.store.summaries.clear();
+    app.store.lists.retain(|_, l| l.since.elapsed() < LIST_LIFE);
     show_filters(ui, app);
     ui.set_store_cards(ModelRc::default());
     ui.set_store_sections(ModelRc::default());
     ui.set_store_total(0);
     ui.set_store_progress("…".into());
     ui.set_store_ended(false);
-    fetch(ui, app);
+    let Some(list) = app.store.lists.get(&app.store.list_key()) else {
+        return fetch(ui, app);
+    };
+    let found = list.found.clone();
+    // A request for the list just left no longer counts.
+    ui.set_store_loading(false);
+    ui.set_store_error("".into());
+    // The grid goes back to the top, and reports its view if that moves it.
+    let (from, to) = app.store.view;
+    app.store.view = (0, to.saturating_sub(from));
+    show_more(ui, app, found);
+}
+
+/// Put `new` mods of the current list on the counter.
+fn show_more(ui: &AppWindow, app: &mut App, mut new: Vec<ModSummary>) {
+    if app.store.hide_installed {
+        let installed = installed_ids(app);
+        new.retain(|s| !installed.contains(&s.id));
+    }
+    app.store.summaries.extend(new);
+    if let Some(list) = app.store.lists.get(&app.store.list_key()) {
+        ui.set_store_total(list.total.min(i32::MAX as u64) as i32);
+        ui.set_store_ended(list.ended);
+    }
+    show_cards(ui, app);
+    show_thumbs(ui, app);
+    // Every mod of the page is installed and hidden: the grid
+    // asks for more only once it holds a card.
+    if app.store.summaries.is_empty() && !ui.get_store_ended() {
+        fetch(ui, app);
+    }
 }
 
 /// Append the next batch of results.
@@ -370,26 +405,22 @@ fn fetch(ui: &AppWindow, app: &mut App) {
     ui.set_store_loading(true);
     ui.set_store_error("".into());
 
-    let s = &app.store;
-    let query = s.query.clone();
-    let page = s.page + 1;
-    let audio = s.audio;
-    let sort = match s.sort {
-        1 => Sort::Latest,
-        2 => Sort::Updated,
-        _ => Sort::Popular,
-    };
-    let category = match (s.hero, s.skins_id == Some(s.category)) {
-        (h, true) if h > 0 => s.heroes.get(h - 1).map(|(id, _)| *id),
-        _ => (s.category != 0).then_some(s.category),
-    };
+    let key = app.store.list_key();
+    let page = app.store.lists.get(&key).map_or(0, |l| l.page) + 1;
     let weak = ui.as_weak();
 
     std::thread::spawn(move || {
+        let (query, sort, category, audio) = &key;
+        let (category, audio) = (*category, *audio);
+        let sort = match sort {
+            1 => Sort::Latest,
+            2 => Sort::Updated,
+            _ => Sort::Popular,
+        };
         let result = if query.is_empty() {
             gamebanana::list(page, sort, category, audio)
         } else {
-            gamebanana::search(&query, page, sort, category, audio)
+            gamebanana::search(query, page, sort, category, audio)
         };
         on_ui(&weak, move |ui, app| {
             if app.store.generation != generation {
@@ -398,31 +429,17 @@ fn fetch(ui: &AppWindow, app: &mut App) {
             ui.set_store_loading(false);
             match result {
                 Ok((found, total)) => {
-                    ui.set_store_total(total.min(i32::MAX as u64) as i32);
-                    let ended = found.is_empty();
-                    // Popularity shifts between pages: skip what we have.
-                    let mut have: HashSet<u64> = app.store.summaries.iter().map(|s| s.id).collect();
-                    if app.store.hide_installed {
-                        have.extend(installed_ids(app));
-                    }
-                    let new: Vec<ModSummary> = found
-                        .into_iter()
-                        .filter(|s| !have.contains(&s.id))
-                        .collect();
-                    ui.set_store_ended(ended || new.is_empty() && !app.store.hide_installed);
-                    app.store.page = page;
-                    app.store.summaries.extend(new);
-                    show_cards(ui, app);
-                    show_thumbs(ui, app);
-                    // Every mod of the page is installed and hidden: the grid
-                    // asks for more only once it holds a card.
-                    if app.store.summaries.is_empty() && !ui.get_store_ended() {
-                        fetch(ui, app);
-                    }
+                    let list = app.store.lists.entry(key).or_insert_with(List::new);
+                    let new = list.add(found, total);
+                    show_more(ui, app, new);
                 }
                 Err(e) => {
                     // Stop asking until "Retry" or the filters change.
                     ui.set_store_ended(true);
+                    // No page at all: no count is coming.
+                    if page == 1 {
+                        ui.set_store_progress("".into());
+                    }
                     crate::log::line(&format!("store: GameBanana: {e}"));
                     ui.set_store_error("offline".into());
                 }
@@ -512,7 +529,7 @@ pub(super) fn installed_ids(app: &App) -> HashSet<u64> {
 }
 
 /// Rebuild the card model, keeping thumbnails already loaded.
-pub(super) fn show_cards(ui: &AppWindow, app: &App) {
+pub(crate) fn show_cards(ui: &AppWindow, app: &App) {
     let installed = installed_ids(app);
     let old = ui.get_store_cards();
     let now = std::time::SystemTime::now()
@@ -563,6 +580,7 @@ pub(super) fn show_cards(ui: &AppWindow, app: &App) {
             .into(),
             stat_downloads: s.downloads > 0,
             installed: installed.contains(&s.id),
+            update: installed.contains(&s.id) && app.store.updates.contains_key(&s.id),
             audio: s.id >= gamebanana::SOUND_BASE,
             kind: if s.id >= gamebanana::SOUND_BASE {
                 "audio"

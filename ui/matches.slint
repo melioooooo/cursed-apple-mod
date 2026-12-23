@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Hit, PageTitle, Rooms, SectionLabel, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Hit, PageTitle, SectionLabel, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
 
 export struct GameRow {
     hero: string,
@@ -43,6 +43,22 @@ export struct GameFinding {
 export struct GameStat {
     code: string,
     value: string,
+}
+
+export struct GameKiller {
+    face: image,
+    name: string,
+    count: int,
+}
+
+/// One hero over all the games: averages per game.
+export struct GameHero {
+    name: string,
+    face: image,
+    games: int,
+    // -1: no game with a result
+    win-rate: int,
+    kda: string,
 }
 
 export struct GameTotals {
@@ -187,6 +203,44 @@ component GameLine inherits Rectangle {
     }
 }
 
+component HeroCell inherits Rectangle {
+    in property <GameHero> hero;
+    height: 62px;
+    accessible-role: text;
+    accessible-label: root.hero.name + ", " + words.text + ", " + @tr("Average kills / deaths / assists") + " " + root.hero.kda;
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        if root.hero.face.width > 0: Face { source: root.hero.face; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Text {
+                accessible-role: none;
+                text: root.hero.name.to-uppercase();
+                color: Theme.cream;
+                font-size: Theme.text-body;
+                font-weight: 900;
+                font-family: Theme.font-family;
+                overflow: elide;
+            }
+            words := Line {
+                accessible-role: none;
+                wrap: no-wrap;
+                overflow: elide;
+                font-size: Theme.text-label;
+                text: @tr("{n} game" | "{n} games" % root.hero.games) + (root.hero.win-rate < 0 ? "" : ", " + @tr("{} % won", root.hero.win-rate));
+            }
+            Line {
+                accessible-role: none;
+                wrap: no-wrap;
+                overflow: elide;
+                font-size: Theme.text-label;
+                text: root.hero.kda;
+            }
+        }
+    }
+}
+
 component StatTile inherits VerticalLayout {
     in property <GameStat> stat;
     alignment: start;
@@ -325,11 +379,15 @@ component Legend inherits HorizontalLayout {
 export component GamesPage inherits Rectangle {
     in property <[GameRow]> games;
     in property <GameTotals> totals;
+    in property <[GameHero]> heroes;
     in-out property <bool> open: false;
     in property <GameRow> game;
     in property <[GameStat]> stats;
     in property <[GameBar]> bars;
     in property <[GameBuy]> buys;
+    in property <[GameKiller]> killers;
+    // The list is rebuilt on Back: where it was scrolled to.
+    property <length> list-y;
     in property <[GameFinding]> findings;
     in property <bool> syncing;
     in property <int> synced: -1;
@@ -366,13 +424,22 @@ export component GamesPage inherits Rectangle {
             text: root.totals.win-rate < 0 ? @tr("Games kept: {}", root.totals.games)
                 : @tr("Games kept: {0}. You won {1} %.", root.totals.games, root.totals.win-rate);
         }
-        if root.games.length == 0: Rooms { most: 2; }
+        // The most played, as many as fit on a row; a short window keeps the list.
+        if root.heroes.length > 0 && root.height >= 560px: Rectangle {
+            height: 62px;
+            property <length> cell: 180px + Theme.space-l;
+            for i in min(root.heroes.length, max(1, floor((root.inner + Theme.space-l) / self.cell))): HeroCell {
+                x: i * parent.cell;
+                width: 180px;
+                hero: root.heroes[i];
+            }
+        }
         if root.games.length == 0: Line {
-            horizontal-alignment: center;
             font-size: Theme.text-lede;
             text: @tr("No game yet. In Deadlock, open your match history and look at a recent match.");
         }
         if root.games.length > 0: SmoothFlick {
+            content-y <=> root.list-y;
             x: Theme.space-xl - 4px;
             width: root.inner + 8px;
             bleed: 4px;
@@ -450,6 +517,39 @@ export component GamesPage inherits Rectangle {
                 Legend { color: Theme.lamp; text: @tr("You"); }
                 Legend { color: Theme.cream; thick: 3px; text: @tr("Average of the other players"); }
                 Legend { color: Theme.ember; text: @tr("Your deaths"); }
+            }
+            if root.killers.length > 0: SectionLabel { text: @tr("Killed by"); }
+            if root.killers.length > 0: foes := Rectangle {
+                property <int> cols: max(1, floor(self.width / 210px));
+                property <length> cell: self.width / self.cols;
+                height: ceil(root.killers.length / self.cols) * 60px;
+                for killer[i] in root.killers: HorizontalLayout {
+                    x: mod(i, foes.cols) * foes.cell;
+                    y: floor(i / foes.cols) * 60px;
+                    width: foes.cell - Theme.space-m;
+                    height: 50px;
+                    spacing: Theme.space-m;
+                    if killer.face.width > 0: Face { source: killer.face; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: killer.name;
+                            color: Theme.cream;
+                            font-size: Theme.text-body;
+                            font-weight: 700;
+                            font-family: Theme.font-family;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: "× " + killer.count;
+                            color: Theme.lamp;
+                            font-size: Theme.text-label;
+                            font-family: Theme.font-family;
+                        }
+                    }
+                }
             }
             if root.buys.length > 0: SectionLabel { text: @tr("What you bought"); }
             if root.buys.length > 0: shop := Rectangle {

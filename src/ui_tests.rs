@@ -164,10 +164,12 @@ fn trash_rows() -> ModelRc<TrashRow> {
         TrashRow {
             id: "a".into(),
             name: "Alpha".into(),
+            days: 5,
         },
         TrashRow {
             id: "b".into(),
             name: "Beta".into(),
+            days: 5,
         },
     ]))
 }
@@ -671,6 +673,7 @@ fn no_focus_ring_is_cut_by_a_clipping_parent() {
     // button, the update list, the first launch.
     ui.set_page(2);
     ui.set_downloads(ModelRc::new(VecModel::from(vec![DownloadRow {
+        id: 1,
         name: "Mod 1".into(),
         done: 0.4,
         error: "".into(),
@@ -826,6 +829,7 @@ fn every_control_has_a_name() {
         name: "Cat".into(),
     }])));
     ui.set_downloads(ModelRc::new(VecModel::from(vec![DownloadRow {
+        id: 1,
         name: "Mod".into(),
         done: 0.5,
         error: "".into(),
@@ -1472,11 +1476,13 @@ fn store(ui: &AppWindow) {
     )));
     ui.set_downloads(ModelRc::new(VecModel::from(vec![
         DownloadRow {
+            id: 1,
             name: "Mod 1".into(),
             done: 0.4,
             error: "".into(),
         },
         DownloadRow {
+            id: 2,
             name: "Mod 2".into(),
             done: 0.0,
             error: "failed".into(),
@@ -1828,4 +1834,50 @@ fn an_installed_mod_sheet_checks_its_own_updates() {
         .match_accessible_label("Check Alpha for updates")
         .find_all();
     assert!(checks.is_empty());
+}
+
+#[test]
+fn a_new_store_list_starts_at_its_top_but_a_longer_one_does_not_move() {
+    let list = |from: i32| {
+        std::rc::Rc::new(VecModel::from(
+            (0..120)
+                .map(|i| StoreCard {
+                    id: from + i,
+                    name: format!("Mod {}", from + i).into(),
+                    slot: i,
+                    ..Default::default()
+                })
+                .collect::<Vec<_>>(),
+        ))
+    };
+    let ui = window();
+    ui.set_page(2);
+    let first = list(0);
+    ui.set_store_cards(first.clone().into());
+    settle();
+    mock_elapsed_time(1000);
+    let top = by_label(&ui, "Mod 0").absolute_position().y;
+    ui.window().dispatch_event(WindowEvent::PointerScrolled {
+        position: slint::LogicalPosition::new(700.0, 500.0),
+        delta_x: 0.0,
+        delta_y: -100.0,
+    });
+    // The wheel glides, a step per tick.
+    for _ in 0..60 {
+        mock_elapsed_time(16);
+    }
+    let down = by_label(&ui, "Mod 0").absolute_position().y;
+    assert!(down < top - 90.0, "scrolled: {top} -> {down}");
+    first.push(StoreCard {
+        id: 120,
+        slot: 120,
+        ..Default::default()
+    });
+    settle();
+    mock_elapsed_time(1000);
+    assert_eq!(by_label(&ui, "Mod 0").absolute_position().y, down);
+    ui.set_store_cards(list(500).into());
+    settle();
+    mock_elapsed_time(1000);
+    assert_eq!(by_label(&ui, "Mod 500").absolute_position().y, top);
 }

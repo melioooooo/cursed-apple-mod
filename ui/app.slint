@@ -7,12 +7,12 @@ import { Palette } from "std-widgets.slint";
 export { Labels } from "widgets.slint";
 export { Motion } from "theme.slint";
 export { Focus } from "widgets.slint";
-import { ActionButton, Focus, Hit, Message, Modal, Panel, Reveal, Scroller, SmoothFlick, Tilt, Trap } from "widgets.slint";
+import { ActionButton, Focus, Hit, Message, Modal, Panel, Reveal, Scroller, ProfileField, SmoothFlick, Tilt, Trap } from "widgets.slint";
 import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slint";
 import { StorePage, StoreCard, StoreSection, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
 import { SharePage, SharePreview } from "share.slint";
-import { GamesPage, GameRow, GameBar, GameBuy, GameFinding, GameStat, GameTotals } from "matches.slint";
+import { GamesPage, GameRow, GameBar, GameBuy, GameKiller, GameFinding, GameStat, GameHero, GameTotals } from "matches.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
 import { ModSheet } from "sheet.slint";
@@ -68,55 +68,13 @@ component ProfileMenuRow inherits Rectangle {
     }
 }
 
-component ProfileField inherits Rectangle {
-    in-out property <string> text;
-    in property <string> placeholder;
-    callback accepted(string);
-
-    height: 36px;
-    background: Theme.ash;
-    border-width: field.has-focus ? 2px : 1px;
-    border-color: field.has-focus ? Theme.lamp : Theme.smoke;
-    if root.text == "": Text {
-        accessible-role: none;
-        x: 12px;
-        height: parent.height;
-        text: root.placeholder;
-        color: Theme.mute;
-        font-size: Theme.text-body;
-        font-family: Theme.font-family;
-        vertical-alignment: center;
-    }
-    field := TextInput {
-        accessible-label: root.placeholder;
-        x: 12px;
-        width: parent.width - 24px;
-        height: parent.height;
-        text <=> root.text;
-        color: Theme.cream;
-        font-size: Theme.text-body;
-        font-family: Theme.font-family;
-        single-line: true;
-        vertical-alignment: center;
-        selection-background-color: Theme.lamp;
-        selection-foreground-color: Theme.black;
-        accepted => { root.accepted(field.text); }
-    }
-    init => { field.focus(); }
-    property <int> probe: Focus.probe;
-    changed probe => {
-        if (field.has-focus) {
-            Focus.holder = 0;
-        }
-    }
-}
-
 /// The profile menu, above the sidebar's profile selector.
 component ProfileMenu inherits Rectangle {
     in property <[string]> names;
     in property <int> current;
     in-out property <string> input;
     in property <int> mode: 0;
+    in property <length> list-max;
     callback pick(int);
     callback create(string);
     callback rename(string);
@@ -150,12 +108,21 @@ component ProfileMenu inherits Rectangle {
             spacing: Theme.space-xs;
             if root.mode == 0: VerticalLayout {
                 spacing: Theme.space-xs;
-                for name[i] in root.names: ProfileMenuRow {
-                    label: name;
-                    current: i == root.current;
-                    index: i;
-                    count: root.names.length + 3;
-                    clicked => { root.pick(i); }
+                SmoothFlick {
+                    // 4 px around the rows for their focus ring.
+                    bleed: 4px;
+                    height: min(root.list-max, names-list.preferred-height + 8px);
+                    content-height: names-list.preferred-height + 8px;
+                    names-list := VerticalLayout {
+                        spacing: Theme.space-xs;
+                        for name[i] in root.names: ProfileMenuRow {
+                            label: name;
+                            current: i == root.current;
+                            index: i;
+                            count: root.names.length + 3;
+                            clicked => { root.pick(i); }
+                        }
+                    }
                 }
                 Rectangle { height: 1px; background: Theme.smoke; }
                 ProfileMenuRow {
@@ -250,6 +217,7 @@ export component AppWindow inherits Window {
     in-out property <image> brand-wordmark;
 
     in-out property <int> home-state: 0;
+    in property <bool> home-mods-off;
     in-out property <int> home-mod-count: 0;
     in-out property <string> home-fps-name;
     in-out property <[ProblemRow]> home-problems;
@@ -376,6 +344,8 @@ export component AppWindow inherits Window {
     in-out property <int> mod-total;
     in-out property <bool> has-game: true;
     in-out property <string> custom-text: "";
+    in-out property <string> custom-ignored: "";
+    in-out property <bool> cfg-unread: false;
     in-out property <bool> cfg-applied: false;
     in-out property <[CfgStop]> cfg-stops;
     in-out property <[CfgPart]> cfg-parts;
@@ -391,11 +361,10 @@ export component AppWindow inherits Window {
     in-out property <string> game-path: "";
     in-out property <string> game-hint: "";
     in-out property <string> language: "system";
-    in-out property <string> data-path: "";
-    in-out property <string> cache-path: "";
     in-out property <bool> notice-error: false;
     in-out property <string> notice-code: "";
     in-out property <string> notice-arg: "";
+    in-out property <string> notice-other: "";
     // 0 none, 1 Undo, 2 Open page.
     in-out property <int> notice-action: 0;
     callback notice-act();
@@ -411,6 +380,7 @@ export component AppWindow inherits Window {
         : code == "installed" ? @tr("{} installed", arg)
         : code == "shared" ? @tr("{n} mod shared" | "{n} mods shared" % arg.to-float())
         : code == "imported" ? @tr("Imported {}", arg)
+        : code == "swapped" ? @tr("“{}” is on, “{}” is off", arg, root.notice-other)
         : code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
         : code == "import-cancelled" ? @tr("Import cancelled: {n} downloaded mod kept" | "Import cancelled: {n} downloaded mods kept" % arg.to-float())
         : code == "updates-unchecked" ? @tr("Could not check your mods for updates. Are you online?")
@@ -449,6 +419,7 @@ export component AppWindow inherits Window {
         : code == "share-too-many-mods" ? @tr("This .cursed file lists more than 200 mods.")
         : code == "share-too-many-files" ? @tr("This .cursed file lists a mod with too many files.")
         : code == "share-too-new" ? @tr("This .cursed file comes from a newer version of the app. Update it first.")
+        : code == "import-waiting" ? @tr("Mods added as a new profile, but Deadlock is running. Close it, then pick that profile. For the FPS settings, load the file again.")
         : code == "import-problems" ? @tr("Some steps failed. Details are in the log.")
         : code == "dmm-taken" ? @tr("Took over {n} mod from Deadlock Mod Manager." | "Took over {n} mods from Deadlock Mod Manager." % arg.to-float())
         : code == "dmm-count" ? @tr("{n} mod taken over." | "{n} mods taken over." % arg.to-float())
@@ -470,6 +441,8 @@ export component AppWindow inherits Window {
     in-out property <string> game-build: "";
     callback start-update();
     callback open-log();
+    callback open-mods-folder();
+    callback open-data-folder();
 
     in-out property <bool> first-run: false;
     in-out property <int> onboarding-start: 0;
@@ -498,6 +471,8 @@ export component AppWindow inherits Window {
     in-out property <bool> share-preview-open: false;
     in-out property <[string]> share-preview-names;
     in-out property <bool> share-preview-has-fps: false;
+    in-out property <int> share-preview-download;
+    in-out property <int> share-preview-installed;
     in-out property <bool> share-preview-fps: false;
 
     in-out property <[StoreCard]> store-cards;
@@ -538,6 +513,8 @@ export component AppWindow inherits Window {
     in-out property <string> detail-text;
     in-out property <[image]> detail-images;
     in-out property <[FileRow]> detail-files;
+    // Size of the ticked files.
+    in-out property <float> detail-picked-kb;
     in-out property <bool> detail-installed;
     in-out property <bool> detail-loading;
     in-out property <bool> detail-offline;
@@ -555,6 +532,8 @@ export component AppWindow inherits Window {
     in-out property <string> detail-mod;
     in-out property <bool> detail-enabled;
     in-out property <string> detail-kind;
+    in-out property <string> detail-mod-name;
+    callback rename-mod(string, string);
     in-out property <image> sheet-backdrop;
     in-out property <length> sheet-backdrop-width;
     callback store-web();
@@ -584,7 +563,7 @@ export component AppWindow inherits Window {
     callback store-close-detail();
     callback store-toggle-file(int);
     callback store-install();
-    callback store-cancel(string);
+    callback store-cancel(int);
 
     callback share-export();
     callback share-import();
@@ -602,11 +581,13 @@ export component AppWindow inherits Window {
     // My games
     in property <[GameRow]> games;
     in property <GameTotals> games-totals;
+    in property <[GameHero]> games-heroes;
     in-out property <bool> game-open: false;
     in property <GameRow> game;
     in property <[GameStat]> game-stats;
     in property <[GameBar]> game-bars;
     in property <[GameBuy]> game-buys;
+    in property <[GameKiller]> game-killers;
     in property <[GameFinding]> game-findings;
     // A sync asked for by the player, and what it found (-1: none asked).
     in property <bool> games-syncing: false;
@@ -777,6 +758,7 @@ export component AppWindow inherits Window {
             spacing: Theme.space-s;
             if root.page == 0: Reveal { HomePage {
                 state: root.home-state;
+                mods-off: root.home-mods-off;
                 running: root.game-running;
                 mod-count: root.home-mod-count;
                 profile-name: root.profile >= 0 && root.profile < root.profile-names.length ? root.profile-names[root.profile] : "";
@@ -793,6 +775,7 @@ export component AppWindow inherits Window {
                 open(id) => { root.open-mod(id); }
                 play(force) => { root.play(force); }
                 repair => { root.repair(); }
+                play-vanilla => { root.play-vanilla(); }
                 go(i) => { root.page = i; }
                 update-all => { root.update-all(); }
             } }
@@ -816,7 +799,6 @@ export component AppWindow inherits Window {
                 error: root.store-error;
                 progress: root.store-progress;
                 retry => { root.store-retry(); }
-                downloads: root.downloads;
                 query <=> root.store-query;
                 focus-search: root.search-focus-token;
                 search(q) => { root.store-search(q); }
@@ -826,7 +808,6 @@ export component AppWindow inherits Window {
                 load-more => { root.store-load-more(); }
                 view(from, to, cols) => { root.store-view(from, to, cols); }
                 open(id) => { root.store-open(id); }
-                cancel(name) => { root.store-cancel(name); }
             } }
 
             if root.page == 1: Reveal { LibraryPage {
@@ -876,6 +857,8 @@ export component AppWindow inherits Window {
                 count: root.cfg-count;
                 loading: root.cfg-loading;
                 custom-text <=> root.custom-text;
+                custom-ignored: root.custom-ignored;
+                unread: root.cfg-unread;
                 applied: root.cfg-applied;
                 select(id) => { root.cfg-select(id); }
                 apply-focus => { root.cfg-apply-focus(); }
@@ -905,11 +888,13 @@ export component AppWindow inherits Window {
             if root.page == 6: Reveal { GamesPage {
                 games: root.games;
                 totals: root.games-totals;
+                heroes: root.games-heroes;
                 open <=> root.game-open;
                 game: root.game;
                 stats: root.game-stats;
                 bars: root.game-bars;
                 buys: root.game-buys;
+                killers: root.game-killers;
                 findings: root.game-findings;
                 pick(i) => { root.open-game(i); }
                 syncing: root.games-syncing;
@@ -920,8 +905,9 @@ export component AppWindow inherits Window {
             if root.page == 5: Reveal { SettingsPage {
                 game-path <=> root.game-path;
                 language: root.language;
-                data-path: root.data-path;
-                cache-path: root.cache-path;
+                has-game: root.has-game;
+                open-mods-folder => { root.open-mods-folder(); }
+                open-data-folder => { root.open-data-folder(); }
                 version: root.version;
                 game-build: root.game-build;
                 open-log => { root.open-log(); }
@@ -978,6 +964,7 @@ export component AppWindow inherits Window {
         x: 16px;
         y: max(12px, root.height - self.height - 176px);
         names: root.profile-names;
+        list-max: root.height - 160px;
         current: root.profile;
         input <=> root.profile-input;
         mode: root.profile-mode;
@@ -1041,6 +1028,11 @@ export component AppWindow inherits Window {
                 }
             }
         }
+        // The window's own bar is under this panel.
+        if root.notice-error && root.notice-text != "": Message {
+            text: root.notice-text;
+            tone: Theme.ember;
+        }
         if root.trash.length == 0: Text {
             text: @tr("Trash is empty.");
             color: Theme.mute;
@@ -1068,6 +1060,13 @@ export component AppWindow inherits Window {
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                             overflow: elide;
+                        }
+                        Text {
+                            text: @tr("{n} day left" | "{n} days left" % row.days);
+                            color: Theme.mute;
+                            font-size: Theme.text-label;
+                            font-family: Theme.font-family;
+                            vertical-alignment: center;
                         }
                         ActionButton {
                             y: (parent.height - self.height) / 2;
@@ -1098,7 +1097,8 @@ export component AppWindow inherits Window {
         height: root.height;
         backdrop: root.sheet-backdrop;
         backdrop-width: root.sheet-backdrop-width;
-        name: root.detail-name;
+        // An installed mod goes by the player's name for it.
+        name: root.detail-mod != "" && root.detail-mod-name != "" ? root.detail-mod-name : root.detail-name;
         author: root.detail-author;
         hidden-by: root.detail-hidden-by;
         notice: root.notice-text;
@@ -1108,6 +1108,7 @@ export component AppWindow inherits Window {
         images: root.detail-images;
         big: root.detail-big;
         files: root.detail-files;
+        picked-kb: root.detail-picked-kb;
         installed: root.detail-installed;
         updatable: root.detail-updatable;
         check: root.detail-check;
@@ -1135,6 +1136,7 @@ export component AppWindow inherits Window {
         toggle => { root.toggle(root.detail-mod); }
         trash => { root.remove(root.detail-mod); }
         set-kind(k) => { root.set-kind(root.detail-mod, k); }
+        rename(n) => { root.rename-mod(root.detail-mod, n); }
         web => { root.store-web(); }
         check-update => { root.check-mod-update(root.detail-mod); }
     }
@@ -1143,11 +1145,12 @@ export component AppWindow inherits Window {
         // Bottom right, above the notice bars that are showing.
         // The real height of the bars (a long message wraps), with the layout's gap.
         property <length> lift: (game-bar.height > 0 ? game-bar.height + Theme.space-s : 0px) + (notice-bar.height > 0 ? notice-bar.height + Theme.space-s : 0px);
-        x: root.width - self.width - Theme.space-xl;
+        // Left over a mod sheet, whose buttons are on the right.
+        x: root.detail-open ? Theme.space-xl : root.width - self.width - Theme.space-xl;
         y: max(Theme.space-m, root.height - self.height - Theme.space-xl - self.lift);
         animate y { duration: Theme.base; easing: Theme.ease; }
         rows: root.downloads;
-        cancel(name) => { root.store-cancel(name); }
+        cancel(id) => { root.store-cancel(id); }
     }
 
     if root.whats-new != "": Modal {
@@ -1253,6 +1256,8 @@ export component AppWindow inherits Window {
         height: root.height;
         names: root.share-preview-names;
         has-fps: root.share-preview-has-fps;
+        download: root.share-preview-download;
+        installed: root.share-preview-installed;
         fps-on <=> root.share-preview-fps;
         confirm => {
             root.share-preview-confirm();

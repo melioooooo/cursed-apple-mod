@@ -84,25 +84,10 @@ fn start_download_inner(
         None => {}
     }
     app.store.active_downloads += 1;
-    let key = profile.summary.name.clone();
-    match app
-        .store
-        .downloads
-        .iter_mut()
-        .find(|d| d.name == key.as_str())
-    {
-        Some(row) => {
-            row.done = 0.0;
-            row.error = "".into();
-        }
-        None => app.store.downloads.push(DownloadRow {
-            name: key.as_str().into(),
-            done: 0.0,
-            error: "".into(),
-        }),
-    }
+    let id = profile.summary.id;
+    add_row(app, &profile);
     let cancel = Arc::new(AtomicBool::new(false));
-    app.store.cancels.insert(key.clone(), cancel.clone());
+    app.store.cancels.insert(id, cancel.clone());
     show_downloads(ui, app);
 
     // One folder per attempt: a cancelled run still cleaning up must not
@@ -125,14 +110,8 @@ fn start_download_inner(
                 return true;
             }
             last = percent;
-            let key = key.clone();
             on_ui(&weak, move |ui, app| {
-                if let Some(row) = app
-                    .store
-                    .downloads
-                    .iter_mut()
-                    .find(|d| d.name == key.as_str())
-                {
+                if let Some(row) = app.store.downloads.iter_mut().find(|d| d.id == id as i32) {
                     row.done = done;
                 }
                 show_downloads(ui, app);
@@ -149,27 +128,22 @@ fn start_download_inner(
                 pump_queue(ui, app);
                 return;
             }
-            app.store.cancels.remove(&key);
+            app.store.cancels.remove(&id);
             // The library moves the VPKs out of `work`: clean up only after.
             let outcome =
                 result.and_then(|prepared| add_to_library(app, &profile, &files, prepared));
             let _ = fs::remove_dir_all(&work);
             match outcome {
                 Ok(()) => {
-                    app.store.downloads.retain(|d| d.name != key.as_str());
+                    app.store.downloads.retain(|d| d.id != id as i32);
                     // The open sheet of this mod: its files are now the newest.
                     if ui.get_detail_mod() == format!("gb-{}", profile.summary.id).as_str() {
                         ui.set_detail_check("current".into());
                     }
                 }
                 Err(e) => {
-                    crate::log::line(&format!("download failed: {key}: {e}"));
-                    if let Some(row) = app
-                        .store
-                        .downloads
-                        .iter_mut()
-                        .find(|d| d.name == key.as_str())
-                    {
+                    crate::log::line(&format!("download failed: {}: {e}", profile.summary.name));
+                    if let Some(row) = app.store.downloads.iter_mut().find(|d| d.id == id as i32) {
                         row.error = crate::failure_code(&e).into();
                     }
                 }
@@ -195,7 +169,9 @@ fn show_state(ui: &AppWindow, app: &App, id: u64) {
         .is_some_and(|p| p.summary.id == id)
     {
         ui.set_detail_installed(installed_ids(app).contains(&id));
-        ui.set_detail_updatable(app.store.updates.contains_key(&id));
+        ui.set_detail_updatable(
+            installed_ids(app).contains(&id) && app.store.updates.contains_key(&id),
+        );
     }
 }
 
@@ -218,24 +194,48 @@ fn pump_queue_inner(ui: &AppWindow, app: &mut App, closed_checked: bool) {
         return;
     }
     if let Some((profile, files)) = app.store.queue.pop_front() {
-        let name = profile.summary.name.clone();
+        let id = profile.summary.id;
         let started = start_download_inner(ui, app, profile, files, closed_checked);
         // Refused before starting (game running, no game): clear the rest of
         // the queue and the 0 % rows made for it, nothing will run them.
         if !started {
-            let mut names = vec![name];
-            names.extend(app.store.queue.iter().map(|(p, _)| p.summary.name.clone()));
+            let mut ids = vec![id];
+            ids.extend(app.store.queue.iter().map(|(p, _)| p.summary.id));
             app.store.queue.clear();
             app.store
                 .downloads
-                .retain(|d| !names.iter().any(|name| name == d.name.as_str()));
+                .retain(|d| !ids.iter().any(|id| d.id == *id as i32));
             show_downloads(ui, app);
         }
     }
 }
 
+/// The 0 % row of `profile`, a failed one starting over.
+fn add_row(app: &mut App, profile: &ModProfile) {
+    let row = DownloadRow {
+        id: profile.summary.id as i32,
+        name: profile.summary.name.as_str().into(),
+        done: 0.0,
+        error: "".into(),
+    };
+    match app.store.downloads.iter_mut().find(|d| d.id == row.id) {
+        Some(old) => *old = row,
+        None => app.store.downloads.push(row),
+    }
+}
+
+/// A mod was deleted: stop its update, or it would come back.
+pub fn forget(ui: &AppWindow, app: &mut App, mod_id: u64) {
+    app.store.cancel(mod_id);
+    show_downloads(ui, app);
+    show_cards(ui, app);
+}
+
 /// Update one installed mod whose new file is known (single-file mod page).
 pub fn update_one(ui: &AppWindow, app: &mut App, mod_id: u64) {
+    if app.store.busy(mod_id) {
+        return;
+    }
     let Some((profile, need)) = app.store.updates.get(&mod_id).cloned() else {
         return;
     };
@@ -274,29 +274,8 @@ pub fn update_all(ui: &AppWindow, app: &mut App) {
         let UpdateNeed::Auto(file) = need else {
             continue;
         };
-        let queued = app.store.queue.iter().any(|(p, _)| p.summary.id == mod_id);
-        let running = app
-            .store
-            .cancels
-            .contains_key(profile.summary.name.as_str());
-        if !queued && !running {
-            let key = profile.summary.name.clone();
-            match app
-                .store
-                .downloads
-                .iter_mut()
-                .find(|d| d.name == key.as_str())
-            {
-                Some(row) => {
-                    row.done = 0.0;
-                    row.error = "".into();
-                }
-                None => app.store.downloads.push(DownloadRow {
-                    name: key.as_str().into(),
-                    done: 0.0,
-                    error: "".into(),
-                }),
-            }
+        if !app.store.busy(mod_id) {
+            add_row(app, &profile);
             app.store.queue.push_back((profile, vec![file]));
         }
     }
@@ -399,12 +378,15 @@ fn add_to_library(
             p.vpks,
         )
         .map_err(|e| e.to_string())?;
+    // Left from a copy deleted before: this one has the newest files.
+    app.store.updates.remove(&profile.summary.id);
     let picture = profile.images.first().cloned().unwrap_or_default();
     let _ = app.lib.set_image(&id, picture, profile.summary.sensitive);
-    if let Err(e) = app.lib.set_enabled(&id, true, &game) {
-        app.say_error("enable-failed", e.to_string());
-    } else {
-        app.say_code("installed", profile.summary.name.clone());
+    let name = profile.summary.name.clone();
+    match app.lib.set_enabled(&id, true, &game) {
+        Err(e) => app.say_error("enable-failed", e.to_string()),
+        Ok(off) if !off.is_empty() => app.say_swapped(name, &off),
+        Ok(_) => app.say_code("installed", name),
     }
     Ok(())
 }
@@ -420,7 +402,7 @@ pub(super) fn show_downloads(ui: &AppWindow, app: &App) {
             app.store
                 .downloads
                 .iter()
-                .find(|d| d.name == p.summary.name.as_str())
+                .find(|d| d.id == p.summary.id as i32)
         })
         .filter(|d| d.error.is_empty())
         .map_or(-1.0, |d| d.done);
@@ -540,6 +522,7 @@ fn run_check_updates(ui: &AppWindow, app: &mut App, manual: bool) {
             let old = std::mem::take(&mut app.store.updates);
             app.store.updates = merge_updates(old, updates, &failed);
             crate::refresh_library(ui, app);
+            show_cards(ui, app);
             if any {
                 ui.set_updates_open(true);
             }
@@ -597,6 +580,7 @@ pub fn check_one(ui: &AppWindow, app: &mut App, id: &str) {
                 "current"
             };
             crate::refresh_library(ui, app);
+            show_cards(ui, app);
             if ui.get_detail_mod() == shown.as_str() {
                 ui.set_detail_check(state.into());
                 let update = app.store.updates.get(&mod_id);

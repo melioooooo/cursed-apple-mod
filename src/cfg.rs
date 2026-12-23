@@ -313,6 +313,29 @@ pub fn entries(state: &CfgState) -> Vec<(String, String)> {
     out
 }
 
+/// Custom lines that `entries` leaves out, comments aside.
+pub fn ignored(lines: &[String]) -> Vec<&str> {
+    lines
+        .iter()
+        .map(|line| line.trim())
+        .filter(|line| !line.is_empty() && !line.starts_with("//"))
+        .filter(|line| custom_pair(line).is_none())
+        .collect()
+}
+
+/// The player's lines, then a friend's for the settings the player's do not set.
+pub fn merge_custom(mine: &[String], theirs: &[String]) -> Vec<String> {
+    let set: Vec<String> = mine
+        .iter()
+        .filter_map(|line| custom_pair(line))
+        .map(|(name, _)| name)
+        .collect();
+    let added = theirs
+        .iter()
+        .filter(|line| custom_pair(line).is_some_and(|(name, _)| !set.contains(&name)));
+    mine.iter().chain(added).cloned().collect()
+}
+
 /// One `name value` or `"name" "value"` custom line, only when both parts are
 /// plain enough to write safely into `gameinfo.gi`. Quotes around anything
 /// else, braces and newlines are refused.
@@ -510,6 +533,22 @@ mod tests {
         assert!(e.iter().any(|(n, v)| n == "r_grass_quality" && v == "0"));
         assert_eq!(e.iter().filter(|(n, _)| n == "r_grass_quality").count(), 1);
         assert!(!e.iter().any(|(n, _)| n == "r_citadel_antialiasing"));
+    }
+
+    #[test]
+    fn ignored_lines_are_the_unwritable_ones() {
+        let lines = ["fps_max=240", "fps_max 240", "// note", ""].map(String::from);
+        assert_eq!(ignored(&lines), ["fps_max=240"]);
+    }
+
+    #[test]
+    fn merge_custom_keeps_mine_and_adds_new_names() {
+        let mine = ["fps_max 240", "// mine"].map(String::from);
+        let theirs = ["fps_max 60", "\"r_shadows\" \"0\"", "bad=1"].map(String::from);
+        assert_eq!(
+            merge_custom(&mine, &theirs),
+            ["fps_max 240", "// mine", "\"r_shadows\" \"0\""]
+        );
     }
 
     #[test]

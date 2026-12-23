@@ -17,6 +17,47 @@ use std::time::SystemTime;
 const HEADER: usize = 16 * 1024;
 const FILE_MAX: u64 = 32 << 20;
 const MATCH_MAX: u64 = 64 << 20;
+/// One hero over the player's real games: averages per game.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeroGames {
+    pub hero: u32,
+    pub games: usize,
+    /// Percent won, of the games with a result.
+    pub win_rate: Option<u32>,
+    pub kills: f32,
+    pub deaths: f32,
+    pub assists: f32,
+}
+
+/// The heroes played, the most played first.
+pub fn heroes(all: &[Match]) -> Vec<HeroGames> {
+    let mut by_hero: BTreeMap<u32, Vec<&Match>> = BTreeMap::new();
+    for m in all.iter().filter(|m| m.real()) {
+        by_hero.entry(m.hero).or_default().push(m);
+    }
+    let mut out: Vec<HeroGames> = by_hero
+        .into_iter()
+        .map(|(hero, games)| {
+            let mean = |f: fn(&Match) -> u32| {
+                games.iter().map(|m| f(m) as f32).sum::<f32>() / games.len() as f32
+            };
+            let results: Vec<bool> = games.iter().filter_map(|m| m.won).collect();
+            let won = results.iter().filter(|w| **w).count();
+            HeroGames {
+                hero,
+                games: games.len(),
+                win_rate: (!results.is_empty())
+                    .then(|| (won as f32 * 100.0 / results.len() as f32).round() as u32),
+                kills: mean(|m| m.kills),
+                deaths: mean(|m| m.deaths),
+                assists: mean(|m| m.assists),
+            }
+        })
+        .collect();
+    out.sort_by_key(|h| std::cmp::Reverse(h.games));
+    out
+}
+
 /// Averages say something from this many other games on.
 pub const ENOUGH: usize = 10;
 
@@ -83,6 +124,11 @@ pub struct Match {
 }
 
 impl Match {
+    /// Not a bot match (`match_mode` 3) nor a private lobby (2): only these
+    /// go into the averages and the win rate.
+    pub fn real(&self) -> bool {
+        !matches!(self.match_mode, 2 | 3)
+    }
     fn per_minute(&self, value: u32) -> f32 {
         value as f32 * 60.0 / self.duration.max(1) as f32
     }
@@ -559,11 +605,16 @@ pub struct Finding {
 fn comparable<'a>(game: &Match, all: &'a [Match]) -> Vec<&'a Match> {
     all.iter()
         .filter(|m| m.id != game.id && m.mode == game.mode && m.account == game.account)
+        .filter(|m| game.real() && m.real())
         .collect()
 }
 
 /// How many more games before `findings` compares this one.
 pub fn missing(game: &Match, all: &[Match]) -> usize {
+    if !game.real() {
+        // Never compared, so no number of games to promise.
+        return 0;
+    }
     ENOUGH.saturating_sub(comparable(game, all).len())
 }
 
@@ -785,6 +836,53 @@ mod tests {
         out.extend((body.len() as u32).to_le_bytes());
         out.extend(body);
         out
+    }
+
+    #[test]
+    fn bots_and_private_lobbies_stay_out_of_the_averages() {
+        let game = |id, match_mode| Match {
+            id,
+            match_mode,
+            ..Default::default()
+        };
+        let all = [game(1, 0), game(2, 3), game(3, 2), game(4, 4)];
+        let ids: Vec<u64> = comparable(&all[0], &all).iter().map(|m| m.id).collect();
+        assert_eq!(ids, [4]);
+        assert!(comparable(&all[1], &all).is_empty());
+        assert_eq!(missing(&all[1], &all), 0);
+    }
+
+    #[test]
+    fn heroes_are_summed_over_real_games_the_most_played_first() {
+        let game = |hero, won, kills, match_mode| Match {
+            hero,
+            won,
+            kills,
+            match_mode,
+            ..Default::default()
+        };
+        let all = [
+            game(1, Some(true), 9, 0),
+            game(2, Some(true), 4, 0),
+            game(2, Some(false), 8, 0),
+            game(2, None, 0, 0),
+            game(1, Some(true), 90, 3),
+            game(1, Some(true), 90, 3),
+            game(3, None, 1, 0),
+        ];
+        let found = heroes(&all);
+        let short: Vec<_> = found
+            .iter()
+            .map(|h| (h.hero, h.games, h.win_rate, h.kills))
+            .collect();
+        assert_eq!(
+            short,
+            [
+                (2, 3, Some(50), 4.0),
+                (1, 1, Some(100), 9.0),
+                (3, 1, None, 1.0)
+            ]
+        );
     }
 
     #[test]

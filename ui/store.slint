@@ -13,6 +13,8 @@ export struct StoreCard {
     // stat counts downloads, else likes.
     stat-downloads: bool,
     installed: bool,
+    // Installed, and a newer file is on its page.
+    update: bool,
     audio: bool,
     kind: string,
     // GameBanana marks it adult or suggestive: its picture comes veiled.
@@ -47,6 +49,8 @@ export struct FileRow {
 }
 
 export struct DownloadRow {
+    // GameBanana id: two mods may share a name.
+    id: int,
     name: string,
     done: float,
     error: string,
@@ -69,7 +73,7 @@ component Tile inherits Rectangle {
     callback clicked;
 
     accessible-role: button;
-    accessible-label: root.card.name + (root.card.installed ? ", " + @tr("Installed") : "") + (root.card.veiled ? ", " + @tr("Sensitive content") : "");
+    accessible-label: root.card.name + (root.card.installed ? ", " + (root.card.update ? @tr("Update") : @tr("Installed")) : "") + (root.card.veiled ? ", " + @tr("Sensitive content") : "");
     accessible-description: root.card.author != "" ? @tr("by {}", root.card.author) : root.card.category;
     accessible-action-default => {
         hit.press();
@@ -146,7 +150,7 @@ component Tile inherits Rectangle {
                 background: Theme.lamp;
                 done := Text {
                     accessible-role: none;
-                    text: @tr("Installed").to-uppercase();
+                    text: (root.card.update ? @tr("Update") : @tr("Installed")).to-uppercase();
                     color: Theme.black;
                     font-size: Theme.text-label;
                     font-weight: 800;
@@ -352,11 +356,11 @@ component SectionTag inherits Rectangle {
 
 /// The store as a counter: type rails on the left, a paper panel with
 /// search, filters and the mods.
-/// Downloads in progress, docked bottom right over every page and the mod
+/// Downloads in progress, docked at the bottom over every page and the mod
 /// sheet: name, bar and percent, a cross to stop or dismiss.
 export component DownloadDock inherits Rectangle {
     in property <[DownloadRow]> rows;
-    callback cancel(string);
+    callback cancel(int);
 
     property <float> shown: 0;
     animate shown { duration: Theme.base; easing: Theme.ease; }
@@ -418,7 +422,7 @@ export component DownloadDock inherits Rectangle {
                         color: cancel-hit.hover ? Theme.cream : Theme.mute;
                     }
                     cancel-hit := Hit {
-                        activated => { root.cancel(d.name); }
+                        activated => { root.cancel(d.id); }
                     }
                 }
             }
@@ -469,7 +473,6 @@ export component StorePage inherits Rectangle {
         }
     }
     in property <string> error;
-    in property <[DownloadRow]> downloads;
     in-out property <string> query;
     in property <int> focus-search: 0;
 
@@ -485,7 +488,6 @@ export component StorePage inherits Rectangle {
     // Grid places to keep a thumbnail for (from..to), and tiles to a row.
     callback view(int, int, int);
     callback open(int);
-    callback cancel(string);
 
     // The tile pointed at or focused (its card index); -1: none.
     property <int> hot: -1;
@@ -812,6 +814,9 @@ export component StorePage inherits Rectangle {
                     width: parent.width + 8px;
                     height: parent.height + 8px;
                     bleed: 4px;
+                    // A new list starts at its top; a list that grows keeps its model.
+                    property <[StoreCard]> shown: root.cards;
+                    changed shown => { self.to-top(); }
                     property <length> gap: 8px;
                     // Tiles sit in a box per band, this far from its edge.
                     property <length> pad: root.sections.length > 0 ? 16px : 0px;
@@ -982,7 +987,7 @@ export component StorePage inherits Rectangle {
                     Text {
                         y: grid.content-height - 24px - 8px;
                         width: grid.inner-width;
-                        text: root.loading && root.cards.length > 0 ? @tr("Loading…") : root.ended && root.cards.length > 0 ? @tr("That's all.") : "";
+                        text: root.loading && root.cards.length > 0 ? @tr("Loading…") : root.ended && root.cards.length > 0 && root.error == "" ? @tr("That's all.") : "";
                         color: Theme.smoke;
                         font-size: Theme.text-label;
                         font-family: Theme.font-family;

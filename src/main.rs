@@ -50,6 +50,8 @@ use library::{InstalledMod, Library};
 struct Notice {
     code: &'static str,
     arg: String,
+    /// Second value, for the few messages that need one.
+    other: String,
     error: bool,
 }
 
@@ -58,6 +60,7 @@ impl Notice {
         Notice {
             code,
             arg: arg.into(),
+            other: String::new(),
             error: false,
         }
     }
@@ -65,6 +68,7 @@ impl Notice {
         Notice {
             code,
             arg: arg.into(),
+            other: String::new(),
             error: true,
         }
     }
@@ -76,6 +80,10 @@ struct App {
     settings: config::Settings,
     game: Option<game::GamePaths>,
     lib: Library,
+    /// Mod files are being copied to the game's drive.
+    copying: std::cell::Cell<bool>,
+    /// Play was asked for during that copy: start once it is done.
+    play_after_copy: bool,
     notice: Option<Notice>,
     notice_action: Option<NoticeAction>,
     store: store::StoreState,
@@ -98,6 +106,9 @@ struct App {
     asked: RefCell<BTreeSet<String>>,
     /// Community configs looked at this session.
     previews: RefCell<std::collections::HashMap<String, cfg::Community>>,
+    /// The saved custom lines last put in the box: typing is only replaced
+    /// when they change.
+    custom_shown: RefCell<Option<String>>,
     /// Result of the last pre-launch check, and which run is current.
     problems: Vec<health::Problem>,
     /// The player's kept games, the latest first.
@@ -173,6 +184,13 @@ impl App {
         self.notice_action = None;
     }
 
+    /// Errors stay: a choice made during onboarding may just have failed.
+    fn clear_info_notice(&mut self) {
+        if !self.notice.as_ref().is_some_and(|n| n.error) {
+            self.clear_notice();
+        }
+    }
+
     /// A notice Slint shows in the player's language from its code.
     fn say_code(&mut self, code: &'static str, arg: impl Into<String>) {
         self.notice = Some(Notice::info(code, arg));
@@ -190,6 +208,14 @@ impl App {
         };
         self.notice = Some(Notice::error(code, arg));
         self.notice_action = None;
+    }
+
+    /// "`on` is on, `off` is off": enabling a skin switched others off.
+    fn say_swapped(&mut self, on: String, off: &[String]) {
+        self.say_code("swapped", on);
+        if let Some(notice) = &mut self.notice {
+            notice.other = off.join(", ");
+        }
     }
 
     /// A coded notice with an "Undo" action that restores `id`.
@@ -533,8 +559,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     let mut notice = None;
     let (settings, first_run) = match config::Settings::load(&data) {
-        Ok(Some(settings)) => (settings, false),
-        Ok(None) => (config::Settings::default(), true),
+        Ok(loaded) => config::Settings::first_launch(loaded),
         Err(e) => {
             log::line(&format!("settings unreadable: {e}"));
             notice = Some(Notice::error("settings-reset", ""));
@@ -611,6 +636,8 @@ fn main() -> Result<(), slint::PlatformError> {
                     notice = Some(Notice::error("addons-failed", e.to_string()));
                     pending_orphan_paks = true;
                 }
+                library::sweep_ahead(&game.addons());
+                lib.defer_copies = true;
                 if let Err(e) = lib.sync_checked(game) {
                     notice = Some(Notice::error("addons-failed", e.to_string()));
                 }
@@ -624,6 +651,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
 
+    lib.defer_copies = true;
     let dmm = game
         .as_ref()
         .and_then(|g| dmm::read(&g.addons()))
@@ -635,6 +663,8 @@ fn main() -> Result<(), slint::PlatformError> {
         settings,
         game,
         lib,
+        copying: Default::default(),
+        play_after_copy: false,
         notice,
         notice_action: None,
         store: Default::default(),
@@ -649,6 +679,7 @@ fn main() -> Result<(), slint::PlatformError> {
         pictures: Default::default(),
         asked: Default::default(),
         previews: Default::default(),
+        custom_shown: Default::default(),
         problems: Vec::new(),
         games: Vec::new(),
         games_new: 0,
@@ -1093,6 +1124,14 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
     app.store.stop_audio();
+    // The window is gone: what still has to be copied is copied here.
+    app.lib.defer_copies = false;
+    if !app.lib.waiting().is_empty()
+        && let Some(game) = app.game.clone()
+        && let Err(e) = app.lib.sync(&game)
+    {
+        log::line(&format!("mods not placed on quit: {e}"));
+    }
     // Quit after "No mods": put the mods back if Deadlock is closed.
     put_mods_back(&mut app);
     result
@@ -1489,7 +1528,8 @@ fn watch_game(ui: &AppWindow) {
                         collect_games(ui, Look::Played);
                     }
                     if !now {
-                        app.quick_exit = quick && app.lib.mods.iter().any(|m| m.enabled);
+                        let modded = app.lib.mods.iter().any(|m| m.enabled);
+                        app.quick_exit = suspect_mods(quick, app.vanilla_run, modded);
                         retry_pending_orphans(app);
                         if app.vanilla_run {
                             put_mods_back(app);
@@ -1507,6 +1547,11 @@ fn watch_game(ui: &AppWindow) {
             std::thread::sleep(WATCH);
         }
     });
+}
+
+/// A quick exit points at the mods only when the run actually had some.
+fn suspect_mods(quick: bool, vanilla_run: bool, modded: bool) -> bool {
+    quick && !vanilla_run && modded
 }
 
 /// Un-minimise and raise the window. Wayland may only flash it in the
@@ -1592,11 +1637,13 @@ fn add_local(app: &mut App, found: local::Prepared) -> Result<(), String> {
             found.vpks,
         )
         .map_err(|e| e.to_string())?;
-    if let Err(e) = app.lib.set_enabled(&id, true, &game) {
-        log::line(&format!("could not enable {id}: {e}"));
-        app.say_error("enable-failed", e.to_string());
-    } else {
-        app.say_code("imported", found.name);
+    match app.lib.set_enabled(&id, true, &game) {
+        Err(e) => {
+            log::line(&format!("could not enable {id}: {e}"));
+            app.say_error("enable-failed", e.to_string());
+        }
+        Ok(off) if !off.is_empty() => app.say_swapped(found.name, &off),
+        Ok(_) => app.say_code("imported", found.name),
     }
     Ok(())
 }
@@ -1641,6 +1688,10 @@ fn check_decision(play_pending: bool, then_play: bool, replay: bool) -> (bool, b
 /// Check the mods off the UI thread, then show the result on the home page.
 /// With `then_play`, start the game when nothing blocks it.
 fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
+    if copy_waiting(ui, app) {
+        app.play_after_copy |= then_play;
+        return;
+    }
     let (start, replay) = check_decision(app.play_pending, then_play, app.check_replay);
     app.check_replay = replay;
     if !start {
@@ -1665,6 +1716,11 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
                 return;
             }
             app.play_pending = false;
+            // A mod was switched on meanwhile: checked again once it is copied.
+            if copy_waiting(ui, app) {
+                app.play_after_copy |= then_play;
+                return;
+            }
             show_build(ui, app);
             let mut found = found;
             if app.quick_exit {
@@ -1686,6 +1742,11 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             }
             let blocked = found.iter().any(|p| p.code.blocking());
             ui.set_home_state(if blocked { 2 } else { 1 });
+            ui.set_home_mods_off(
+                found
+                    .iter()
+                    .any(|p| p.code == health::Code::GameinfoUnknown),
+            );
             app.problems = found;
             show_home_problems(ui, app);
             if then_play && !blocked {
@@ -1697,6 +1758,47 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             }
         });
     });
+}
+
+/// Copy the files the library waits for on their own thread, then place them.
+/// Returns whether something is (still) being copied: no check, no Play then.
+fn copy_waiting(ui: &AppWindow, app: &App) -> bool {
+    let Some(game) = app.game.clone() else {
+        return false;
+    };
+    if app.lib.waiting().is_empty() {
+        return false;
+    }
+    ui.set_home_state(4);
+    if app.copying.replace(true) {
+        return true;
+    }
+    let files = app.lib.waiting().to_vec();
+    let weak = ui.as_weak();
+    std::thread::spawn(move || {
+        let copied = library::copy_ahead(&files);
+        on_ui(&weak, move |ui, app| {
+            app.copying.set(false);
+            // Empty: switched off again, or "No mods" was started.
+            if !app.lib.waiting().is_empty()
+                && let Some(game) = app.game.clone()
+                && let Err(e) = copied.and_then(|()| app.lib.sync(&game))
+            {
+                app.lib.stop_waiting();
+                app.play_after_copy = false;
+                app.say_error("addons-failed", e.to_string());
+                show_notice(ui, app);
+            }
+            // More was switched on meanwhile: `refresh_library` goes on with it.
+            if app.lib.waiting().is_empty() {
+                library::sweep_ahead(&game.addons());
+            }
+            refresh_library(ui, app);
+            let play = std::mem::take(&mut app.play_after_copy);
+            run_check(ui, app, play);
+        });
+    });
+    true
 }
 
 /// The home page's checks, most urgent first: what Repair fixes, then what is
@@ -1754,7 +1856,16 @@ fn url_allowed(url: &str) -> bool {
         && !url.chars().any(char::is_control)
 }
 
-/// Open a path we built ourselves (the log file).
+/// `open_path`, saying so when it fails.
+fn open_reporting(ui: &AppWindow, app: &mut App, path: &std::path::Path) {
+    if let Err(e) = open_path(path) {
+        log::line(&format!("could not open {}: {e}", path.display()));
+        app.say_error("open-failed", path.display().to_string());
+        show_notice(ui, app);
+    }
+}
+
+/// Open a path we built ourselves (the log file, our folders).
 fn open_path(path: &std::path::Path) -> std::io::Result<()> {
     if cfg!(windows) {
         local::helper("explorer.exe").arg(path).spawn()?;
@@ -2043,8 +2154,16 @@ fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
     });
 
     ui.on_browse_file({
+        let state = state.clone();
         let weak = ui.as_weak();
         move || {
+            {
+                let mut app = state.borrow_mut();
+                if app.game.is_none() {
+                    app.say_error("no-game", "");
+                    return show_library(&weak, &app);
+                }
+            }
             let weak = weak.clone();
             std::thread::spawn(move || {
                 let picked = local::pick_file();
@@ -2071,14 +2190,17 @@ fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 app.say_error("no-game", "");
                 return show_library(&weak, &app);
             };
-            let enabled = app
+            let (enabled, name) = app
                 .lib
                 .mods
                 .iter()
                 .find(|m| m.id == id)
-                .is_some_and(|m| m.enabled);
-            if let Err(e) = app.lib.set_enabled(&id, !enabled, &game) {
-                app.say_error("failed", e.to_string());
+                .map(|m| (m.enabled, m.name.clone()))
+                .unwrap_or_default();
+            match app.lib.set_enabled(&id, !enabled, &game) {
+                Err(e) => app.say_error("failed", e.to_string()),
+                Ok(off) if !off.is_empty() => app.say_swapped(name, &off),
+                Ok(_) => {}
             }
             show_library(&weak, &app);
         }
@@ -2119,8 +2241,22 @@ fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 .find(|m| m.id == id)
                 .map(|m| m.name.clone())
                 .unwrap_or_default();
+            let gb = app
+                .lib
+                .mods
+                .iter()
+                .find(|m| m.id == id)
+                .and_then(|m| match m.source {
+                    library::Source::GameBanana { mod_id, .. } => Some(mod_id),
+                    library::Source::Local => None,
+                });
             match app.lib.remove(&id, &game) {
-                Ok(()) => app.say_restore("removed", name, id),
+                Ok(key) => {
+                    if let (Some(mod_id), Some(ui)) = (gb, weak.upgrade()) {
+                        store::forget(&ui, &mut app, mod_id);
+                    }
+                    app.say_restore("removed", name, key)
+                }
                 Err(e) => app.say_error("failed", e.to_string()),
             }
             show_library(&weak, &app);
@@ -2163,6 +2299,22 @@ fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             if let Some(ui) = weak.upgrade() {
                 ui.set_trash_open(true);
             }
+        }
+    });
+
+    ui.on_rename_mod({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id, name| {
+            let mut app = state.borrow_mut();
+            app.clear_notice();
+            // An empty name changes nothing.
+            if !name.trim().is_empty()
+                && let Err(e) = app.lib.set_name(&id, &name)
+            {
+                app.say_error("failed", e.to_string());
+            }
+            show_library(&weak, &app);
         }
     });
 
@@ -2256,7 +2408,7 @@ fn wire_cfg(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                         app.say_code("fps-written", "");
                         save_settings(&mut app);
                     }
-                    Err(e) => app.say_error("fps-failed", e.to_string()),
+                    Err(e) => say_fps_error(&mut app, e),
                 },
                 None => app.say_error("no-game", ""),
             }
@@ -2316,6 +2468,8 @@ fn wire_settings(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                         }
                     }
                     Ok(None) => {}
+                    // The notice bar is hidden under the onboarding veil.
+                    Err(local::NoDialog) if app.first_run => onboarding_status(ui, "no-dialog", ""),
                     Err(local::NoDialog) => {
                         app.say_error("no-dialog", "");
                         show_notice(ui, app);
@@ -2324,17 +2478,34 @@ fn wire_settings(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             });
         }
     });
+    ui.on_open_mods_folder({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            let Some(game) = app.game.clone() else { return };
+            let dir = game.addons();
+            // Absent until the first mod: an empty folder beats an error.
+            let _ = std::fs::create_dir_all(&dir);
+            open_reporting(&weak.unwrap(), &mut app, &dir);
+        }
+    });
+    ui.on_open_data_folder({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            let dir = app.data.clone();
+            open_reporting(&weak.unwrap(), &mut app, &dir);
+        }
+    });
     ui.on_open_log({
         let state = state.clone();
         let weak = ui.as_weak();
         move || {
             let mut app = state.borrow_mut();
             let file = log::path(&app.cache);
-            if let Err(e) = open_path(&file) {
-                log::line(&format!("could not open {}: {e}", file.display()));
-                app.say_error("open-failed", file.display().to_string());
-                show_notice(&weak.unwrap(), &app);
-            }
+            open_reporting(&weak.unwrap(), &mut app, &file);
         }
     });
     ui.on_detect_game({
@@ -2682,7 +2853,8 @@ fn wire_onboarding(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             let Some(ui) = weak.upgrade() else { return };
             app.first_run = false;
-            app.clear_notice();
+            app.settings.onboarding_pending = false;
+            app.clear_info_notice();
             save_settings(&mut app);
             ui.set_first_run(false);
             refresh_all(&ui, &app);
@@ -2888,6 +3060,9 @@ fn import_share(ui: &AppWindow, app: &mut App, input: String) {
         })
         .collect();
     let has_fps = share::has_fps(&file.cfg);
+    let plan = share::plan(&file, &app.lib);
+    ui.set_share_preview_download(plan.download.len() as i32);
+    ui.set_share_preview_installed(plan.already.len() as i32);
     app.share_preview = Some(SharePreview {
         file,
         source: input,
@@ -2950,7 +3125,7 @@ fn start_import(
             on_ui(&weak, move |ui, _| {
                 ui.set_share_step(position as i32);
             });
-            match fetch_shared_mod(&shared, &work_root) {
+            match fetch_shared_mod(&shared, &work_root, &cancel) {
                 Ok((profile, files, prepared)) => {
                     jobs.push(PendingImport::Downloaded(
                         Box::new(profile),
@@ -2959,6 +3134,8 @@ fn start_import(
                         shared,
                     ));
                 }
+                // A download stopped by Cancel is not a failed mod.
+                Err(_) if cancel.load(Ordering::Relaxed) => {}
                 Err(e) => errors.push(e),
             }
         }
@@ -2993,6 +3170,7 @@ impl PendingImport {
 fn fetch_shared_mod(
     shared: &share::SharedMod,
     work_root: &Path,
+    cancel: &AtomicBool,
 ) -> Result<
     (
         gamebanana::ModProfile,
@@ -3018,7 +3196,9 @@ fn fetch_shared_mod(
         return Err(format!("{}: no downloadable file", shared.name));
     }
     let work = work_root.join(shared.gb_mod_id.to_string());
-    let prepared = store::fetch_and_extract(&profile, &files, &work, &mut |_| true)?;
+    let prepared = store::fetch_and_extract(&profile, &files, &work, &mut |_| {
+        !cancel.load(Ordering::Relaxed)
+    })?;
     Ok((profile, files, prepared))
 }
 
@@ -3129,16 +3309,19 @@ fn finish_import(
         Err(e) => errors.push(e.to_string()),
     }
 
-    if let Some(cfg_state) = cfg_to_apply {
-        app.settings.cfg = cfg_state;
+    if let Some(mut cfg_state) = cfg_to_apply {
+        cfg_state.custom = cfg::merge_custom(&app.settings.cfg.custom, &cfg_state.custom);
         let written = match &closed {
-            Ok(()) => cfg::write_checked(&game, &app.settings.cfg),
+            Ok(()) => cfg::write_checked(&game, &cfg_state),
             Err(e) => Err(closed_err(e)),
         };
-        if let Err(e) = written {
-            errors.push(format!("gameinfo.gi: {e}"));
+        match written {
+            Ok(_) => {
+                app.settings.cfg = cfg_state;
+                save_settings(app);
+            }
+            Err(e) => errors.push(format!("gameinfo.gi: {e}")),
         }
-        save_settings(app);
     }
 
     if errors.is_empty() {
@@ -3148,8 +3331,14 @@ fn finish_import(
         }
     } else {
         let summary = errors.join(" · ");
-        share_status(ui, false, "import-problems", summary.clone());
-        app.say_error("import-problems", summary);
+        // Only the game being open: the mods and the profile are there.
+        let code = if errors.iter().all(|e| e.contains(game::RUNNING)) {
+            "import-waiting"
+        } else {
+            "import-problems"
+        };
+        share_status(ui, false, code, summary.clone());
+        app.say_error(code, summary);
     }
     refresh_library(ui, app);
     refresh_cfg(ui, app);
@@ -3206,6 +3395,10 @@ fn import_local(ui: &AppWindow, app: &mut App, path: String) {
         return;
     }
     app.clear_notice();
+    if app.game.is_none() {
+        app.say_error("no-game", "");
+        return show_notice(ui, app);
+    }
     ui.set_import_busy(true);
     let source = local::clean_path(&path);
     // Not `import`: a shared setup may be downloading there.
@@ -3215,12 +3408,19 @@ fn import_local(ui: &AppWindow, app: &mut App, path: String) {
         let prepared = local::prepare(&source, &work);
         on_ui(&weak, move |ui, app| {
             ui.set_import_busy(false);
-            let added = prepared.and_then(|p| add_local(app, p));
-            let _ = std::fs::remove_dir_all(&work);
-            if let Err(e) = added {
-                log::line(&format!("could not add {}: {e}", source.display()));
-                app.say_error("add-failed", "");
+            // "Damaged" is for what cannot be read; a failed write is not that.
+            match prepared {
+                Err(e) => {
+                    log::line(&format!("could not add {}: {e}", source.display()));
+                    app.say_error("add-failed", "");
+                }
+                Ok(found) => {
+                    if let Err(e) = add_local(app, found) {
+                        app.say_error("failed", e);
+                    }
+                }
             }
+            let _ = std::fs::remove_dir_all(&work);
             refresh_library(ui, app);
             show_notice(ui, app);
         });
@@ -3242,7 +3442,10 @@ fn restore_mod(ui: &AppWindow, app: &mut App, id: &str) {
         .map(|item| item.name)
         .unwrap_or_else(|| id.to_string());
     match app.lib.restore(id, &game) {
-        Ok(()) => app.say_code("restored", name),
+        Ok(()) => {
+            app.say_code("restored", name);
+            store::show_cards(ui, app);
+        }
         Err(e) => app.say_error("failed", e.to_string()),
     }
     refresh_library(ui, app);
@@ -3251,6 +3454,7 @@ fn restore_mod(ui: &AppWindow, app: &mut App, id: &str) {
 
 fn restore_backup_library(data: &Path) -> std::io::Result<Library> {
     let mut lib = Library::load_backup(data)?;
+    lib.defer_copies = true;
     lib.recover_store()?;
     // Never let saving the choice overwrite the readable backup with the
     // unreadable current file.
@@ -3261,6 +3465,7 @@ fn restore_backup_library(data: &Path) -> std::io::Result<Library> {
 
 fn start_empty_library_at(data: &Path) -> std::io::Result<Library> {
     let mut lib = Library::new(data);
+    lib.defer_copies = true;
     if let Err(e) = lib.recover_store() {
         log::line(&format!("store recovery failed: {e}"));
     }
@@ -3419,6 +3624,8 @@ fn show_notice(ui: &AppWindow, app: &App) {
     ui.set_notice_error(error);
     ui.set_notice_code(code.into());
     ui.set_notice_arg(arg.into());
+    let other = app.notice.as_ref().map(|n| n.other.as_str());
+    ui.set_notice_other(other.unwrap_or_default().into());
     ui.set_notice_action(action);
     // Plain information goes away by itself; errors, "Undo" and "Open page" stay.
     if !error && action == 0 && showing {
@@ -3503,6 +3710,7 @@ fn refresh_profiles(ui: &AppWindow, app: &App) {
 }
 
 fn refresh_library(ui: &AppWindow, app: &App) {
+    copy_waiting(ui, app);
     refresh_profiles(ui, app);
     // Mod id -> names of the mods it beats / is beaten by, each once.
     let mut beats: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -3697,6 +3905,7 @@ fn refresh_library(ui: &AppWindow, app: &App) {
         .map(|item| TrashRow {
             id: item.id.into(),
             name: item.name.into(),
+            days: item.days_left as i32,
         })
         .collect();
     ui.set_trash(ModelRc::new(VecModel::from(trash)));
@@ -3774,6 +3983,7 @@ fn sheet_mod(ui: &AppWindow, app: &App, m: Option<&InstalledMod>) {
     ui.set_detail_mod(m.map(|m| m.id.as_str()).unwrap_or_default().into());
     ui.set_detail_enabled(m.is_some_and(|m| m.enabled));
     ui.set_detail_kind(m.map_or("", |m| kind_id(m.kind)).into());
+    ui.set_detail_mod_name(m.map_or("", |m| m.name.as_str()).into());
 }
 
 /// The hero a mod belongs to, by its canonical name.
@@ -4095,6 +4305,7 @@ fn focus_stop(ui: &AppWindow, app: &App, id: &str) {
     ui.set_cfg_listing(lines.join("\n").into());
     ui.set_cfg_count(entries.len() as i32);
     ui.set_cfg_loading(false);
+    ui.set_cfg_unread(false);
 
     let Some(config) = id.strip_prefix("c:").filter(|_| found.is_none()) else {
         return;
@@ -4122,10 +4333,21 @@ fn focus_stop(ui: &AppWindow, app: &App, id: &str) {
                 ui.set_cfg_loading(false);
                 if ok {
                     focus_stop(ui, app, &id);
+                } else {
+                    ui.set_cfg_unread(true);
                 }
             }
         });
     });
+}
+
+fn say_fps_error(app: &mut App, error: std::io::Error) {
+    let error = error.to_string();
+    let code = match failure_code(&error) {
+        "failed" => "fps-failed",
+        known => known,
+    };
+    app.say_error(code, error);
 }
 
 /// Write the stop on screen into gameinfo.gi, keeping the custom lines.
@@ -4159,10 +4381,19 @@ fn apply_stop(ui: &AppWindow, app: &mut App) {
             save_settings(app);
             app.say_code("fps-written", "");
         }
-        Err(e) => app.say_error("fps-failed", e.to_string()),
+        Err(e) => say_fps_error(app, e),
     }
     refresh_cfg(ui, app);
     show_notice(ui, app);
+}
+
+/// What to put in the custom lines box, only when the saved lines changed.
+fn new_custom_text(shown: &mut Option<String>, custom: &[String]) -> Option<String> {
+    let saved = custom.join("\n");
+    (shown.as_deref() != Some(saved.as_str())).then(|| {
+        *shown = Some(saved.clone());
+        saved
+    })
 }
 
 fn refresh_cfg(ui: &AppWindow, app: &App) {
@@ -4170,7 +4401,10 @@ fn refresh_cfg(ui: &AppWindow, app: &App) {
     let active = active_stop(state);
     ui.set_cfg_active(active.as_str().into());
     ui.set_home_fps_name(stop_name(&active).into());
-    ui.set_custom_text(state.custom.join("\n").into());
+    if let Some(saved) = new_custom_text(&mut app.custom_shown.borrow_mut(), &state.custom) {
+        ui.set_custom_text(saved.into());
+    }
+    ui.set_custom_ignored(cfg::ignored(&state.custom).join(" · ").into());
     let steps = cfg::TIERS.len() as f32;
     let off = CfgStop {
         id: "".into(),
@@ -4230,8 +4464,6 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
             .unwrap_or_else(|| "system".into())
             .into(),
     );
-    ui.set_data_path(app.data.display().to_string().into());
-    ui.set_cache_path(app.cache.display().to_string().into());
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     show_build(ui, app);
 }
@@ -4363,16 +4595,20 @@ fn grouped(n: u32) -> String {
     out
 }
 
+/// A hero's shown name; the number of one the app does not know yet.
+fn game_hero_name(id: u32) -> String {
+    match matches::hero(id) {
+        "" => format!("#{id}"),
+        hero => hero_label(hero).to_string(),
+    }
+}
+
 fn game_row(app: &App, m: &matches::Match) -> GameRow {
     let hero = matches::hero(m.hero);
     let date = store::day(i64::from(m.start));
     let mut parts = date.split('-').skip(1);
     GameRow {
-        hero: if hero.is_empty() {
-            format!("#{}", m.hero).into()
-        } else {
-            hero_label(hero).into()
-        },
+        hero: game_hero_name(m.hero).into(),
         face: app.portraits.borrow_mut().face(app.game.as_ref(), hero),
         result: m.won.map_or(-1, i32::from),
         mode: match (m.mode, m.match_mode) {
@@ -4396,7 +4632,12 @@ fn game_row(app: &App, m: &matches::Match) -> GameRow {
 
 fn show_games(ui: &AppWindow, app: &App) {
     let rows: Vec<GameRow> = app.games.iter().map(|m| game_row(app, m)).collect();
-    let results: Vec<bool> = app.games.iter().filter_map(|m| m.won).collect();
+    let results: Vec<bool> = app
+        .games
+        .iter()
+        .filter(|m| m.real())
+        .filter_map(|m| m.won)
+        .collect();
     let won = results.iter().filter(|w| **w).count();
     ui.set_games_totals(GameTotals {
         games: app.games.len() as i32,
@@ -4407,6 +4648,20 @@ fn show_games(ui: &AppWindow, app: &App) {
         },
         missing: ui.get_games_totals().missing,
     });
+    let heroes: Vec<GameHero> = matches::heroes(&app.games)
+        .into_iter()
+        .map(|h| GameHero {
+            name: game_hero_name(h.hero).into(),
+            face: app
+                .portraits
+                .borrow_mut()
+                .face(app.game.as_ref(), matches::hero(h.hero)),
+            games: h.games as i32,
+            win_rate: h.win_rate.map_or(-1, |r| r as i32),
+            kda: format!("{:.0} / {:.0} / {:.0}", h.kills, h.deaths, h.assists).into(),
+        })
+        .collect();
+    ui.set_games_heroes(ModelRc::new(VecModel::from(heroes)));
     ui.set_games(ModelRc::new(VecModel::from(rows)));
     // The rows moved: an index picked before means another game now.
     ui.set_game_open(false);
@@ -4478,6 +4733,24 @@ fn open_game(ui: &AppWindow, app: &App, index: usize) {
             })
         })
         .collect();
+    let mut by_hero = std::collections::BTreeMap::<u32, i32>::new();
+    for d in m.died.iter().filter(|d| d.killer_hero != 0) {
+        *by_hero.entry(d.killer_hero).or_default() += 1;
+    }
+    let mut by_hero: Vec<(u32, i32)> = by_hero.into_iter().collect();
+    by_hero.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    let killers: Vec<GameKiller> = by_hero
+        .into_iter()
+        .map(|(id, count)| {
+            let hero = matches::hero(id);
+            GameKiller {
+                name: game_hero_name(id).into(),
+                face: app.portraits.borrow_mut().face(app.game.as_ref(), hero),
+                count,
+            }
+        })
+        .collect();
+    ui.set_game_killers(ModelRc::new(VecModel::from(killers)));
     let findings: Vec<GameFinding> = matches::findings(m, &app.games)
         .into_iter()
         .map(|f| GameFinding {
@@ -4547,6 +4820,12 @@ fn hero_label(hero: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_quick_exit_without_mods_blames_no_mod() {
+        assert!(super::suspect_mods(true, false, true));
+        assert!(!super::suspect_mods(true, true, true));
+    }
+
     #[test]
     fn home_rows_go_by_urgency_with_their_group_size() {
         use super::health::{Code, Problem};
@@ -4794,6 +5073,19 @@ mod tests {
         ] {
             assert_eq!(share_refusal(&e), code);
         }
+    }
+
+    #[test]
+    fn custom_box_is_only_replaced_when_the_saved_lines_change() {
+        let mut shown = None;
+        let lines = ["fps_max 240".to_string()];
+        assert_eq!(
+            new_custom_text(&mut shown, &lines).as_deref(),
+            Some("fps_max 240")
+        );
+        // Apply or a failed save: nothing saved changed, typing stays.
+        assert_eq!(new_custom_text(&mut shown, &lines), None);
+        assert_eq!(new_custom_text(&mut shown, &[]).as_deref(), Some(""));
     }
 
     #[test]

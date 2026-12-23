@@ -110,6 +110,10 @@ export component CfgPage inherits Rectangle {
     in property <string> listing;
     in property <int> count;
     in property <bool> loading;
+    // The picked community config could not be read.
+    in property <bool> unread;
+    // Saved custom lines that are not written to the game.
+    in property <string> custom-ignored;
     in-out property <string> custom-text: "";
     in property <bool> applied: false;
     property <bool> listed: false;
@@ -358,6 +362,13 @@ export component CfgPage inherits Rectangle {
                 font-family: "monospace";
                 wrap: word-wrap;
             }
+            if root.custom-ignored != "": Text {
+                text: @tr("Not written to the game (use name value, some settings are refused): {}", root.custom-ignored);
+                color: Theme.ember;
+                font-size: Theme.text-label;
+                font-family: Theme.font-family;
+                wrap: word-wrap;
+            }
             HorizontalLayout {
                 alignment: end;
                 ActionButton {
@@ -393,7 +404,7 @@ export component CfgPage inherits Rectangle {
                 ActionButton {
                     label: root.picked == root.active ? @tr("Applied") : @tr("Apply");
                     primary: root.picked != root.active;
-                    active: root.picked != root.active && !root.loading;
+                    active: root.picked != root.active && !root.loading && !root.unread;
                     clicked => {
                         root.apply-focus();
                     }

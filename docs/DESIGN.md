@@ -45,9 +45,9 @@ Le comptoir suit la structure d'un panneau de boutique de jeu (demande du joueur
 - Désactivé : fond `ash`, texte `mute`, pas de curseur main.
 - Focus (clavier seulement) : contour `lamp` de 2 px à 4 px de la forme, doublé d’un trait `black` de 1 px : l’ambre seul ne se voit pas sur le papier de la Boutique (1,4:1). Espace et Entrée (pavé numérique compris) activent. Détails plus bas.
 
-## Dessins pixel
+## Mod sans image
 
-Les mêmes que sur le site, à nous, dans `ui/pixel/` ; refaits par `tools/pixel-art.py`. `Drawing` : l’image d’un mod qui n’en a pas, une par type. `Rooms` : les six fenêtres de la ville, éteintes quand aucun mod n’est installé, allumées au premier lancement. Toujours un facteur entier de pixels écran, jamais animés.
+Un mod sans image : la couleur de son type assombrie de 50 % (fond noir dans sa fiche) et son icône (`Pip`) au centre, pas un dessin pixel (choix de l’utilisateur, 23/12).
 
 ## Contrastes (≥ 4,5:1)
 

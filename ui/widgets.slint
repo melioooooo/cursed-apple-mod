@@ -119,6 +119,10 @@ export component SmoothFlick inherits Flickable {
     out property <length> inner-width: root.width - 2 * root.bleed;
     property <length> target;
     property <bool> gliding: false;
+    public function to-top() {
+        root.gliding = false;
+        root.content-y = 0px;
+    }
     TouchArea {
         width: root.width;
         // The content's own height, as the viewport gave it before.
@@ -272,37 +276,6 @@ export component Pip inherits Rectangle {
         source: Kinds.icon(root.kind);
         color: Theme.black;
         size: root.size * 0.62;
-    }
-}
-
-/// The drawing of a mod without a picture. It covers its box in whole
-/// screen pixels, like the city behind the pages.
-export component Drawing inherits Rectangle {
-    in property <string> kind;
-    clip: true;
-    Image {
-        property <int> zoom: max(ceil(root.width / 110phx), ceil(root.height / 62phx));
-        width: self.zoom * 110phx;
-        height: self.zoom * 62phx;
-        source: Kinds.drawing(root.kind);
-        image-rendering: pixelated;
-        accessible-role: none;
-    }
-}
-
-/// The six windows of the city, dark or lit, in whole screen pixels.
-export component Rooms inherits Rectangle {
-    in property <bool> lit: false;
-    in property <int> most: 3;
-    property <int> zoom: clamp(floor(root.width / 336phx), 1, root.most);
-    height: self.zoom * 84phx;
-    clip: true;
-    Image {
-        width: root.zoom * 336phx;
-        height: root.zoom * 84phx;
-        source: root.lit ? @image-url("pixel/rooms-lit.png") : @image-url("pixel/rooms-dark.png");
-        image-rendering: pixelated;
-        accessible-role: none;
     }
 }
 
@@ -1098,6 +1071,49 @@ export component TextField inherits Rectangle {
         }
         accepted => {
             root.accepted(input.text);
+        }
+    }
+}
+
+export component ProfileField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    callback accepted(string);
+
+    height: 36px;
+    background: Theme.ash;
+    border-width: field.has-focus ? 2px : 1px;
+    border-color: field.has-focus ? Theme.lamp : Theme.smoke;
+    if root.text == "": Text {
+        accessible-role: none;
+        x: 12px;
+        height: parent.height;
+        text: root.placeholder;
+        color: Theme.mute;
+        font-size: Theme.text-body;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+    }
+    field := TextInput {
+        accessible-label: root.placeholder;
+        x: 12px;
+        width: parent.width - 24px;
+        height: parent.height;
+        text <=> root.text;
+        color: Theme.cream;
+        font-size: Theme.text-body;
+        font-family: Theme.font-family;
+        single-line: true;
+        vertical-alignment: center;
+        selection-background-color: Theme.lamp;
+        selection-foreground-color: Theme.black;
+        accepted => { root.accepted(field.text); }
+    }
+    init => { field.focus(); }
+    property <int> probe: Focus.probe;
+    changed probe => {
+        if (field.has-focus) {
+            Focus.holder = 0;
         }
     }
 }

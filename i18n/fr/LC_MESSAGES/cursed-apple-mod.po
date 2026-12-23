@@ -34,6 +34,9 @@ msgstr "LIGNES PERSO"
 msgid "One setting per line, as name value (for example fps_max 240). Written after the selected level, so they win."
 msgstr "Un réglage par ligne, au format nom valeur (par exemple fps_max 240). Écrits après le niveau choisi, ils gagnent."
 
+msgid "Not written to the game (use name value, some settings are refused): {}"
+msgstr "Pas écrit dans le jeu (mets nom valeur, certains réglages sont refusés) : {}"
+
 msgid "Apply"
 msgstr "Appliquer"
 
@@ -100,23 +103,14 @@ msgstr "English"
 msgid "Français"
 msgstr "Français"
 
-msgid "Advanced"
-msgstr "Avancé"
-
-msgid "Data: {}"
-msgstr "Données : {}"
-
-msgid "Cache: {}"
-msgstr "Cache : {}"
-
-msgid "Your GameBanana mods and your FPS setting in one small file. Send it to a friend: their app downloads the mods again and adds your setup as a new profile. Mods from your PC stay on your disk and are not included."
-msgstr "Tes mods GameBanana et ton réglage FPS dans un petit fichier. Envoie-le à un ami : son appli retélécharge les mods et ajoute ta config comme nouveau profil. Les mods de ton PC restent sur ton disque et ne sont pas inclus."
+msgid "The GameBanana mods you have on and your FPS setting in one small file. Send it to a friend: their app downloads the mods again and adds your setup as a new profile. Mods from your PC stay on your disk and are not included."
+msgstr "Tes mods GameBanana activés et ton réglage FPS dans un petit fichier. Envoie-le à un ami : son appli retélécharge les mods et ajoute ta config comme nouveau profil. Les mods de ton PC restent sur ton disque et ne sont pas inclus."
 
 msgid "SEND MY SETUP"
 msgstr "ENVOYER MA CONFIG"
 
-msgid "Your current profile is saved to a file of your choice."
-msgstr "Ton profil actuel est enregistré dans le fichier de ton choix."
+msgid "The mods that are on in this profile and your FPS setting are saved to a file of your choice."
+msgstr "Les mods activés de ce profil et ton réglage FPS sont enregistrés dans le fichier de ton choix."
 
 msgid "Send my setup"
 msgstr "Envoyer ma config"
@@ -152,6 +146,9 @@ msgstr "Chargement…"
 
 msgid "Install"
 msgstr "Installer"
+
+msgid "Install · {}"
+msgstr "Installer · {}"
 
 msgid "Updated"
 msgstr "Mis à jour"
@@ -500,6 +497,12 @@ msgstr "Ouvrir la page"
 msgid "Open the log"
 msgstr "Ouvrir le journal"
 
+msgid "Open the mods folder"
+msgstr "Ouvrir le dossier des mods"
+
+msgid "Open the app's data folder"
+msgstr "Ouvrir le dossier de l'appli"
+
 msgid "Models"
 msgstr "Modèles"
 
@@ -518,6 +521,26 @@ msgstr "Sans mods"
 msgid "Checking…"
 msgstr "Vérification…"
 
+msgid "Copying…"
+msgstr "Copie…"
+
+msgid "Copying mods…"
+msgstr "Copie des mods…"
+
+msgid "The game is on another drive than the app: its mod files are being copied there."
+msgstr "Le jeu n'est pas sur le même disque que l'appli : les fichiers des mods y sont en cours de copie."
+
+msgid "{n} game"
+msgid_plural "{n} games"
+msgstr[0] "{n} game"
+msgstr[1] "{n} games"
+
+msgid "{} % won"
+msgstr "{} % gagnées"
+
+msgid "Average kills / deaths / assists"
+msgstr "Moyenne kills / morts / assists"
+
 msgid "In game"
 msgstr "En jeu"
 
@@ -532,6 +555,12 @@ msgstr "Presque prêt"
 
 msgid "Ready to play"
 msgstr "Prêt à jouer"
+
+msgid "Ready, without mods"
+msgstr "Prêt, sans mods"
+
+msgid "The game starts, but your mods will not load. The reason is below."
+msgstr "Le jeu se lance, mais tes mods ne se chargeront pas. La raison est juste en dessous."
 
 msgid "See"
 msgstr "Voir"
@@ -685,6 +714,9 @@ msgstr "Renommer le profil"
 msgid "Profile name"
 msgstr "Nom du profil"
 
+msgid "Name of the mod"
+msgstr "Nom du mod"
+
 msgid "Press Enter to save"
 msgstr "Appuie sur Entrée pour valider"
 
@@ -720,6 +752,9 @@ msgstr[1] "{n} mods partagés"
 msgid "Imported {}"
 msgstr "Importé : {}"
 
+msgid "“{}” is on, “{}” is off"
+msgstr "« {} » est activé, « {} » est désactivé"
+
 msgid "Import cancelled: {n} downloaded mod kept"
 msgid_plural "Import cancelled: {n} downloaded mods kept"
 msgstr[0] "Import annulé : {n} mod téléchargé gardé"
@@ -742,6 +777,11 @@ msgstr "La corbeille est vide."
 
 msgid "Restore"
 msgstr "Restaurer"
+
+msgid "{n} day left"
+msgid_plural "{n} days left"
+msgstr[0] "Encore {n} jour"
+msgstr[1] "Encore {n} jours"
 
 msgid "Removed mods stay here for 7 days."
 msgstr "Les mods supprimés restent ici 7 jours."
@@ -872,6 +912,9 @@ msgstr "Ce fichier .cursed est illisible."
 msgid "This .cursed file comes from a newer version of the app. Update it first."
 msgstr "Ce fichier .cursed vient d'une version plus récente de l'appli. Mets-la à jour d'abord."
 
+msgid "Mods added as a new profile, but Deadlock is running. Close it, then pick that profile. For the FPS settings, load the file again."
+msgstr "Mods ajoutés dans un nouveau profil, mais Deadlock est ouvert. Ferme-le, puis choisis ce profil. Pour les réglages FPS, recharge le fichier."
+
 msgid "Some steps failed. Details are in the log."
 msgstr "Certaines étapes ont échoué. Les détails sont dans le journal."
 
@@ -963,6 +1006,9 @@ msgid "{n} mod in this file"
 msgid_plural "{n} mods in this file"
 msgstr[0] "{n} mod dans ce fichier"
 msgstr[1] "{n} mods dans ce fichier"
+
+msgid "To download: {0}. Already installed: {1}."
+msgstr "À télécharger : {0}. Déjà installés : {1}."
 
 msgid "This file also changes your FPS settings"
 msgstr "Ce fichier modifie aussi tes réglages FPS"
@@ -1240,6 +1286,9 @@ msgstr "Tes morts"
 
 msgid "What you bought"
 msgstr "Ce que tu as acheté"
+
+msgid "Killed by"
+msgstr "Tué par"
 
 msgid "Sync"
 msgstr "Synchroniser"

@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, Drawing, FadeImage, Hit, Icon, Message, Pip, Rooms, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Hit, Icon, Message, Pip, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
 
 export struct ModRow {
     id: string,
@@ -34,6 +34,7 @@ export struct KindCount {
 export struct TrashRow {
     id: string,
     name: string,
+    days: int,
 }
 
 /// A portrait in the hero grid, with a pip per type of mod it has.
@@ -69,10 +70,11 @@ component HeroPortrait inherits Rectangle {
         }
         if root.tile.mini.width == 0: Text {
             accessible-role: none;
-            x: 2px;
             y: 1px;
-            width: parent.width - 4px;
+            width: parent.width;
             height: parent.height - 15px;
+            // DOORMAN and SOLOMON must fit the cell.
+            letter-spacing: -0.2px;
             text: root.tile.name.to-uppercase();
             color: Theme.mute;
             font-size: Theme.text-label;
@@ -164,9 +166,10 @@ component ModLine inherits Rectangle {
             height: root.short ? 46px : 54px;
             background: Kinds.color(root.entry.kind).darker(0.5);
             clip: true;
-            // Our drawing waits under the picture, which fades in over it.
-            Drawing {
+            // The pip waits under the picture, which fades in over it.
+            Pip {
                 kind: root.entry.kind;
+                size: 26px;
             }
             FadeImage {
                 width: parent.width;
@@ -174,7 +177,7 @@ component ModLine inherits Rectangle {
                 source: root.entry.picture;
                 image-fit: cover;
             }
-            Pip {
+            if root.entry.picture.width > 0: Pip {
                 x: parent.width - self.width;
                 y: parent.height - self.height;
                 kind: root.entry.kind;
@@ -662,10 +665,6 @@ export component LibraryPage inherits Rectangle {
                         put-first => { root.put-first(row.id); }
                         open => { root.open(row.id); }
                     }
-                    }
-                    // Nothing installed yet: no window is lit.
-                    if root.total == 0: Rooms {
-                        most: root.short ? 1 : 2;
                     }
                     if root.rows.length == 0: Rectangle {
                         height: 64px;

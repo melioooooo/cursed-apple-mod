@@ -1,5 +1,5 @@
 import { Theme, Kinds, StopName } from "theme.slint";
-import { ActionButton, Drawing, FadeImage, Hit, Message, Pip, Reveal, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, FadeImage, Hit, Message, Pip, Reveal, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
 import { Card, PicTile } from "cards.slint";
 import { AppNotes, DeadlockNews, NewsItem, NewsLook, Section } from "news.slint";
 
@@ -47,8 +47,9 @@ component Snap inherits Rectangle {
         background: Kinds.color(root.tile.kind).darker(0.5);
         clip: true;
         animate y { duration: Theme.base; easing: Theme.ease; }
-        Drawing {
+        Pip {
             kind: root.tile.kind;
+            size: 54px;
         }
         FadeImage {
             width: parent.width;
@@ -235,9 +236,12 @@ export component HomePage inherits Rectangle {
     callback read-notes;
     callback play(bool);
     callback repair;
+    callback play-vanilla;
     callback go(int);
     callback update-all;
 
+    // The game changed gameinfo.gi in a way we cannot patch: it starts, mods do not load.
+    in property <bool> mods-off;
     property <bool> blocked: state == 2;
 
     // Two news columns side by side, stacked when the page is narrow.
@@ -253,12 +257,15 @@ export component HomePage inherits Rectangle {
         if (p.code == "conflict") { return @tr("Choose"); }
         if (p.code == "updates-choose") { return @tr("See"); }
         if (p.code == "updates-auto") { return @tr("Update all"); }
+        if (p.code == "quick-exit") { return @tr("Play without mods"); }
         return "";
     }
 
     function act-on(p: ProblemRow) {
         if (p.code == "updates-auto") {
             root.update-all();
+        } else if (p.code == "quick-exit") {
+            root.play-vanilla();
         } else {
             root.go(1);
         }
@@ -308,15 +315,19 @@ export component HomePage inherits Rectangle {
                             font-size: root.height < 600px ? Theme.text-title : Theme.text-hero;
                             text: root.running ? @tr("In game")
                                 : root.state == 0 ? @tr("Checking…")
+                                : root.state == 4 ? @tr("Copying mods…")
                                 : root.state == 3 ? @tr("Deadlock not found")
                                 : root.blocked ? @tr("Almost ready")
+                                : root.mods-off ? @tr("Ready, without mods")
                                 : @tr("Ready to play");
                         }
                     }
                     Text {
                         text: root.running ? @tr("Have a good game. Close it to change your mods.")
+                            : root.state == 4 ? @tr("The game is on another drive than the app: its mod files are being copied there.")
                             : root.state == 3 ? @tr("Point me to the game folder in Settings. Steam keeps it in steamapps/common/Deadlock.")
                             : root.blocked ? @tr("Something needs fixing first. Repair never deletes your files.")
+                            : root.mods-off ? @tr("The game starts, but your mods will not load. The reason is below.")
                             : @tr("{n} active mod in the {} profile." | "{n} active mods in the {} profile." % root.mod-count, root.profile-name)
                                 + " " + (root.fps-name == "" ? @tr("FPS settings are the game's own.") : @tr("FPS are set to {}.", StopName.of(root.fps-name)));
                         color: Theme.mute;

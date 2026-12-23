@@ -132,7 +132,7 @@ export component Sidebar inherits Rectangle {
     in property <image> symbol;
     in property <image> wordmark;
     in property <string> profile-name;
-    // 0 checking, 1 ready, 2 problems, 3 no game (as on the home page)
+    // 0 checking, 1 ready, 2 problems, 3 no game, 4 copying mods (as on the home page)
     in property <int> home-state;
     in property <bool> running;
     callback go(int);
@@ -143,7 +143,7 @@ export component Sidebar inherits Rectangle {
     callback folded(bool);
 
     // Play: what it does follows the state of the game and the mods.
-    property <bool> can-play: !root.running && root.home-state != 0;
+    property <bool> can-play: !root.running && root.home-state != 0 && root.home-state != 4;
     // Play: a calm pose at rest; hovered, Deadlock's cards cut pose every 550 ms.
     property <int> play-step;
     Timer {
@@ -340,7 +340,7 @@ export component Sidebar inherits Rectangle {
 
         Rectangle {
             accessible-role: button;
-            accessible-label: root.running ? @tr("In game") : root.home-state == 0 ? @tr("Checking…") : @tr("Play");
+            accessible-label: root.running ? @tr("In game") : root.home-state == 0 ? @tr("Checking…") : root.home-state == 4 ? @tr("Copying…") : @tr("Play");
             accessible-enabled: root.can-play;
             accessible-action-default => {
                 play-hit.press();
@@ -384,9 +384,9 @@ export component Sidebar inherits Rectangle {
                 }
                 if root.open && !root.can-play: Text {
                     accessible-role: none;
-                    text: (root.running ? @tr("In game") : root.home-state == 0 ? @tr("Checking…") : @tr("Play")).to-uppercase();
+                    text: (root.running ? @tr("In game") : root.home-state == 0 ? @tr("Checking…") : root.home-state == 4 ? @tr("Copying…") : @tr("Play")).to-uppercase();
                     color: root.can-play ? Theme.black : Theme.mute;
-                    font-size: root.running || root.home-state == 0 ? Theme.text-lede : Theme.text-section;
+                    font-size: !root.can-play ? Theme.text-lede : Theme.text-section;
                     font-weight: 900;
                     font-family: Theme.font-family;
                     vertical-alignment: center;

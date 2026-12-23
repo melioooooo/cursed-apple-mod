@@ -205,10 +205,13 @@ pub fn open(ui: &AppWindow, app: &mut App, id: u64) {
     ui.set_detail_big(Default::default());
     ui.set_detail_veiled(false);
     ui.set_detail_files(ModelRc::default());
+    ui.set_detail_picked_kb(0.0);
     app.store.stop_audio();
     ui.set_detail_playing(false);
     ui.set_detail_audio(false);
-    ui.set_detail_updatable(app.store.updates.contains_key(&id));
+    ui.set_detail_updatable(
+        installed_ids(app).contains(&id) && app.store.updates.contains_key(&id),
+    );
     ui.set_detail_installed(installed_ids(app).contains(&id));
     ui.set_detail_loading(true);
     ui.set_detail_downloads("".into());
@@ -321,6 +324,8 @@ pub(super) fn show_files(ui: &AppWindow, app: &App) {
             checked: *checked,
         })
         .collect();
+    let picked: f32 = rows.iter().filter(|r| r.checked).map(|r| r.size_kb).sum();
+    ui.set_detail_picked_kb(picked);
     ui.set_detail_files(crate::fill(ui.get_detail_files(), rows));
 }
 

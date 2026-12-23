@@ -25,7 +25,7 @@ export component SharePage inherits Rectangle {
         }
 
         Text {
-            text: @tr("Your GameBanana mods and your FPS setting in one small file. Send it to a friend: their app downloads the mods again and adds your setup as a new profile. Mods from your PC stay on your disk and are not included.");
+            text: @tr("The GameBanana mods you have on and your FPS setting in one small file. Send it to a friend: their app downloads the mods again and adds your setup as a new profile. Mods from your PC stay on your disk and are not included.");
             color: Theme.mute;
             font-size: Theme.text-body;
             font-family: Theme.font-family;
@@ -55,7 +55,7 @@ export component SharePage inherits Rectangle {
                     }
 
                     Text {
-                        text: @tr("Your current profile is saved to a file of your choice.");
+                        text: @tr("The mods that are on in this profile and your FPS setting are saved to a file of your choice.");
                         color: Theme.mute;
                         font-size: Theme.text-label;
                         font-family: Theme.font-family;
@@ -208,6 +208,8 @@ export component SharePage inherits Rectangle {
 export component SharePreview inherits Modal {
     in property <[string]> names;
     in property <bool> has-fps;
+    in property <int> download;
+    in property <int> installed;
     in-out property <bool> fps-on: false;
     callback confirm();
     callback cancel();
@@ -224,6 +226,13 @@ export component SharePreview inherits Modal {
     }
     Text {
         text: @tr("{n} mod in this file" | "{n} mods in this file" % root.names.length);
+        color: Theme.mute;
+        font-size: Theme.text-body;
+        font-family: Theme.font-family;
+        wrap: word-wrap;
+    }
+    if root.names.length > 0: Text {
+        text: @tr("To download: {0}. Already installed: {1}.", root.download, root.installed);
         color: Theme.mute;
         font-size: Theme.text-body;
         font-family: Theme.font-family;

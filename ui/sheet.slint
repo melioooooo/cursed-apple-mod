@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, Drawing, FadeImage, Focus, Hit, Icon, Message, Panel, Scroller, Switch, Tilt, Trap } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Focus, Hit, Icon, Message, Panel, Pip, ProfileField, Scroller, Switch, Tilt, Trap } from "widgets.slint";
 import { FileRow } from "store.slint";
 import { PictureViewer } from "viewer.slint";
 
@@ -101,6 +101,8 @@ export component ModSheet inherits Rectangle {
     in property <string> downloads;
     // This mod's download, 0 to 1; below 0 when none runs.
     in property <float> progress: -1;
+    // Size of the ticked files, 0 with none.
+    in property <float> picked-kb;
     in property <string> likes;
     in property <string> updated;
     in property <bool> on-web;
@@ -118,6 +120,7 @@ export component ModSheet inherits Rectangle {
     callback toggle;
     callback trash;
     callback set-kind(string);
+    callback rename(string);
     callback web;
     callback reveal;
     callback check-update;
@@ -128,6 +131,8 @@ export component ModSheet inherits Rectangle {
     // A short sheet with files to choose: the type picker waits after the files, in the scroll, so the files show.
     property <bool> kinds-in-scroll: root.short && root.files.length > 1 && (!root.installed || root.updatable);
     property <bool> confirm: false;
+    property <bool> renaming: false;
+    property <string> new-name;
     // The picture is shown as big as the window allows.
     property <bool> viewing: false;
     property <float> shown: 0;
@@ -143,6 +148,7 @@ export component ModSheet inherits Rectangle {
 
     function restart() {
         root.confirm = false;
+        root.renaming = false;
         root.viewing = false;
         root.current = 0;
     }
@@ -157,7 +163,10 @@ export component ModSheet inherits Rectangle {
         height: parent.height;
         layer: 3;
         dismiss => {
-            if (root.confirm) {
+            if (root.renaming) {
+                keys.focus();
+                root.renaming = false;
+            } else if (root.confirm) {
                 root.confirm = false;
             } else {
                 root.close();
@@ -211,7 +220,8 @@ export component ModSheet inherits Rectangle {
 
             // Gallery.
             gallery := VerticalLayout {
-                width: min(panel.width * 0.48, 520px);
+                // Narrow sheet: the row of types beside it needs the room, more so in French.
+                width: min(panel.width * (panel.width < 900px ? 0.38 : 0.48), 520px);
                 spacing: Theme.space-s;
                 // Every preview fits the row, however many there are.
                 property <length> thumb-w: min(64px, (self.width - (root.images.length - 1) * Theme.space-xs) / max(1, root.images.length));
@@ -220,8 +230,9 @@ export component ModSheet inherits Rectangle {
                     height: min(self.width * 9 / 16, (panel.height - 2 * Theme.space-xl) / 2);
                     background: Theme.black;
                     clip: true;
-                    if root.images.length == 0: Drawing {
+                    if root.images.length == 0: Pip {
                         kind: root.kind != "" ? root.kind : "other";
+                        size: 64px;
                     }
                     if root.images.length > 0: FadeImage {
                         width: parent.width;
@@ -396,7 +407,7 @@ export component ModSheet inherits Rectangle {
                 spacing: Theme.space-m;
                 HorizontalLayout {
                     spacing: Theme.space-m;
-                    Text {
+                    if !root.renaming: Text {
                         accessible-role: none;
                         text: root.name.to-uppercase();
                         color: Theme.cream;
@@ -406,6 +417,17 @@ export component ModSheet inherits Rectangle {
                         wrap: root.short ? TextWrap.no-wrap : TextWrap.word-wrap;
                         overflow: elide;
                         horizontal-stretch: 1;
+                    }
+                    // Takes the title's place while typing.
+                    if root.renaming: ProfileField {
+                        horizontal-stretch: 1;
+                        text <=> root.new-name;
+                        placeholder: @tr("Name of the mod");
+                        accepted(text) => {
+                            keys.focus();
+                            root.renaming = false;
+                            root.rename(text);
+                        }
                     }
                     ActionButton {
                         icon: @image-url("icons/close.svg");
@@ -587,6 +609,14 @@ export component ModSheet inherits Rectangle {
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                     }
+                    if !root.renaming && !root.confirm: ActionButton {
+                        label: @tr("Rename");
+                        pose: 4;
+                        clicked => {
+                            root.new-name = root.name;
+                            root.renaming = true;
+                        }
+                    }
                     // Two clicks: uninstalling deletes the mod's files.
                     ActionButton {
                         label: root.confirm ? @tr("Click again to delete") : "";
@@ -608,7 +638,9 @@ export component ModSheet inherits Rectangle {
                     alignment: start;
                     if root.mod-id == "" || root.updatable: ActionButton {
                         label: root.progress >= 0 ? @tr("Downloading… {}%", round(root.progress * 100))
-                            : root.updatable ? @tr("Update") : root.installed ? @tr("Installed") : @tr("Install");
+                            : root.updatable ? @tr("Update") : root.installed ? @tr("Installed")
+                            : root.picked-kb <= 0 ? @tr("Install")
+                            : @tr("Install · {}", root.picked-kb < 1024 ? @tr("{} KB", ceil(root.picked-kb)) : @tr("{} MB", round(root.picked-kb / 102.4) / 10));
                         icon: root.updatable ? @image-url("icons/refresh.svg") : @image-url("icons/dl.svg");
                         primary: root.progress < 0 && (root.updatable || !root.installed);
                         pose: 1;

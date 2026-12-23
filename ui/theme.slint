@@ -125,16 +125,6 @@ export global Kinds {
         if (id == "map") { return @image-url("icons/map.svg"); }
         return @image-url("icons/other.svg");
     }
-    /// Our own pixel drawing, 110x62, for a mod without a picture.
-    pure public function drawing(id: string) -> image {
-        if (id == "skin") { return @image-url("pixel/skin.png"); }
-        if (id == "audio") { return @image-url("pixel/audio.png"); }
-        if (id == "ui") { return @image-url("pixel/ui.png"); }
-        if (id == "qol") { return @image-url("pixel/qol.png"); }
-        if (id == "model") { return @image-url("pixel/model.png"); }
-        if (id == "map") { return @image-url("pixel/map.png"); }
-        return @image-url("pixel/other.png");
-    }
     /// Plural name, for filters and sections.
     pure public function name(id: string) -> string {
         if (id == "skin") { return @tr("Skins"); }

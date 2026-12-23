@@ -13,6 +13,8 @@ use crate::vpk;
 
 const STORE: &str = "store";
 const TRASH: &str = "trash";
+/// Start of the names of files copied ahead into `addons/`.
+const AHEAD: &str = "cursed-";
 const TRASH_ENTRY: &str = "entry.json";
 const TRASH_REMOVING: &str = ".removing";
 const TRASH_RESTORING: &str = ".restoring";
@@ -121,6 +123,8 @@ pub struct TrashItem {
     pub id: String,
     pub name: String,
     pub removed_at: u64,
+    /// Days before `purge_trash` drops it, at least 1.
+    pub days_left: u64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -267,6 +271,11 @@ pub struct Library {
     profiles: Vec<Profile>,
     active: usize,
     data: PathBuf,
+    /// The window is up: `sync` never copies files itself, it lists them in
+    /// `waiting` when the game is on another drive than the store.
+    pub defer_copies: bool,
+    /// `(stored file, its copy on the game's drive)`, for `copy_ahead`.
+    waiting: Vec<(PathBuf, PathBuf)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -289,6 +298,8 @@ impl Library {
             }],
             active: 0,
             data: data.to_path_buf(),
+            defer_copies: false,
+            waiting: Vec::new(),
         }
     }
 
@@ -335,6 +346,8 @@ impl Library {
             profiles,
             active,
             data: data.to_path_buf(),
+            defer_copies: false,
+            waiting: Vec::new(),
         }
     }
 
@@ -988,12 +1001,14 @@ impl Library {
 
     /// Enable or disable a mod. Enabling a skin disables other skins of the
     /// same hero. Always re-syncs the addons folder.
-    pub fn set_enabled(&mut self, id: &str, on: bool, game: &GamePaths) -> io::Result<()> {
+    /// Returns the names of the skins it switched off.
+    pub fn set_enabled(&mut self, id: &str, on: bool, game: &GamePaths) -> io::Result<Vec<String>> {
         crate::game::ensure_closed()?;
         let (kind, hero) = {
             let m = self.get(id)?;
             (m.kind, m.hero.clone())
         };
+        let mut off = Vec::new();
         if on
             && kind == Kind::Skin
             && let Some(hero) = &hero
@@ -1014,12 +1029,14 @@ impl Library {
             for other in same_hero {
                 if let Some(m) = self.mods.iter_mut().find(|m| m.id == other) {
                     m.enabled = false;
+                    off.push(m.name.clone());
                 }
             }
         }
         self.get_mut(id)?.enabled = on;
         self.save()?;
-        self.sync_checked(game)
+        self.sync_checked(game)?;
+        Ok(off)
     }
 
     /// Load `id` before every other mod so it wins all its conflicts, keeping
@@ -1040,12 +1057,26 @@ impl Library {
         self.sync_checked(game)
     }
 
+    /// The shown name only: files keep theirs, and `update` leaves it alone.
+    pub fn set_name(&mut self, id: &str, name: &str) -> io::Result<()> {
+        let name: String = name.trim().chars().take(80).collect();
+        if name.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "mod name is empty",
+            ));
+        }
+        self.get_mut(id)?.name = name;
+        self.save()
+    }
+
     pub fn set_kind(&mut self, id: &str, kind: Kind) -> io::Result<()> {
         self.get_mut(id)?.kind = kind;
         self.save()
     }
 
-    pub fn remove(&mut self, id: &str, game: &GamePaths) -> io::Result<()> {
+    /// Returns the trash key, which `restore` takes back.
+    pub fn remove(&mut self, id: &str, game: &GamePaths) -> io::Result<String> {
         crate::game::ensure_closed()?;
         let index = self
             .mods
@@ -1063,7 +1094,7 @@ impl Library {
                 profile.enabled.remove(pos);
             }
         }
-        let (_key, trash_dir) = self.fresh_trash_dir(&removed.id)?;
+        let (key, trash_dir) = self.fresh_trash_dir(&removed.id)?;
         let entry = TrashEntry {
             mod_entry: removed.clone(),
             profiles,
@@ -1121,7 +1152,8 @@ impl Library {
         }
         let _ = fs::remove_file(&marker);
         let _ = fs::remove_dir(&store_dir);
-        self.sync_checked(game)
+        self.sync_checked(game)?;
+        Ok(key)
     }
 
     /// Removed mods, newest first. The id is the folder holding the entry;
@@ -1136,6 +1168,10 @@ impl Library {
                     .unwrap_or_default(),
                 name: entry.mod_entry.name,
                 removed_at: entry.removed_at,
+                days_left: (entry.removed_at + TRASH_DAYS * DAY_SECS)
+                    .saturating_sub(now_unix())
+                    .div_ceil(DAY_SECS)
+                    .clamp(1, TRASH_DAYS),
             })
             .collect::<Vec<_>>();
         items.sort_by_key(|item| std::cmp::Reverse(item.removed_at));
@@ -1576,6 +1612,7 @@ impl Library {
     /// keep their on/off state; the next `sync` puts them back.
     pub fn unplace(&mut self, game: &GamePaths) -> io::Result<()> {
         crate::game::ensure_closed()?;
+        self.waiting.clear();
         self.remove_placed(&game.addons())?;
         self.save()
     }
@@ -1594,6 +1631,16 @@ impl Library {
         self.slots.clear();
         self.slot_meta.clear();
         Ok(())
+    }
+
+    /// Files to copy to the game's drive before `sync` can finish.
+    pub fn waiting(&self) -> &[(PathBuf, PathBuf)] {
+        &self.waiting
+    }
+
+    /// Give up on the copies: the next `sync` lists them again.
+    pub fn stop_waiting(&mut self) {
+        self.waiting.clear();
     }
 
     /// The stored VPKs of the enabled mods, in load order.
@@ -1626,6 +1673,7 @@ impl Library {
         let addons = game.addons();
         fs::create_dir_all(&addons)?;
         sweep_tmp(&addons);
+        self.waiting.clear();
 
         let previous_slots = self.slots.clone();
         let previous_meta = self.slot_meta.clone();
@@ -1649,6 +1697,23 @@ impl Library {
             }
             Err(e) => return Err(e),
         };
+        if self.defer_copies {
+            let missing: Vec<(PathBuf, PathBuf)> = planned
+                .iter()
+                .filter(|(nn, from)| {
+                    !slot_unchanged(&previous_slots, &previous_meta, &addons, **nn, from)
+                })
+                .filter_map(|(_, from)| Some((from.clone(), ahead_path(from, &addons)?)))
+                .filter(|(_, ready)| !ready.is_file())
+                .collect();
+            if let Some((from, _)) = missing.first()
+                && !can_link(from, &addons)
+            {
+                // Nothing has moved yet: the old files stay until the copies are there.
+                self.waiting = missing;
+                return Ok(());
+            }
+        }
         let planned_meta: BTreeMap<u8, SlotMeta> = planned
             .iter()
             .filter_map(|(nn, stored)| {
@@ -2388,11 +2453,68 @@ fn slot_is_ours(
     }
 }
 
+/// Where the copy of `from` waits next to the game's paks. The name holds the
+/// file's size and date, so the copy of an older version is never used.
+fn ahead_path(from: &Path, addons: &Path) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let stamp = FileStamp::of(&fs::metadata(from).ok()?)?;
+    let mut hash = std::hash::DefaultHasher::new();
+    (from, stamp.len, stamp.modified).hash(&mut hash);
+    Some(addons.join(format!("{AHEAD}{:016x}.ready", hash.finish())))
+}
+
+/// Whether `addons` takes hard links to `from` (same drive, and a file system
+/// that has them): tried for real, no portable call tells.
+fn can_link(from: &Path, addons: &Path) -> bool {
+    let probe = addons.join(format!("{AHEAD}probe"));
+    let _ = fs::remove_file(&probe);
+    let linked = fs::hard_link(from, &probe).is_ok();
+    let _ = fs::remove_file(&probe);
+    linked
+}
+
+/// Copy the files `sync` waits for. Slow: never on the UI thread.
+pub fn copy_ahead(files: &[(PathBuf, PathBuf)]) -> io::Result<()> {
+    for (from, ready) in files {
+        // Gone: deleted while the others were copied, `sync` knows.
+        if ready.is_file() || !from.is_file() {
+            continue;
+        }
+        let part = ready.with_extension("part");
+        if let Err(e) = fs::copy(from, &part).and_then(|_| fs::rename(&part, ready)) {
+            let _ = fs::remove_file(&part);
+            return Err(e);
+        }
+    }
+    Ok(())
+}
+
+/// Remove copies nobody took: a mod switched off meanwhile, a stop.
+pub fn sweep_ahead(addons: &Path) {
+    let Ok(entries) = fs::read_dir(addons) else {
+        return;
+    };
+    for item in entries.flatten() {
+        if item
+            .file_name()
+            .to_str()
+            .is_some_and(|n| n.starts_with(AHEAD))
+        {
+            let _ = fs::remove_file(item.path());
+        }
+    }
+}
+
 /// Link or copy to `<dest>.tmp`, then rename over `dest`: a failure never
 /// leaves a partial `pakNN_dir.vpk`, and the old `dest` stays until the new
 /// copy is ready (`fs::rename` replaces the file on Unix and Windows; any
 /// failure removes the temp file).
 fn place(from: &Path, dest: &Path) -> io::Result<()> {
+    if let Some(ready) = dest.parent().and_then(|addons| ahead_path(from, addons))
+        && ready.is_file()
+    {
+        return fs::rename(ready, dest);
+    }
     let mut name = dest.as_os_str().to_os_string();
     name.push(".tmp");
     let temp = PathBuf::from(name);
@@ -2461,6 +2583,69 @@ mod tests {
         fn placed(&self, slot: u8) -> PathBuf {
             self.game.addons().join(format!("pak{slot:02}_dir.vpk"))
         }
+    }
+
+    /// The store on another drive than the game: nothing is copied by `sync`,
+    /// the old files stay, and the copies made ahead are then taken as they are.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn another_drive_never_copies_on_the_callers_thread() {
+        let mut ctx = setup();
+        let Ok(other) = tempfile::tempdir_in("/dev/shm") else {
+            return;
+        };
+        ctx.game = GamePaths {
+            root: other.path().join("Deadlock"),
+        };
+        let addons = ctx.game.addons();
+        fs::create_dir_all(&addons).unwrap();
+        let probe = ctx.vpk("probe.vpk", &[("a.txt", b"x")]);
+        if can_link(&probe, &addons) {
+            return; // One drive here: nothing to test.
+        }
+        ctx.lib.defer_copies = true;
+        let ids = three_mods(&mut ctx);
+        let game = ctx.game.clone();
+        let names = || {
+            let mut names: Vec<String> = fs::read_dir(&addons)
+                .unwrap()
+                .map(|f| f.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        for id in &ids {
+            ctx.lib.set_enabled(id, true, &game).unwrap();
+        }
+        assert_eq!(ctx.lib.waiting().len(), 3);
+        assert!(names().is_empty(), "{:?}", names());
+
+        // Switched off while the copies run: the rest is placed, no copy stays.
+        let files = ctx.lib.waiting().to_vec();
+        copy_ahead(&files).unwrap();
+        ctx.lib.set_enabled(&ids[1], false, &game).unwrap();
+        assert!(ctx.lib.waiting().is_empty());
+        assert!(ctx.lib.synced(&game));
+        sweep_ahead(&addons);
+        assert_eq!(names().len(), 2);
+        assert!(names().iter().all(|n| is_pak_name(n)));
+
+        // Back between the two others, it also moves the last one a slot
+        // further: both wait, and the files in place are not touched.
+        let before = names();
+        ctx.lib.set_enabled(&ids[1], true, &game).unwrap();
+        assert_eq!(ctx.lib.waiting().len(), 2);
+        assert_eq!(names(), before);
+        // One deleted meanwhile does not stop the copy of the others.
+        let mut files = ctx.lib.waiting().to_vec();
+        files.insert(0, (addons.join("gone"), addons.join("cursed-gone.ready")));
+        copy_ahead(&files).unwrap();
+        assert!(files[1..].iter().all(|(_, ready)| ready.is_file()));
+        sweep_ahead(&addons);
+        // At exit nothing waits any more: copied at once.
+        ctx.lib.defer_copies = false;
+        ctx.lib.sync(&game).unwrap();
+        assert!(ctx.lib.waiting().is_empty() && ctx.lib.synced(&game));
     }
 
     #[test]
@@ -3468,6 +3653,32 @@ mod tests {
         ctx.lib.switch_profile(c, &ctx.game).unwrap();
         assert!(!ctx.lib.mods[0].enabled);
         assert!(ctx.lib.placed().is_empty());
+    }
+
+    #[test]
+    fn remove_returns_the_key_of_the_copy_just_trashed() {
+        let mut ctx = setup();
+        let add = |ctx: &mut _, bytes: &[u8]| {
+            let ctx: &mut Ctx = ctx;
+            let file = ctx.vpk("a.vpk", &[("sounds/a.vsnd_c", bytes)]);
+            let source = Source::GameBanana {
+                mod_id: 1,
+                file_ids: vec![1],
+                version: 1,
+            };
+            ctx.lib
+                .add("A", Kind::Audio, None, source, vec![file])
+                .unwrap()
+        };
+        let id = add(&mut ctx, b"old");
+        ctx.lib.remove(&id, &ctx.game).unwrap();
+        add(&mut ctx, b"new");
+        ctx.lib.set_name(&id, "  Mine  ").unwrap();
+        assert!(ctx.lib.set_name(&id, "   ").is_err());
+        let key = ctx.lib.remove(&id, &ctx.game).unwrap();
+        ctx.lib.restore(&key, &ctx.game).unwrap();
+        assert_eq!(ctx.lib.get(&id).unwrap().name, "Mine");
+        assert_eq!(ctx.lib.trash()[0].days_left, TRASH_DAYS);
     }
 
     #[test]

@@ -69,12 +69,12 @@ pub struct ImportPlan {
     pub already: Vec<(String, SharedMod)>,
 }
 
-/// Pretty JSON with every GameBanana mod and the cfg state. Local mods
+/// Pretty JSON with the GameBanana mods that are on and the cfg state. Local mods
 /// cannot travel (their files live in the sender's store) and are counted.
 pub fn export(lib: &Library, cfg: &CfgState) -> (String, usize) {
     let mut mods = Vec::new();
     let mut skipped = 0;
-    for installed in &lib.mods {
+    for installed in lib.mods.iter().filter(|m| m.enabled) {
         match &installed.source {
             Source::GameBanana {
                 mod_id, file_ids, ..
@@ -262,6 +262,11 @@ mod tests {
         let mut ctx = setup();
         ctx.gb(1, &[]);
         ctx.local();
+        for m in &mut ctx.lib.mods {
+            m.enabled = true;
+        }
+        // Off: not part of what the player plays with.
+        ctx.gb(2, &[]);
 
         let (text, skipped) = export(&ctx.lib, &CfgState::default());
         assert_eq!(skipped, 1);
@@ -421,6 +426,7 @@ mod tests {
     fn write_appends_nothing() {
         let mut ctx = setup();
         ctx.gb(7, &[3]);
+        ctx.lib.mods[0].enabled = true;
         let path = ctx.tmp.path().join("share.cursed");
         let skipped = write(&path, &ctx.lib, &CfgState::default()).unwrap();
         assert_eq!(skipped, 0);

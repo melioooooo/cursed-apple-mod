@@ -45,7 +45,7 @@ Versions up to v0.2.3 only showed a link to GitHub: install the first version wi
 
 - **Profiles.** A profile is the list of mods you have on and their order, not a copy of the files. Pick one from *Profile: …* at the bottom of the sidebar, or create, rename or delete one there. Switching applies that profile and updates the game folder; it is refused while Deadlock is running. There is always at least one profile (`Principal`, made from your current mods the first time). A newly installed mod starts off in the other profiles.
 - **Trash.** Removing a mod moves it to the trash instead of deleting it. Use **Undo** in the message that follows, or open *Trash* in My mods to restore it (it goes back on in the profiles where it was on). The trash keeps mods for 7 days, then clears them on the next launch.
-- **Share.** *Share → Send my config* saves your current profile and FPS setting to a small `.cursed` file (local mods from your PC are not included). *Load a friend's config* picks a `.cursed` file, downloads its mods with progress and a cancel button, and adds it as a new profile named `Config de <file name>`; your existing profiles are untouched and you can switch back at any time.
+- **Share.** *Share → Send my config* saves the mods that are on in your current profile and your FPS setting to a small `.cursed` file (local mods from your PC are not included). *Load a friend's config* picks a `.cursed` file, downloads its mods with progress and a cancel button, and adds it as a new profile named `Config de <file name>`; your existing profiles are untouched and you can switch back at any time.
 - **What's new.** After an app update, the first launch shows that version's release notes once (not on a first install, and nothing if offline).
 
 ## Keyboard shortcuts
@@ -115,7 +115,7 @@ Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ
 
 **Corbeille** : un mod supprimé part à la corbeille, pas à la poubelle. « Annuler » dans le message le remet, ou ouvre *Corbeille* dans Mes mods pour le restaurer (dans les profils où il était actif). La corbeille garde les mods 7 jours.
 
-**Partage** : *Partage → Envoyer ma config* enregistre tes mods GameBanana et ton réglage FPS dans un petit fichier `.cursed` (les mods locaux ne sont pas inclus). *Charger la config d'un pote* télécharge les mods avec une barre de progression et un bouton annuler, puis l'ajoute comme nouveau profil « Config de <nom du fichier> » et bascule dessus ; tes profils restent intacts.
+**Partage** : *Partage → Envoyer ma config* enregistre tes mods GameBanana activés et ton réglage FPS dans un petit fichier `.cursed` (les mods locaux ne sont pas inclus). *Charger la config d'un pote* télécharge les mods avec une barre de progression et un bouton annuler, puis l'ajoute comme nouveau profil « Config de <nom du fichier> » et bascule dessus ; tes profils restent intacts.
 
 **Raccourcis clavier** : `Ctrl+1`…`Ctrl+6` pour Accueil, Mes mods, Boutique, FPS, Partage, Réglages ; `Ctrl+F` pour aller à la recherche (Boutique, Mes mods) ; `Échap` ferme « Quoi de neuf », le menu des profils ou une confirmation, la corbeille, puis la fiche d'un mod. Aucun raccourci pour Jouer.
 

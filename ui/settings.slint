@@ -4,11 +4,11 @@ import { ActionButton, Chip, PageTitle, SectionLabel, SmoothFlick, Switch, TextF
 export component SettingsPage inherits Rectangle {
     in-out property <string> game-path: "";
     in property <string> language: "system";
-    in property <string> data-path: "";
-    in property <string> cache-path: "";
     in property <string> version: "";
     in property <string> game-build: "";
-    in-out property <bool> advanced: false;
+    in property <bool> has-game: true;
+    callback open-mods-folder;
+    callback open-data-folder;
     callback open-log;
     callback apply-game-path(string);
     in property <string> game-hint: "";
@@ -22,7 +22,7 @@ export component SettingsPage inherits Rectangle {
 
     background: transparent;
 
-    // A short window (or Advanced open) scrolls instead of cutting the bottom off.
+    // A short window scrolls instead of cutting the bottom off.
     SmoothFlick {
     content-height: max(self.height, body.preferred-height);
     body := VerticalLayout {
@@ -45,6 +45,9 @@ export component SettingsPage inherits Rectangle {
                 placeholder: @tr("Path to the Deadlock folder (game/citadel)");
                 text-edited(t) => {
                     root.game-path = t;
+                }
+                accepted(t) => {
+                    root.apply-game-path(t);
                 }
             }
             ActionButton {
@@ -198,29 +201,17 @@ export component SettingsPage inherits Rectangle {
         }
         HorizontalLayout {
             alignment: start;
-            Chip {
-                label: @tr("Advanced");
-                current: root.advanced;
-                clicked => {
-                    root.advanced = !root.advanced;
-                }
+            spacing: Theme.space-m;
+            ActionButton {
+                label: @tr("Open the mods folder");
+                pose: 3;
+                active: root.has-game;
+                clicked => { root.open-mods-folder(); }
             }
-        }
-        if root.advanced: VerticalLayout {
-            spacing: Theme.space-xs;
-            Text {
-                text: @tr("Data: {}", root.data-path);
-                color: Theme.mute;
-                font-size: Theme.text-label;
-                font-family: Theme.font-family;
-                overflow: elide;
-            }
-            Text {
-                text: @tr("Cache: {}", root.cache-path);
-                color: Theme.mute;
-                font-size: Theme.text-label;
-                font-family: Theme.font-family;
-                overflow: elide;
+            ActionButton {
+                label: @tr("Open the app's data folder");
+                pose: 1;
+                clicked => { root.open-data-folder(); }
             }
         }
     }
