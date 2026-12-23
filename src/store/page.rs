@@ -187,7 +187,7 @@ pub fn wire(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         let state = state.clone();
         move || {
             if let Some(p) = &state.borrow().store.profile {
-                let _ = crate::open_url(&format!("https://gamebanana.com/mods/{}", p.summary.id));
+                let _ = crate::open_url(&gamebanana::web_url(p.summary.id));
             }
         }
     });

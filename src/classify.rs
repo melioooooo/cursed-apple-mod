@@ -32,6 +32,15 @@ pub fn kind_from_category(name: &str) -> Option<Kind> {
     })
 }
 
+/// A hero's model is a skin: it must follow the one-skin-per-hero rule.
+pub fn kind_with_hero(kind: Kind, hero: Option<&str>) -> Kind {
+    if kind == Kind::Model && hero.is_some() {
+        Kind::Skin
+    } else {
+        kind
+    }
+}
+
 /// Kind of a mod from the majority of its files.
 pub fn kind_from_paths(paths: &[String]) -> Kind {
     let mut counts = [0usize; 5];

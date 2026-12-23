@@ -70,8 +70,9 @@ pub struct ImportPlan {
 }
 
 /// Pretty JSON with the GameBanana mods that are on and the cfg state. Local mods
-/// cannot travel (their files live in the sender's store) and are counted.
-pub fn export(lib: &Library, cfg: &CfgState) -> (String, usize) {
+/// cannot travel (their files live in the sender's store).
+/// Returns the text, the number of mods in it and the number of local mods left out.
+pub fn export(lib: &Library, cfg: &CfgState) -> (String, usize, usize) {
     let mut mods = Vec::new();
     let mut skipped = 0;
     for installed in lib.mods.iter().filter(|m| m.enabled) {
@@ -90,6 +91,7 @@ pub fn export(lib: &Library, cfg: &CfgState) -> (String, usize) {
             Source::Local => skipped += 1,
         }
     }
+    let sent = mods.len();
     let share = ShareFile {
         format: FORMAT.to_string(),
         version: VERSION,
@@ -98,7 +100,7 @@ pub fn export(lib: &Library, cfg: &CfgState) -> (String, usize) {
     };
     // Serializing a struct of plain data cannot fail.
     let text = serde_json::to_string_pretty(&share).expect("share file is serializable");
-    (text, skipped)
+    (text, sent, skipped)
 }
 
 pub fn parse(text: &str) -> Result<ShareFile, ParseError> {
@@ -159,11 +161,12 @@ pub fn plan(share: &ShareFile, lib: &Library) -> ImportPlan {
     ImportPlan { download, already }
 }
 
-/// Write a share file (no `.cursed` appended if already present).
-pub fn write(path: &std::path::Path, lib: &Library, cfg: &CfgState) -> io::Result<usize> {
-    let (text, skipped) = export(lib, cfg);
+/// Write a share file (no `.cursed` appended if already present). Returns the
+/// number of mods in it and the number of local mods left out.
+pub fn write(path: &std::path::Path, lib: &Library, cfg: &CfgState) -> io::Result<(usize, usize)> {
+    let (text, sent, skipped) = export(lib, cfg);
     crate::config::write_replace(path, text.as_bytes())?;
-    Ok(skipped)
+    Ok((sent, skipped))
 }
 
 #[cfg(test)]
@@ -241,8 +244,8 @@ mod tests {
         ctx.lib.mods[0].enabled = true;
         let cfg = cfg_state();
 
-        let (text, skipped) = export(&ctx.lib, &cfg);
-        assert_eq!(skipped, 0);
+        let (text, sent, skipped) = export(&ctx.lib, &cfg);
+        assert_eq!((sent, skipped), (1, 0));
         let parsed = parse(&text).unwrap();
 
         assert_eq!(parsed.format, FORMAT);
@@ -268,8 +271,8 @@ mod tests {
         // Off: not part of what the player plays with.
         ctx.gb(2, &[]);
 
-        let (text, skipped) = export(&ctx.lib, &CfgState::default());
-        assert_eq!(skipped, 1);
+        let (text, sent, skipped) = export(&ctx.lib, &CfgState::default());
+        assert_eq!((sent, skipped), (1, 1));
         let parsed = parse(&text).unwrap();
         assert_eq!(parsed.mods.len(), 1);
         assert!(!text.contains("local-1"));
@@ -428,8 +431,8 @@ mod tests {
         ctx.gb(7, &[3]);
         ctx.lib.mods[0].enabled = true;
         let path = ctx.tmp.path().join("share.cursed");
-        let skipped = write(&path, &ctx.lib, &CfgState::default()).unwrap();
-        assert_eq!(skipped, 0);
+        let counts = write(&path, &ctx.lib, &CfgState::default()).unwrap();
+        assert_eq!(counts, (1, 0));
         let parsed = parse(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(parsed.mods[0].gb_mod_id, 7);
         assert!(path.extension().unwrap() == "cursed");

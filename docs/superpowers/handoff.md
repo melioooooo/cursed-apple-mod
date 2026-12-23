@@ -24,7 +24,15 @@
 
 **Refaire les captures du site** : en-têtes de `site/scripts/crops.py` et `site/scripts/fake-store.py`. Jamais de vraie Boutique ni de portraits. Un vrai fichier de match ne va jamais sur GitHub.
 
-**Jeu sur un autre disque (23/12)** : `Library::sync` ne copie jamais lui-même quand `defer_copies` est vrai (fenêtre ouverte). Il remplit `waiting()`, et `copy_waiting` (`main.rs`) copie en fil séparé vers `addons/cursed-*.ready`, puis relance `sync`, qui renomme. Jouer et le contrôle de l'Accueil attendent (`home-state` 4). À la fermeture, ce qui reste est copié sur place. Reste synchrone : la reprise de DMM (déplacement unique des fichiers vers `store/`).
+**Jeu sur un autre disque (23/12)** : `Library::sync` ne copie jamais lui-même quand `defer_copies` est vrai (fenêtre ouverte). Il remplit `waiting()`, et `copy_waiting` (`main.rs`) copie en fil séparé vers `addons/cursed-*.ready`, puis relance `sync`, qui renomme. Jouer et le contrôle de l'Accueil attendent (`home-state` 4). À la fermeture, la fenêtre reste ouverte jusqu'à la fin de la copie ; une seconde fermeture quitte tout de suite et le lancement suivant finit la copie. Reste synchrone : la reprise de DMM (déplacement unique des fichiers vers `store/`).
+
+**Corrigé après la v0.5.0, pas encore publié (23/12)**
+- `gameinfo.gi` et l'ancien `autoexec.cfg` : si le repère de fin de notre bloc manque, rien n'est écrit (`cfg::apply_convars` rend `None`), au lieu d'effacer la suite.
+- Import `.cursed` : le fichier de l'expéditeur, sinon le seul de la page, sinon le mod est à choisir dans la Boutique (`shared_files`, message `import-pick`). Jamais tous les fichiers.
+- Export `.cursed` : le nombre annoncé est celui des mods mis dans le fichier.
+- Langue au premier lancement sous Windows : `LocaleName` du registre. Pas essayé sous Windows.
+- Page web des sons (`gamebanana::web_url`), et même règle « un modèle de héros est un skin » pour la Boutique et la reprise de DMM (`classify::kind_with_hero`).
+- Fermeture pendant une copie : voir « Jeu sur un autre disque ». Pas essayée dans la vraie fenêtre. Le ménage des copies (`sweep_ahead`) ne touche plus aux fichiers du joueur.
 
 **Mes games en bref** : lit les `.meta.bz2` du cache HTTP de Steam (zstd malgré le nom), garde un petit JSON par match dans `data/matches/`. Ni réseau ni mémoire du jeu : choix confirmé par l'utilisateur le 22/12 (pas de deadlock-api.com). Il faut ouvrir les détails du match dans Deadlock pour que Steam garde le fichier. Têtes de minimap (`<codename>_mm`) et images d'objets sont extraites de `pak01`.
 

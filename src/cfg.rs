@@ -375,7 +375,8 @@ fn convar_name(line: &str) -> Option<&str> {
 
 /// Put `entries` into the `ConVars` block of `text`, removing what we wrote
 /// before and restoring stock lines we had commented out. Empty `entries`
-/// leaves the file as it was before us. None when there is no `ConVars` block.
+/// leaves the file as it was before us. None when there is no `ConVars` block,
+/// or when our block has lost its end marker: what follows is not ours to drop.
 pub fn apply_convars(text: &str, entries: &[(String, String)]) -> Option<String> {
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
     let lines: Vec<&str> = text
@@ -406,11 +407,15 @@ pub fn apply_convars(text: &str, entries: &[(String, String)]) -> Option<String>
             continue;
         }
         let trimmed = line.trim();
-        if trimmed == BEGIN {
+        if trimmed == BEGIN && !inside_ours {
             inside_ours = true;
             continue;
         }
         if inside_ours {
+            // We never write braces or a second start marker inside our block.
+            if trimmed == BEGIN || trimmed.contains(['{', '}']) {
+                return None;
+            }
             inside_ours = trimmed != END;
             continue;
         }
@@ -433,7 +438,7 @@ pub fn apply_convars(text: &str, entries: &[(String, String)]) -> Option<String>
         let code = line.split("//").next().unwrap_or("");
         depth += code.matches('{').count() as i32 - code.matches('}').count() as i32;
     }
-    Some(out.join(nl))
+    (!inside_ours).then(|| out.join(nl))
 }
 
 /// Write the state into `gameinfo.gi` and remove the block older versions put
@@ -450,7 +455,8 @@ pub fn write_checked(game: &GamePaths, state: &CfgState) -> io::Result<bool> {
     let updated = apply_convars(&text, &entries(state)).ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidData,
-            "gameinfo.gi has no ConVars block",
+            "gameinfo.gi has no ConVars block, or our block in it lost its end marker: \
+             verify the game files in Steam",
         )
     })?;
     remove_old_autoexec_block(game);
@@ -475,22 +481,21 @@ fn remove_old_autoexec_block(game: &GamePaths) {
     if !installed(&text) {
         return;
     }
-    let kept: Vec<&str> = {
-        let mut inside = false;
-        text.lines()
-            .filter(|line| {
-                let t = line.trim();
-                if t == BEGIN {
-                    inside = true;
-                }
-                let keep = !inside;
-                if t == END {
-                    inside = false;
-                }
-                keep
-            })
-            .collect()
-    };
+    let mut inside = false;
+    let mut kept = Vec::new();
+    for line in text.lines() {
+        match line.trim() {
+            // No end marker before the next start: the player's lines may follow.
+            BEGIN if inside => return,
+            BEGIN => inside = true,
+            END if inside => inside = false,
+            _ if !inside => kept.push(line),
+            _ => {}
+        }
+    }
+    if inside {
+        return;
+    }
     let _ = crate::config::write_atomic(&path, (kept.join("\n") + "\n").as_bytes());
 }
 
@@ -524,6 +529,39 @@ mod tests {
         remove_old_autoexec_block(&game);
         assert_eq!(fs::read_to_string(&path).unwrap(), "bind x y\nbind z w\n");
         assert!(!game.cfg_dir().join("autoexec.cfg.tmp").exists());
+    }
+
+    #[test]
+    fn a_block_without_its_end_marker_is_left_alone() {
+        let e = entries(&tier("lean"));
+        let on = apply_convars(GI, &e).unwrap();
+        let cut = on.replace(END, "");
+        assert_eq!(apply_convars(&cut, &e), None);
+        assert_eq!(apply_convars(&cut, &[]), None);
+        // A whole block after a cut one does not close the cut one.
+        let twice = on.replacen(
+            BEGIN,
+            &format!("{BEGIN}\n\t\t\"mine\" \"1\"\n\t\t{BEGIN}"),
+            1,
+        );
+        assert_eq!(apply_convars(&twice, &e), None);
+        // Nor does a file that stops inside the block.
+        assert_eq!(apply_convars(&on[..on.find(END).unwrap()], &e), None);
+
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        fs::create_dir_all(game.cfg_dir()).unwrap();
+        fs::write(game.gameinfo(), &cut).unwrap();
+        assert!(write_checked(&game, &tier("lean")).is_err());
+        assert_eq!(fs::read_to_string(game.gameinfo()).unwrap(), cut);
+
+        let path = game.cfg_dir().join("autoexec.cfg");
+        let autoexec = format!("bind x y\n{BEGIN}\nfps_max 0\nbind z w\n");
+        fs::write(&path, &autoexec).unwrap();
+        remove_old_autoexec_block(&game);
+        assert_eq!(fs::read_to_string(&path).unwrap(), autoexec);
     }
 
     #[test]

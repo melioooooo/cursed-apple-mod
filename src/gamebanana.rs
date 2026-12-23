@@ -24,6 +24,12 @@ fn model(id: u64) -> (&'static str, u64) {
     }
 }
 
+/// The page of a mod or a sound on the GameBanana site.
+pub fn web_url(id: u64) -> String {
+    let (kind, row) = model(id);
+    format!("https://gamebanana.com/{}s/{row}", kind.to_lowercase())
+}
+
 pub type GbResult<T> = Result<T, String>;
 
 #[derive(Debug, Clone)]
@@ -747,6 +753,8 @@ mod tests {
         assert_eq!(list[0].id, SOUND_BASE + 84658);
         assert_eq!(model(list[0].id), ("Sound", 84658));
         assert_eq!(model(list[1].id), ("Mod", 84658));
+        assert_eq!(web_url(list[0].id), "https://gamebanana.com/sounds/84658");
+        assert_eq!(web_url(list[1].id), "https://gamebanana.com/mods/84658");
     }
 
     #[test]

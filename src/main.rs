@@ -84,6 +84,8 @@ struct App {
     copying: std::cell::Cell<bool>,
     /// Play was asked for during that copy: start once it is done.
     play_after_copy: bool,
+    /// The player closed the window during that copy: quit once it is done.
+    quit_after_copy: bool,
     notice: Option<Notice>,
     notice_action: Option<NoticeAction>,
     store: store::StoreState,
@@ -665,6 +667,7 @@ fn main() -> Result<(), slint::PlatformError> {
         lib,
         copying: Default::default(),
         play_after_copy: false,
+        quit_after_copy: false,
         notice,
         notice_action: None,
         store: Default::default(),
@@ -787,6 +790,8 @@ fn main() -> Result<(), slint::PlatformError> {
         single::listen(listener, move |arg| {
             on_ui(&weak, move |ui, app| {
                 bring_forward(ui);
+                // Opened again: the player wants it after all.
+                app.quit_after_copy = false;
                 if let Some((mod_id, file)) = link::parse(&arg) {
                     store::one_click(ui, app, mod_id, file);
                 }
@@ -1105,6 +1110,16 @@ fn main() -> Result<(), slint::PlatformError> {
         home_shown(&ui, &mut state.borrow_mut(), true);
     }
 
+    ui.window().on_close_requested({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else {
+                return slint::CloseRequestResponse::HideWindow;
+            };
+            close_window(&ui, &mut state.borrow_mut())
+        }
+    });
     let result = ui.run();
     let mut app = state.borrow_mut();
     // A dev size (screenshots) is not the player's choice: do not remember it.
@@ -1124,15 +1139,9 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
     app.store.stop_audio();
-    // The window is gone: what still has to be copied is copied here.
-    app.lib.defer_copies = false;
-    if !app.lib.waiting().is_empty()
-        && let Some(game) = app.game.clone()
-        && let Err(e) = app.lib.sync(&game)
-    {
-        log::line(&format!("mods not placed on quit: {e}"));
-    }
-    // Quit after "No mods": put the mods back if Deadlock is closed.
+    // Quit after "No mods": put the mods back if Deadlock is closed. Files still
+    // to copy to another drive wait for the next launch: copied here, with no
+    // window, the app would look closed and refuse to open again.
     put_mods_back(&mut app);
     result
 }
@@ -1760,6 +1769,27 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
     });
 }
 
+/// The window stays open while mods are copied to the game's drive.
+fn close_window(ui: &AppWindow, app: &mut App) -> slint::CloseRequestResponse {
+    put_mods_back(app);
+    let copying = copy_waiting(ui, app);
+    if close_now(&mut app.quit_after_copy, copying) {
+        return slint::CloseRequestResponse::HideWindow;
+    }
+    app.play_after_copy = false;
+    app.say_code("closing-after-copy", "");
+    show_notice(ui, app);
+    slint::CloseRequestResponse::KeepWindowShown
+}
+
+/// Closed at once, except the first time during a copy. Closed again, the
+/// next launch does the rest of the copy.
+fn close_now(asked: &mut bool, copying: bool) -> bool {
+    let now = !copying || *asked;
+    *asked = !now;
+    now
+}
+
 /// Copy the files the library waits for on their own thread, then place them.
 /// Returns whether something is (still) being copied: no check, no Play then.
 fn copy_waiting(ui: &AppWindow, app: &App) -> bool {
@@ -1794,6 +1824,10 @@ fn copy_waiting(ui: &AppWindow, app: &App) -> bool {
                 library::sweep_ahead(&game.addons());
             }
             refresh_library(ui, app);
+            if app.quit_after_copy && !app.copying.get() {
+                let _ = slint::quit_event_loop();
+                return;
+            }
             let play = std::mem::take(&mut app.play_after_copy);
             run_check(ui, app, play);
         });
@@ -2959,13 +2993,7 @@ fn export_share(ui: &AppWindow, app: &mut App, mut path: PathBuf) {
         path.set_file_name(name);
     }
     match share::write(&path, &app.lib, &app.settings.cfg) {
-        Ok(skipped) => {
-            let exported = app
-                .lib
-                .mods
-                .iter()
-                .filter(|m| matches!(m.source, library::Source::GameBanana { .. }))
-                .count();
+        Ok((exported, skipped)) => {
             ui.set_share_export_done(true);
             ui.set_share_exported(exported as i32);
             ui.set_share_skipped(skipped as i32);
@@ -3166,6 +3194,21 @@ impl PendingImport {
     }
 }
 
+/// End of the error of a mod whose file the player must pick in the Store.
+const PICK_FILE: &str = ": several files, and the shared one is not known";
+
+/// The files of `page` to download for a shared mod: the sender's, else the
+/// only one there is. Empty when the player has to pick.
+fn shared_files(file_ids: &[u64], page: &[gamebanana::GbFile]) -> Vec<gamebanana::GbFile> {
+    if let [only] = page {
+        return vec![only.clone()];
+    }
+    page.iter()
+        .filter(|file| file_ids.contains(&file.id))
+        .cloned()
+        .collect()
+}
+
 /// Profile + chosen files + extracted VPKs for one shared mod. Thread side.
 fn fetch_shared_mod(
     shared: &share::SharedMod,
@@ -3181,19 +3224,12 @@ fn fetch_shared_mod(
 > {
     let profile =
         gamebanana::profile(shared.gb_mod_id).map_err(|e| format!("{}: {e}", shared.name))?;
-    let mut files: Vec<gamebanana::GbFile> = profile
-        .files
-        .iter()
-        .filter(|file| shared.file_ids.contains(&file.id))
-        .cloned()
-        .collect();
-    // The uploader may have replaced the file since the share was made: fall
-    // back to every current file rather than failing the whole import.
-    if files.is_empty() {
-        files = profile.files.clone();
-    }
-    if files.is_empty() {
+    if profile.files.is_empty() {
         return Err(format!("{}: no downloadable file", shared.name));
+    }
+    let files = shared_files(&shared.file_ids, &profile.files);
+    if files.is_empty() {
+        return Err(format!("{}{PICK_FILE}", shared.name));
     }
     let work = work_root.join(shared.gb_mod_id.to_string());
     let prepared = store::fetch_and_extract(&profile, &files, &work, &mut |_| {
@@ -3330,9 +3366,18 @@ fn finish_import(
             app.say_code("profile-on", created);
         }
     } else {
-        let summary = errors.join(" · ");
+        let mut summary = errors.join(" · ");
+        let to_pick: Vec<&str> = errors
+            .iter()
+            .filter_map(|e| e.strip_suffix(PICK_FILE))
+            .collect();
+        let code = if !to_pick.is_empty() {
+            // The message names these mods; the log keeps every error.
+            log::line(&format!("import: {summary}"));
+            summary = to_pick.join(", ");
+            "import-pick"
         // Only the game being open: the mods and the profile are there.
-        let code = if errors.iter().all(|e| e.contains(game::RUNNING)) {
+        } else if errors.iter().all(|e| e.contains(game::RUNNING)) {
             "import-waiting"
         } else {
             "import-problems"
@@ -4476,12 +4521,32 @@ fn system_language() -> String {
     let value = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
         .find_map(|key| std::env::var(key).ok().filter(|value| !value.is_empty()))
+        .or_else(windows_locale)
         .unwrap_or_default();
-    let language = value
-        .split(['.', '@'])
-        .next()
-        .unwrap_or_default()
-        .split('_')
+    language_of(&value)
+}
+
+/// Windows does not set `LANG`: its regional format, such as "fr-FR".
+#[cfg(windows)]
+fn windows_locale() -> Option<String> {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ};
+    RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey_with_flags(r"Control Panel\International", KEY_READ)
+        .ok()?
+        .get_value::<String, _>("LocaleName")
+        .ok()
+}
+
+#[cfg(not(windows))]
+fn windows_locale() -> Option<String> {
+    None
+}
+
+/// The app's language for a locale: "fr_FR.UTF-8" (Linux) or "fr-FR" (Windows).
+fn language_of(locale: &str) -> String {
+    let language = locale
+        .split(['.', '@', '_', '-'])
         .next()
         .unwrap_or_default();
     if language.eq_ignore_ascii_case("fr") {
@@ -4821,6 +4886,15 @@ fn hero_label(hero: &str) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn closing_waits_for_the_copy_once() {
+        let mut asked = false;
+        assert!(super::close_now(&mut asked, false));
+        assert!(!super::close_now(&mut asked, true));
+        assert!(asked);
+        assert!(super::close_now(&mut asked, true));
+    }
+
+    #[test]
     fn a_quick_exit_without_mods_blames_no_mod() {
         assert!(super::suspect_mods(true, false, true));
         assert!(!super::suspect_mods(true, true, true));
@@ -5039,6 +5113,40 @@ mod tests {
             assert!(matches(m, ""));
             assert!(matches(m, "   "));
         }
+    }
+
+    #[test]
+    fn language_follows_linux_and_windows_locales() {
+        for french in ["fr", "fr_FR.UTF-8", "fr-FR", "fr-CA", "FR_be@euro"] {
+            assert_eq!(language_of(french), "fr", "{french}");
+        }
+        for other in ["", "C.UTF-8", "en-US", "de_DE.UTF-8", "fro-FR"] {
+            assert_eq!(language_of(other), "en", "{other}");
+        }
+    }
+
+    #[test]
+    fn a_shared_mod_never_brings_every_file_of_its_page() {
+        let file = |id| gamebanana::GbFile {
+            id,
+            name: String::new(),
+            size: 0,
+            url: String::new(),
+            md5: String::new(),
+            added: 0,
+        };
+        let ids = |wanted: &[u64], page: &[gamebanana::GbFile]| -> Vec<u64> {
+            shared_files(wanted, page).iter().map(|f| f.id).collect()
+        };
+        let page = [file(1), file(2), file(3)];
+        assert_eq!(ids(&[2], &page), [2]);
+        assert_eq!(ids(&[1, 3], &page), [1, 3]);
+        // Unknown (taken over from DMM) or replaced since: the player picks.
+        assert!(ids(&[], &page).is_empty());
+        assert!(ids(&[9], &page).is_empty());
+        // Only one: no doubt.
+        assert_eq!(ids(&[], &page[..1]), [1]);
+        assert_eq!(ids(&[9], &page[..1]), [1]);
     }
 
     #[test]

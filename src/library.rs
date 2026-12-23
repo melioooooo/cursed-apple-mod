@@ -2489,17 +2489,26 @@ pub fn copy_ahead(files: &[(PathBuf, PathBuf)]) -> io::Result<()> {
     Ok(())
 }
 
+/// A name `ahead_path`, `copy_ahead` or `can_link` makes. Anything else in
+/// `addons/` belongs to the player, `cursed-hud.vpk` included.
+fn is_ahead_name(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix(AHEAD) else {
+        return false;
+    };
+    let hash = rest
+        .strip_suffix(".ready")
+        .or_else(|| rest.strip_suffix(".part"));
+    rest == "probe"
+        || hash.is_some_and(|h| h.len() == 16 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+}
+
 /// Remove copies nobody took: a mod switched off meanwhile, a stop.
 pub fn sweep_ahead(addons: &Path) {
     let Ok(entries) = fs::read_dir(addons) else {
         return;
     };
     for item in entries.flatten() {
-        if item
-            .file_name()
-            .to_str()
-            .is_some_and(|n| n.starts_with(AHEAD))
-        {
+        if item.file_name().to_str().is_some_and(is_ahead_name) {
             let _ = fs::remove_file(item.path());
         }
     }
@@ -2585,6 +2594,27 @@ mod tests {
         }
     }
 
+    #[test]
+    fn sweep_ahead_spares_the_players_files() {
+        let ctx = setup();
+        let addons = ctx.game.addons();
+        fs::create_dir_all(&addons).unwrap();
+        let ready = ahead_path(&ctx.vpk("a.vpk", &[("a.txt", b"x")]), &addons).unwrap();
+        let ours = [
+            ready.with_extension("part"),
+            ready,
+            addons.join("cursed-probe"),
+        ];
+        let theirs =
+            ["cursed-hud.vpk", "cursed-hud.ready", "pak40_dir.vpk"].map(|n| addons.join(n));
+        for file in ours.iter().chain(&theirs) {
+            fs::write(file, b"x").unwrap();
+        }
+        sweep_ahead(&addons);
+        assert!(ours.iter().all(|f| !f.exists()));
+        assert!(theirs.iter().all(|f| f.exists()));
+    }
+
     /// The store on another drive than the game: nothing is copied by `sync`,
     /// the old files stay, and the copies made ahead are then taken as they are.
     #[test]
@@ -2642,7 +2672,7 @@ mod tests {
         copy_ahead(&files).unwrap();
         assert!(files[1..].iter().all(|(_, ready)| ready.is_file()));
         sweep_ahead(&addons);
-        // At exit nothing waits any more: copied at once.
+        // Without a window, copied at once.
         ctx.lib.defer_copies = false;
         ctx.lib.sync(&game).unwrap();
         assert!(ctx.lib.waiting().is_empty() && ctx.lib.synced(&game));

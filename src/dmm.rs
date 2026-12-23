@@ -117,10 +117,11 @@ pub fn adopt(
                         names(mod_id).unwrap_or_else(|| (format!("Mod {mod_id}"), String::new()));
                     let kind = classify::kind_from_category(&category)
                         .unwrap_or_else(|| classify::kind_from_paths(&paths));
+                    let hero = classify::hero_from_paths(&paths);
                     (
                         name,
-                        kind,
-                        classify::hero_from_paths(&paths),
+                        classify::kind_with_hero(kind, hero.as_deref()),
+                        hero,
                         Source::GameBanana {
                             mod_id,
                             file_ids: Vec::new(),
@@ -362,6 +363,34 @@ mod tests {
 
         assert!(!addons.join(MANIFEST).exists());
         assert!(addons.join(".dmm.json.cursed-adopted").is_file());
+    }
+
+    #[test]
+    fn two_models_of_one_hero_leave_one_on() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        let addons = game.addons();
+        fs::create_dir_all(&addons).unwrap();
+        let mods = [(1u32, b"one"), (2, b"two")].map(|(n, bytes)| {
+            let path = addons.join(format!("pak0{n}_dir.vpk"));
+            let file: &[(&str, &[u8])] = &[("models/heroes/haze/haze.vmdl_c", bytes)];
+            fs::write(&path, crate::vpk::synthetic(file)).unwrap();
+            DmmMod {
+                key: n.to_string(),
+                enabled: true,
+                order: n,
+                vpks: vec![path],
+            }
+        });
+        let mut lib = Library::load(&tmp.path().join("data")).unwrap();
+        let names = |id: u64| Some((format!("Haze {id}"), "Model Replacement".to_string()));
+        adopt(&mut lib, &game, mods.into(), &names).unwrap();
+        assert!(lib.mods.iter().all(|m| m.kind == Kind::Skin));
+        let on: Vec<_> = lib.mods.iter().filter(|m| m.enabled).collect();
+        assert_eq!(on.len(), 1);
+        assert_eq!(on[0].name, "Haze 1");
     }
 
     #[test]

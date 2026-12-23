@@ -333,12 +333,7 @@ pub(crate) fn fetch_and_extract(
             && !profile.summary.subcategory.is_empty())
         .then(|| profile.summary.subcategory.to_lowercase())
     });
-    // A hero's model is a skin: it must follow the one-skin-per-hero rule.
-    let kind = if kind == Kind::Model && hero.is_some() {
-        Kind::Skin
-    } else {
-        kind
-    };
+    let kind = classify::kind_with_hero(kind, hero.as_deref());
     Ok(Prepared { vpks, kind, hero })
 }
 

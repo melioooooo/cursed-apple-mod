@@ -807,6 +807,9 @@ msgstr "Réessayer"
 msgid "GameBanana is slow to answer, still waiting…"
 msgstr "GameBanana met du temps à répondre, on attend encore…"
 
+msgid "Your mods are being copied: the app closes once that is done. Close again to quit now."
+msgstr "Tes mods sont en cours de copie : l'appli se fermera juste après. Ferme encore une fois pour quitter tout de suite."
+
 msgid "Deadlock was updated: your mods and FPS settings were put back."
 msgstr "Deadlock a été mis à jour : tes mods et tes réglages FPS ont été remis en place."
 
@@ -914,6 +917,9 @@ msgstr "Ce fichier .cursed vient d'une version plus récente de l'appli. Mets-la
 
 msgid "Mods added as a new profile, but Deadlock is running. Close it, then pick that profile. For the FPS settings, load the file again."
 msgstr "Mods ajoutés dans un nouveau profil, mais Deadlock est ouvert. Ferme-le, puis choisis ce profil. Pour les réglages FPS, recharge le fichier."
+
+msgid "Nothing says which file to take for: {}. Pick it in the Store."
+msgstr "Rien ne dit quel fichier prendre pour : {}. Choisis-le dans la Boutique."
 
 msgid "Some steps failed. Details are in the log."
 msgstr "Certaines étapes ont échoué. Les détails sont dans le journal."
