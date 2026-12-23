@@ -1,8 +1,12 @@
 # Reprise du travail (état au 2026-12-23)
 
-## Reprise immédiate — v0.6.0 publiée, nouveau site en ligne
+## Reprise immédiate — v0.6.1 publiée, nouveau site en ligne
 
-**v0.6.0 publiée le 23/12** (tag sur `86c85da`, CI de release `51429120726` verte, sommes SHA-256 vérifiées, notes dans `docs/releases/v0.6.0.md`). 362 tests passés, 14 ignorés. Contenu : les sections « Corrigé après la v0.5.0 », « Trouver le mod fautif » et « Nouveautés du 23/12/2026 » plus bas. **Publiée sans essai dans le vrai Deadlock, ni avec le vrai deadlock-api.com, ni à la main sous Windows** : à essayer en premier. Une copie de la liste de mods de l'utilisateur (13 mods) s'ouvre avec la 0.6.0.
+**v0.6.1 publiée le 23/12** (tag sur `1272dcc`, CI de release `51446190542` verte, sommes SHA-256 vérifiées). 363 tests passés, 14 ignorés. Seul changement : le survol de la Boutique. La carte monte avec une ombre nette, les autres ne changent plus (demande de l'utilisateur, qui a confirmé que c'est fluide). Griser les autres cartes redessinait 53 % de la fenêtre à chaque image, contre 2,5 % maintenant ; le test `going_over_the_store_cards_only_redraws_those_two` surveille ça. **Le moteur de dessin par défaut (logiciel) ignore `transform-*`** : pour un effet, bouger `x`, `y` ou la taille.
+
+**Vu sur le PC de l'utilisateur** : la 0.6.0 démarre sur le vrai Deadlock et la mise à jour depuis la 0.5.0 marche. « Essayer seul », la recherche du mod fautif, la ligne pour Steam et deadlock-api.com n'ont pas encore servi en vrai.
+
+**v0.6.0 publiée le 23/12** (tag sur `86c85da`, CI de release `51429120726` verte, sommes SHA-256 vérifiées, notes dans `docs/releases/v0.6.0.md`). 362 tests passés, 14 ignorés. Contenu : les sections « Corrigé après la v0.5.0 », « Trouver le mod fautif » et « Nouveautés du 23/12/2026 » plus bas. Publiée sans essai à la main sous Windows. Une copie de la liste de mods de l'utilisateur (13 mods) s'ouvre avec la 0.6.0.
 
 **Nouveau site en ligne le 23/12** : décors repeints par `site/scripts/city.py`, `matter.py` et `paint.py` (jusqu'à 3840 px), une fonction par étage, l'appli sur un panneau dès l'accueil. Pas mesuré : la fluidité avec une vraie carte graphique, surtout à la porte. Limites connues : les quatre décors de Valve s'arrêtent à 1920 px, le haut de l'écran est presque noir un instant avant la porte sur téléphone.
 
