@@ -18,16 +18,16 @@ One-page site for Cursed Apple's Mods, in English (`/`) and French (`/fr/`). Vit
 
 ## The way down
 
-One trip, top to bottom: the city, its roofs (My mods on a billboard), the top floor (six switches), the street (the Store), the station (Home, FPS), the machine room (install, FAQ), the apple's door. Each `Place` has a scene that fills the window and sticks while its papers slide over it (`--view` in the CSS: how much scene one sees first). The next storey starts a whole window early, so two scenes are always there together and nothing is cut:
+One trip, top to bottom. Each storey shows one thing the app does, on an object that belongs there: the city (what the app is, the app itself on a billboard, the downloads), its roofs (My mods, a second billboard), the top floor (six windows, each a mod one turns off and on), the street (the Store, on a stall), the station (Home and FPS, two posters), the machine room (install, FAQ), the apple's door. The moon lights it from the upper right, less and less on the way down; what is amber is the app's. Each `Place` has a scene that fills the window and sticks while its papers slide over it (`--view` in the CSS: how much scene one sees first). The next storey starts a whole window early, so two scenes are always there together and nothing is cut:
 
 | From | To | How |
 |---|---|---|
 | city | roofs | towers rise in front (`city-edge`) |
-| roofs | top floor | through the one lit window of the middle tower (`window`, and a hole in `roofs`) |
+| roofs | top floor | through the one lit window of the tower (`window`, and a hole in `roofs`, `roofs-near`, `roofs-close`) |
 | top floor | street | past the balcony, down the wall, under the arch (`arch`) |
 | street | station | through the ground and the broken vault (`earth`) |
 | station | machine room | the fire climbs and eats the hall (`fire`, `fire-mask`) |
-| machine room | door | back through a doorway whose leaves shut on it (`door`, `leaves`) |
+| machine room | door | back through a doorway whose leaves shut on it (`door`, `door-near`, `leaves`) |
 
 Joints (`Joint`) are painted matter that simply scrolls by. Camera moves (`data-turn`) are functions of one number, 0 to 1, in `turns` (`src/life.ts`), and last `--T` windows. When nothing moves, `--T` is 0 and a stone ledge (`.still`) hides the join instead.
 
@@ -37,9 +37,13 @@ What one reads never sits straight on a picture, except in the hero (dark sky): 
 
 ## The pictures
 
-Scenes are **official Deadlock images, © Valve**, from the game's Steam page only: `public/decor/SOURCES.md` lists them, the footer credits them. This is the one exception to "no Valve pictures" and it is for the site only, never the app. Valve's fonts are still not used. `scripts/decor.py` cuts, retouches and compresses them, and sets the skyline of the hero up from one artwork. The originals are not in the repository. `scripts/matter.py` paints what goes between the scenes, from nothing: heights, one light, then a brush filter; `python3 scripts/matter.py arch` redoes one piece. The holes and the doorway have their numbers in both the script and `src/life.ts`.
+Scenes are **official Deadlock images, © Valve**, from the game's Steam page only: `public/decor/SOURCES.md` lists them, the footer credits them. This is the one exception to "no Valve pictures" and it is for the site only, never the app. Valve's fonts are still not used. `scripts/decor.py` cuts and compresses them. The originals are not in the repository, and none is larger than 1920 px: `decor.py` never enlarges one.
 
-A scene is a stack of `Layer`s (same box, so a cut-out always lines up with its background): `z` is how much it comes closer with the scroll, `d` how far it follows the pointer.
+Everything else is painted by our scripts, from nothing (numpy, OpenCV, pycairo, Pillow): `scripts/city.py` the skyline and the tower with the lit window, `scripts/matter.py` what goes between the scenes and round the captures (balcony, wall, windows, arch, ground, fire, door, billboards, stall, moon), `scripts/paint.py` the brushes both share: heights, one light, then a brush filter. `python3 scripts/matter.py arch` or `python3 scripts/city.py roofs` redoes one piece (a minute or more each).
+
+`PICS` in `src/App.tsx` lists the widths of each picture. A wide or dense screen gets the 3840 one, a phone always the small one, and one WebP is kept for browsers without AVIF. `sizes` count in rems of 16 px while the page's rem grows with the window: use the `rem()` helper there.
+
+A scene is a stack of `Layer`s (same box, so what is laid over a painting lines up with it): `z` is how much it comes closer with the scroll, `d` how far it follows the pointer. What the camera goes through is painted two or three times, each closer (`.lod-1` to `.lod-3`), so its edges are never enlarged much. These places and the holes have their numbers in the scripts (`WINDOW`, `DOOR`, the parts), in `src/life.ts` and in the CSS: change them together.
 
 Social picture: `PLAYWRIGHT=/folder/with/playwright node scripts/og.mjs` with the dev server running.
 
@@ -53,7 +57,7 @@ Social picture: `PLAYWRIGHT=/folder/with/playwright node scripts/og.mjs` with th
 
 ## Captures
 
-`scripts/crops.py` cuts `public/shots/` and explains how the captures were made. Then fix sizes in `src/shots.ts`. Never capture the real Store: it holds other people's pictures. `scripts/fake-store.py` serves the app a pretend one, with made-up mods and our own tiles.
+`scripts/crops.py` cuts `public/shots/` (2x and 1x) and explains how the captures were made. Then fix sizes in `src/shots.ts`. Never capture the real Store: it holds other people's pictures. `scripts/fake-store.py` serves the app a pretend one, with made-up mods and our own tiles.
 
 ## Fonts
 

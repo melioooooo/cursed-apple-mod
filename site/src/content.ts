@@ -8,7 +8,7 @@ export const FILES = {
 } as const;
 export const dl = (file: string) => `${RELEASES}/download/${file}`;
 
-/** The six portraits of the top floor, in the order of public/decor/hero-*.webp; kind colours from Kinds in ui/theme.slint. */
+/** The six windows of the front, in the order of public/decor/hero-*; kind colours from Kinds in ui/theme.slint. */
 export const ROOMS = [
   { on: true, color: "#f29a2e", kind: { en: "Skin", fr: "Skin" }, name: { en: "Rainy Night Coat", fr: "Manteau de pluie" } },
   { on: true, color: "#7bd84a", kind: { en: "Audio", fr: "Audio" }, name: { en: "Old Radio Voices", fr: "Voix de radio" } },
@@ -25,7 +25,7 @@ export interface Copy {
   meta: { title: string; description: string };
   skip: string;
   nav: { download: string; features: string; install: string; faq: string; label: string; langLabel: string; motionOff: string };
-  lift: { label: string; cage: string; stops: [city: string, roofs: string, topFloor: string, street: string, station: string, machines: string, door: string] };
+  lift: { label: string; cage: string; stops: [top: string, mods: string, flip: string, store: string, station: string, install: string, download: string] };
   dlWindows: string; dlLinux: string;
   hero: { title: string; lede: string; phone: string; noMac: string; releases: string; early: string };
   mods: { title: string; text: string };
@@ -58,7 +58,7 @@ const en: Copy = {
   },
   skip: "Skip to the content",
   nav: { download: "Download", features: "Features", install: "Install", faq: "FAQ", label: "Main", langLabel: "Language", motionOff: "Your system has them turned off." },
-  lift: { label: "Storeys", cage: "Lift", stops: ["The city", "The roofs", "Top floor", "The street", "The station", "Machine room", "The door"] },
+  lift: { label: "Parts of the page", cage: "Lift", stops: ["Top", "Your mods", "On and off", "Catalogue", "Updates, FPS", "Install", "Download"] },
   dlWindows: "Download for Windows",
   dlLinux: "Download for Linux",
   hero: {
@@ -75,7 +75,7 @@ const en: Copy = {
   },
   flip: {
     title: "Turning a mod off doesn't delete it",
-    text: "The app takes it out of the game folder and keeps the file. You can try the six switches below.",
+    text: "The app takes it out of the game folder and keeps the file. Below, each window is a mod: click to turn it off or back on.",
     legend: "Six mods to switch on and off", count: "mods on",
   },
   store: {
@@ -120,7 +120,7 @@ const en: Copy = {
     factsTitle: "Files and network",
     facts: [
       { name: "In the game folder", text: "Your mods in game/citadel/addons, and gameinfo.gi in game/citadel, with a copy kept. Files it did not put there are left alone." },
-      { name: "Online", text: "GameBanana for mods, GitHub for updates, Steam for Deadlock news. No account, no telemetry." },
+      { name: "Online", text: "GameBanana for mods, GitHub for updates, Steam for Deadlock news. If you turn it on, deadlock-api.com for your past games: the app sends it your Steam account number. Nothing to sign up for, no telemetry." },
       { name: "App updates", text: "One click. The download is checked (SHA-256), and if anything fails the old version stays." },
       { name: "Going back to the plain game", text: "Turn your mods off, run Verify integrity of game files in Steam, uninstall. The app's two folders keep your mods until you delete them." },
     ],
@@ -152,7 +152,7 @@ const fr: Copy = {
   },
   skip: "Aller au contenu",
   nav: { download: "Télécharger", features: "Fonctions", install: "Installer", faq: "FAQ", label: "Principal", langLabel: "Langue", motionOff: "Ton système les a coupées." },
-  lift: { label: "Étages", cage: "Ascenseur", stops: ["La ville", "Les toits", "Dernier étage", "La rue", "La station", "Salle des machines", "La porte"] },
+  lift: { label: "Parties de la page", cage: "Ascenseur", stops: ["En haut", "Tes mods", "Activer, couper", "Catalogue", "Mises à jour, FPS", "Installer", "Télécharger"] },
   dlWindows: "Télécharger pour Windows",
   dlLinux: "Télécharger pour Linux",
   hero: {
@@ -169,7 +169,7 @@ const fr: Copy = {
   },
   flip: {
     title: "Désactiver un mod ne l'efface pas",
-    text: "L'appli le sort du dossier du jeu et garde le fichier. Tu peux essayer les six interrupteurs ci-dessous.",
+    text: "L'appli le sort du dossier du jeu et garde le fichier. Ci-dessous, chaque fenêtre est un mod : clique pour l'éteindre ou la rallumer.",
     legend: "Six mods à activer ou désactiver", count: "mods activés",
   },
   store: {
@@ -214,7 +214,7 @@ const fr: Copy = {
     factsTitle: "Fichiers et réseau",
     facts: [
       { name: "Dans le dossier du jeu", text: "Tes mods dans game/citadel/addons, et gameinfo.gi dans game/citadel, dont elle garde une copie. Elle ne touche pas aux fichiers qui ne viennent pas d'elle." },
-      { name: "En ligne", text: "GameBanana pour les mods, GitHub pour les mises à jour, Steam pour les annonces de Deadlock. Pas de compte, pas de télémétrie." },
+      { name: "En ligne", text: "GameBanana pour les mods, GitHub pour les mises à jour, Steam pour les annonces de Deadlock. Si tu l'actives, deadlock-api.com pour tes games passées : l'appli lui envoie ton numéro de compte Steam. Pas d'inscription, pas de télémétrie." },
       { name: "Mises à jour de l'appli", text: "Un clic. Le téléchargement est vérifié (SHA-256), et en cas d'échec l'ancienne version reste." },
       { name: "Revenir au jeu d'origine", text: "Désactive tes mods, lance Vérifier l'intégrité des fichiers du jeu dans Steam, désinstalle. Les deux dossiers de l'appli gardent tes mods tant que tu ne les supprimes pas." },
     ],
