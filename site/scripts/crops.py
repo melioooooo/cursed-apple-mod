@@ -5,9 +5,12 @@ The captures come from the repo's own tool, tools/shots.sh, on a fake game (neve
    --side folded --size 860x620  --view home,store,fps   and 860x700 --view mymods, at SLINT_SCALE_FACTOR=2
    the phone crops (-m) come from narrower windows still, so their text stays readable at 342 css px:
    824x700 mymods, 520x900 home, 400x1000 fps. The app stops at 860 px; the throwaway binary had that minimum lowered.
-Changed in a throwaway copy of that tool: mods from `fake-store.py --library`, the Store and the pictures
-from `fake-store.py` (made-up mods, our own tiles), a valid gameinfo.gi, one missing file and one conflict
-for Home, a click on the "lean" FPS level. SHOTS_ASSETS pointed at a copy of the game's FONTS only:
+Changed in a throwaway copy of that tool: mods from `fake-store.py --library`, each with its picture at the
+fake's /l/<n>.png; the Store and the pictures from `fake-store.py` (made-up mods, our own tiles), the gameinfo.gi
+of tests/fixtures. For Home ONLY, one missing file and one conflict (Thin Crosshair and Clear Timers sharing a
+file): elsewhere they would show on My mods. A click on the "lean" FPS level, in logical px: 535,181 at 860x620;
+230,278 at 400x1000 (230,297 in French), where the points overlap and only that spot is lean's.
+SHOTS_ASSETS pointed at a copy of the game's FONTS only:
 no hero portraits, and neither the fonts nor that copy ever go in this repo."""
 import sys
 
@@ -22,7 +25,7 @@ CROPS = {  # name: (side, capture, box, width in the page's file)
     "store": ("open", "1600x900-store", (246, 34, 1566, 718), 1320),
     "store-m": ("folded", "860x620-store", (376, 372, 1282, 1152), 906),
     "fps": ("folded", "860x620-fpslean", (190, 30, 1676, 1059), 1260),
-    "fps-m": ("folded", "400x1000-fpslean", (262, 870, 715, 1505), 453),
+    "fps-m": ("folded", "400x1000-fpslean", (270, 870, 723, 1505), 453),
 }
 for lang in ("en", "fr"):
     for name, (side, capture, box, width) in CROPS.items():
