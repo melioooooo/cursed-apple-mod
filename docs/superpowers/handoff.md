@@ -1,12 +1,11 @@
 # Reprise du travail (état au 2026-12-23)
 
-## Reprise immédiate — v0.5.0 prête en local, pas encore publiée
+## Reprise immédiate — v0.5.0 publiée, site à jour
 
-**v0.5.0** : commits sur la branche locale `propals/stable` (worktree `.claude/worktrees/propals`), partie de `master` 2479854. Ni fusionnée, ni poussée, ni étiquetée. Notes : `docs/releases/v0.5.0.md`. 329 tests passés, 14 ignorés. Une vraie partie jouée sous Linux le 23/12 : les deux arrêts du jeu venaient de `systemd-oomd` (RAM et swap pleins), pas des mods.
-Pour publier, sur demande : fusionner dans `master`, pousser, attendre la CI, puis le tag `v0.5.0`. Le site (textes, captures Mes mods) se met en ligne à part : `git push origin master:feat/site-jeu`.
+**v0.5.0 publiée le 23/12** (`27d4b35`) : CI verte sous Linux et Windows, sommes SHA-256 vérifiées, notes dans `docs/releases/v0.5.0.md`. 329 tests passés, 14 ignorés. Site en ligne avec les nouveaux textes et les captures de Mes mods. Une vraie partie jouée sous Linux avec la version d'essai, juste avant la dernière correction (mod supprimé pendant une copie vers un autre disque) : les deux arrêts du jeu venaient de `systemd-oomd` (RAM et swap pleins), l'appli n'a montré aucune erreur.
 
 **Où est quoi**
-- `master` : l'appli et le site (`site/`). **v0.4.2 publiée et vérifiée** (CI verte, sommes SHA-256 bonnes) : sur la fiche d'un mod installé, « Mettre à jour » montre la progression jusqu'au bout et ses messages s'affichent dans la fiche. 313 tests passés, 14 ignorés, `fmt` et `clippy` propres.
+- `master` : l'appli et le site (`site/`). Dans la v0.4.2 : sur la fiche d'un mod installé, « Mettre à jour » montre la progression jusqu'au bout et ses messages s'affichent dans la fiche. 313 tests passés, 14 ignorés, `fmt` et `clippy` propres.
 - **Le site** : https://cursed-apple-deadlock.vercel.app (EN `/`, FR `/fr/`), l'adresse gardée par l'utilisateur. **La production suit la branche `feat/site-jeu`** : un push sur `master` ne donne qu'un aperçu ; pour mettre en ligne, `git push origin master:feat/site-jeu`. Fonctionnement et scripts : `site/README.md`.
 - `feat/site-hero` : l'ancien site en pixel art, encore en ligne sur https://cursed-apple-mod.vercel.app. Remplacé.
 - Essayé en jeu le 23/12 : les mods marchent sur le build `27610422` (`tested_build` dans `compat.json`).
