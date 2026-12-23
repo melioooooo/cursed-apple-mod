@@ -36,7 +36,7 @@ const PICS: Record<string, [widths: number[], phone: number, old: number, w: num
   "city-sky": [[1280, 2560], 1280, 1280, 2560, 1440], "city-far": [OURS, 1920, 1920, 1920, 1080], "city-near": [OURS, 1920, 1920, 1920, 1080],
   "city-edge": [OURS, 1920, 1920, 1920, 900], roofs: [OURS, 1920, 1920, 1920, 1080],
   "roofs-near": [[1280, 2560], 1280, 1280, 640, 640], "roofs-close": [[1656, 3312], 1656, 1656, 276, 330],
-  moon: [[900, 1800], 900, 900, 900, 900], truss: [[960, 1920], 960, 960, 1920, 480], lamps: [[960, 1920], 960, 960, 1920, 200],
+  moon: [[900, 1800], 900, 900, 900, 900], truss: [[960, 1920], 960, 960, 1920, 480], lamps: [[960, 1920], 960, 960, 1920, 200], "lamps-roof": [[960, 1920], 960, 960, 1920, 200],
   balcony: [MATTER, 1280, 1280, 1920, 420], arch: [MATTER, 1280, 1280, 1920, 1200], ledge: [MATTER, 1280, 1280, 1920, 170], earth: [MATTER, 1280, 1280, 1920, 1800],
   awning: [[1296, 2592], 1296, 1296, 1920, 330], counter: [[1296, 2592], 1296, 1296, 1920, 300],
   flat: [[480, 960], 480, 480, 400, 640], "flat-lit": [[480, 960], 480, 480, 400, 640],
@@ -191,7 +191,7 @@ function Roof({ c, root }: { c: Copy; root: string }) {
         <div className="sign billboard">
           <Pic is="truss" root={root} sizes={BOARD} className="truss" />
           <div className="panel"><Cap id="mods" root={root} lang={c.lang} sizes={BOARD} /></div>
-          <Pic is="lamps" root={root} sizes={BOARD} className="lamps" />
+          <Pic is="lamps-roof" root={root} sizes={BOARD} className="lamps" />
         </div>
       </div>
     </Place>

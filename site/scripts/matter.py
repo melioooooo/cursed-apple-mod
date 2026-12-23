@@ -335,7 +335,8 @@ def moon():
 
 
 def girders():
-    """The billboards of the roofs: `truss`, the steel they stand on, and `lamps`, the row of lights that lean over them."""
+    """The billboards of the roofs: `truss`, the steel they stand on, and `lamps`, the row of lights that lean over them.
+    `lamps-roof` is the same row for the tower: it leaves the lit window free."""
     def beam(c, x0, y0, x1, y1, t):
         L = float(np.hypot(x1 - x0, y1 - y0)); nx, ny = -(y1 - y0) / L * t / 2, (x1 - x0) / L * t / 2
         poly(c, [(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)], (*hx("16222a"), 1))
@@ -354,17 +355,17 @@ def girders():
                     box(c, x0 + bx - 1.6, yy + by - 1.6, 3.2, 3.2, (*hx("7ea2a8"), 1))
     s = Sheet(1920, 480, 1); img, a = gouache(s, *cloth(s, steel), wobble=0.4, k=0.14)
     save("truss", img, a * step(480, 250, s.y)[:, None], widths=(1920, 960), q=52, webp=960)
-    def lights(c):
+    def lights(c, at):
         import cairo
-        for n in range(5):
-            x = 192 + n * 384
+        for x in at:
             g = cairo.RadialGradient(x + 46, 84, 4, x + 46, 84, 82); g.add_color_stop_rgba(0, 1, 0.84, 0.52, 0.8); g.add_color_stop_rgba(0.35, 1, 0.7, 0.32, 0.26); g.add_color_stop_rgba(1, 1, 0.62, 0.25, 0)
             c.arc(x + 46, 84, 82, 0, 7); c.set_source(g); c.fill()
             c.set_line_width(7); c.set_source_rgb(*hx("16222a")); c.move_to(x, 200); c.line_to(x, 58); c.curve_to(x, 6, x + 46, 6, x + 46, 44); c.stroke()
             c.set_line_width(2); c.set_source_rgb(*hx("5d8492")); c.move_to(x + 2.4, 200); c.line_to(x + 2.4, 58); c.stroke()
             poly(c, [(x + 34, 40), (x + 58, 40), (x + 82, 76), (x + 10, 76)], (*hx("1c2b33"), 1)); poly(c, [(x + 50, 40), (x + 58, 40), (x + 82, 76), (x + 62, 76)], (*hx("5d8492"), 1))
             c.save(); c.translate(x + 46, 76); c.scale(1, 0.26); c.arc(0, 0, 34, 0, 7); c.restore(); c.set_source_rgb(*hx("ffe7b0")); c.fill()
-    s = Sheet(1920, 200, 1); img, a = cloth(s, lights); save("lamps", img, a, widths=(1920, 960), q=60, webp=960)
+    for name, at in (("lamps", (192, 576, 960, 1344, 1728)), ("lamps-roof", (154, 432, 710, 988, 1790))):
+        s = Sheet(1920, 200, 1); img, a = cloth(s, lambda c: lights(c, at)); save(name, img, a, widths=(1920, 960), q=60, webp=960)
 
 
 def shop():
