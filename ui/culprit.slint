@@ -1,0 +1,134 @@
+import { Theme } from "theme.slint";
+import { ActionButton, Message, Modal, TitleTag } from "widgets.slint";
+
+component Say inherits Text {
+    color: Theme.cream;
+    font-size: Theme.text-body;
+    font-family: Theme.font-family;
+    wrap: word-wrap;
+}
+
+/// Looking for the mod that breaks the game, half of them at a time. Once
+/// started, only its own buttons end it: Escape would lose the search.
+export component CulpritPanel inherits Modal {
+    // 0 before the first try, 1 a try, 2 found and checked, 3 not one mod alone
+    in property <int> stage;
+    in property <int> count;
+    in property <int> try;
+    in property <int> tries;
+    // Names of the mods still suspected.
+    in property <string> suspects;
+    // The last try: every mod but the accused one.
+    in property <string> accused;
+    in property <bool> running;
+    in property <bool> copying;
+    // Deadlock was seen running in this try, and closed after that many
+    // seconds when that was quick (0: not quick).
+    in property <bool> seen;
+    in property <int> seconds;
+    // The window's own notice is under this panel.
+    in property <string> error;
+    callback begin;
+    callback answer(bool);
+    callback retry;
+    callback stop;
+    callback finish(bool);
+
+    property <bool> can-answer: !root.running && !root.copying;
+
+    panel-width: 600px;
+    layer: 10;
+    escape: root.stage == 0;
+    dismiss => { root.stop(); }
+
+    HorizontalLayout {
+        alignment: start;
+        TitleTag {
+            text: root.stage == 0 ? @tr("Find the faulty mod")
+                : root.stage == 1 ? (root.accused != "" ? @tr("Last check") : @tr("Try {0} of {1}", root.try, root.tries))
+                : root.stage == 2 ? @tr("Found it")
+                : @tr("Not one mod alone");
+            font-size: Theme.text-section;
+        }
+    }
+    if root.stage == 0: Say {
+        text: @tr("{0} mods to check, {1} tries at most. At each try the app loads some of your mods and starts Deadlock. Go to where the problem happens, close the game, then say whether it came back.", root.count, root.tries);
+    }
+    if root.stage == 0: Say {
+        color: Theme.mute;
+        text: root.running ? @tr("Close Deadlock to start.") : @tr("Your mods are put back at the end, or as soon as you stop.");
+    }
+    if root.stage == 1: Say {
+        text: root.copying ? @tr("Copying mods…")
+            : root.running ? @tr("Deadlock is open. Go to where the problem happens, then close it to answer.")
+            : !root.seen ? @tr("Deadlock is starting. If it has closed already: did the problem come back?")
+            : (root.seconds > 0 ? @tr("Deadlock closed after {} seconds.", root.seconds) + " " : "") + @tr("Did the problem come back?");
+    }
+    if root.stage == 1: Say {
+        color: Theme.mute;
+        text: root.accused != "" ? @tr("All your mods are loaded but “{}”.", root.accused) : @tr("Still suspected: {}", root.suspects);
+    }
+    if root.stage == 2: Say {
+        text: @tr("It is “{}”. Without it, the problem is gone.", root.accused);
+    }
+    if root.stage == 3: Say {
+        text: @tr("Leaving “{}” out is not enough: several mods cause the problem, or it comes from the game itself. Play with “No mods” to find out.", root.accused);
+    }
+    if root.error != "": Message {
+        text: root.error;
+        tone: Theme.ember;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-s;
+        if root.stage < 2: ActionButton {
+            label: root.stage == 0 ? @tr("Cancel") : @tr("Stop");
+            pose: 6;
+            clicked => { root.stop(); }
+        }
+        if root.stage == 0: ActionButton {
+            label: @tr("Start");
+            pose: 0;
+            primary: true;
+            active: !root.running;
+            clicked => { root.begin(); }
+        }
+        if root.stage == 1: ActionButton {
+            label: @tr("Try again");
+            pose: 4;
+            active: root.can-answer;
+            clicked => { root.retry(); }
+        }
+        if root.stage == 1: ActionButton {
+            label: @tr("No, it works");
+            pose: 3;
+            primary: true;
+            active: root.can-answer;
+            clicked => { root.answer(false); }
+        }
+        if root.stage == 1: ActionButton {
+            label: @tr("Yes, it is back");
+            pose: 1;
+            primary: true;
+            active: root.can-answer;
+            clicked => { root.answer(true); }
+        }
+        if root.stage == 2: ActionButton {
+            label: @tr("Keep it on");
+            pose: 4;
+            clicked => { root.finish(false); }
+        }
+        if root.stage == 2: ActionButton {
+            label: @tr("Leave it off");
+            pose: 0;
+            primary: true;
+            clicked => { root.finish(true); }
+        }
+        if root.stage == 3: ActionButton {
+            label: @tr("Close");
+            pose: 0;
+            primary: true;
+            clicked => { root.finish(false); }
+        }
+    }
+}

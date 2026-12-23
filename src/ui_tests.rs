@@ -388,6 +388,20 @@ fn every_modal_keeps_the_focus_inside() {
     settle();
     stays_inside(&ui, "untested build");
 
+    // The search for a faulty mod, over a panel open before it or after it.
+    for first in [true, false] {
+        let ui = window();
+        ui.set_updates_open(first);
+        ui.set_culprit_stage(1);
+        ui.set_culprit_open(true);
+        settle();
+        ui.set_updates_open(true);
+        settle();
+        stays_inside(&ui, "faulty mod");
+        press(&ui, Key::Escape);
+        assert!(ui.get_culprit_open() && ui.get_updates_open());
+    }
+
     // Share preview.
     let ui = window();
     ui.set_page(4);
@@ -1607,6 +1621,54 @@ fn states() -> Vec<State> {
         ),
         s("untested", home, Some(|ui| ui.set_untested_open(true))),
         s(
+            "shared files",
+            my_mods,
+            Some(|ui| {
+                let row = |path: &str, files, open| PickRow {
+                    path: path.into(),
+                    files,
+                    open,
+                    mods: ModelRc::new(VecModel::from(vec!["Alpha".into(), "Beta".into()])),
+                    winner: 0,
+                };
+                ui.set_pick_rows(ModelRc::new(VecModel::from(vec![
+                    row("panorama/hud", 2, true),
+                    row("x.vxml_c", 0, false),
+                ])));
+                ui.set_picks_open(true)
+            }),
+        ),
+        s(
+            "space",
+            my_mods,
+            Some(|ui| {
+                ui.set_space_rows(ModelRc::new(VecModel::from(vec![SpaceRow {
+                    id: "a".into(),
+                    name: "Alpha".into(),
+                    mb: 12.0,
+                    days: 40,
+                }])));
+                ui.set_space_trash(3.0);
+                ui.set_space_open(true)
+            }),
+        ),
+        s(
+            "faulty mod, a try",
+            home,
+            Some(|ui| {
+                ui.set_culprit_stage(1);
+                ui.set_culprit_open(true)
+            }),
+        ),
+        s(
+            "faulty mod, found",
+            home,
+            Some(|ui| {
+                ui.set_culprit_stage(2);
+                ui.set_culprit_open(true)
+            }),
+        ),
+        s(
             "share preview",
             share,
             Some(|ui| {
@@ -1646,10 +1708,11 @@ fn states() -> Vec<State> {
 }
 
 /// What a click at the centre must reach, and cannot: named, with why.
-const COVERED: [(&str, &str); 2] = [
-    // Below the fold of the Home page: its centre is outside the scroll area.
+const COVERED: [(&str, &str); 3] = [
+    // Below the fold: their centre is outside the page's scroll area.
     ("home", "Older"),
     ("home", "All my mods"),
+    ("settings", "Open the log"),
 ];
 
 type Spot = (String, i32, i32);
@@ -1692,11 +1755,27 @@ fn prepared(state: &State) -> (AppWindow, Vec<Spot>) {
     (ui, behind)
 }
 
-#[test]
-fn a_click_at_the_centre_of_every_control_presses_it_exactly_once() {
+/// One in five of the states each, so that they run at the same time.
+macro_rules! click_every_control {
+    ($($name:ident $part:literal)*) => {$(
+        #[test]
+        fn $name() {
+            clicks_press_once($part);
+        }
+    )*};
+}
+click_every_control! {
+    a_click_at_the_centre_of_every_control_presses_it_exactly_once 0
+    a_click_at_the_centre_of_every_control_presses_it_exactly_once_2 1
+    a_click_at_the_centre_of_every_control_presses_it_exactly_once_3 2
+    a_click_at_the_centre_of_every_control_presses_it_exactly_once_4 3
+    a_click_at_the_centre_of_every_control_presses_it_exactly_once_5 4
+}
+
+fn clicks_press_once(part: usize) {
     let mut failures = vec![];
     let mut tried = 0;
-    for state in states() {
+    for state in states().into_iter().skip(part).step_by(5) {
         let (ui, behind) = prepared(&state);
         let wanted: Vec<Spot> = controls(&ui)
             .into_iter()
@@ -1734,7 +1813,7 @@ fn a_click_at_the_centre_of_every_control_presses_it_exactly_once() {
             }
         }
     }
-    assert!(tried > 150, "the sweep tried {tried} controls");
+    assert!(tried > 25, "the sweep tried {tried} controls");
     assert!(
         failures.is_empty(),
         "{tried} tried\n{}",
@@ -1880,4 +1959,248 @@ fn a_new_store_list_starts_at_its_top_but_a_longer_one_does_not_move() {
     settle();
     mock_elapsed_time(1000);
     assert_eq!(by_label(&ui, "Mod 500").absolute_position().y, top);
+}
+
+fn enabled(ui: &AppWindow, label: &str) -> bool {
+    by_label(ui, label).accessible_enabled() != Some(false)
+}
+
+#[test]
+fn a_search_is_answered_only_with_the_game_closed() {
+    let ui = window();
+    ui.set_culprit_stage(1);
+    ui.set_culprit_open(true);
+    settle();
+    let answers = ["Try again", "No, it works", "Yes, it is back"];
+    assert!(answers.iter().all(|a| enabled(&ui, a)));
+    ui.set_game_running(true);
+    settle();
+    assert!(answers.iter().all(|a| !enabled(&ui, a)));
+    assert!(enabled(&ui, "Stop"));
+    // Mods on their way to another drive: not started yet.
+    ui.set_game_running(false);
+    ui.set_home_state(4);
+    settle();
+    assert!(answers.iter().all(|a| !enabled(&ui, a)));
+}
+
+#[test]
+fn looking_for_a_faulty_mod_takes_two_mods() {
+    let ui = window();
+    ui.set_page(1);
+    ui.set_home_mod_count(1);
+    settle();
+    let label = "A mod causes a problem?";
+    let links = |ui: &AppWindow| {
+        let found = i_slint_backend_testing::ElementHandle::find_by_accessible_label(ui, label);
+        found.count()
+    };
+    assert_eq!(links(&ui), 0);
+    ui.set_home_mod_count(2);
+    settle();
+    assert_eq!(links(&ui), 1);
+}
+
+/// The app with three mods on, in a folder of its own. The window has no event
+/// loop here, so nothing can start the game.
+fn app_with_mods(tmp: &Path) -> (App, [String; 3]) {
+    let game = game::GamePaths {
+        root: tmp.join("Deadlock"),
+    };
+    std::fs::create_dir_all(game.addons()).unwrap();
+    let mut lib = Library::load(&tmp.join("data")).unwrap();
+    let ids = ["a", "b", "c"].map(|name| {
+        let id = add_mod(&mut lib, tmp, name);
+        lib.set_enabled(&id, true, &game).unwrap();
+        id
+    });
+    let settings = config::Settings::default();
+    let app = App::new(
+        tmp.join("data"),
+        tmp.join("cache"),
+        settings,
+        Some(game),
+        lib,
+    );
+    (app, ids)
+}
+
+fn add_mod(lib: &mut Library, tmp: &Path, name: &str) -> String {
+    let file = tmp.join(format!("{name}.vpk"));
+    let path = format!("sounds/{name}.vsnd_c");
+    std::fs::write(&file, vpk::build(&[(&path, name.as_bytes())])).unwrap();
+    let source = library::Source::Local;
+    lib.add(name, classify::Kind::Audio, None, source, vec![file])
+        .unwrap()
+}
+
+/// The names of the mods whose files are in the game.
+fn in_game(app: &App) -> Vec<&str> {
+    let placed: Vec<_> = app.lib.placed().values().collect();
+    let mods = app.lib.mods.iter();
+    mods.filter(|m| placed.contains(&&m.vpks[0].stored))
+        .map(|m| m.name.as_str())
+        .collect()
+}
+
+#[test]
+fn a_faulty_mod_is_found_then_left_off() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (ui, (mut app, ids)) = (window(), app_with_mods(tmp.path()));
+    open_search(&ui, &mut app);
+    assert!(ui.get_culprit_open() && ui.get_culprit_stage() == 0);
+    assert_eq!((ui.get_culprit_count(), ui.get_culprit_tries()), (3, 3));
+    // "b" breaks the game.
+    try_mods(&ui, &mut app);
+    let mut tries = vec![];
+    while ui.get_culprit_stage() == 1 {
+        tries.push(in_game(&app).join(" "));
+        let back = in_game(&app).contains(&"b");
+        answer_search(&ui, &mut app, back);
+    }
+    assert_eq!(tries, ["a b", "a", "a c"]);
+    assert_eq!(ui.get_culprit_stage(), 2);
+    assert_eq!(ui.get_culprit_accused(), "b");
+    assert!(app.lib.mods.iter().all(|m| m.enabled), "nothing off yet");
+
+    finish_search(&ui, &mut app, true);
+    assert!(!ui.get_culprit_open() && app.search.is_none() && !app.vanilla_run);
+    assert_eq!(in_game(&app), ["a", "c"]);
+    let off: Vec<&String> = app
+        .lib
+        .mods
+        .iter()
+        .filter(|m| !m.enabled)
+        .map(|m| &m.id)
+        .collect();
+    assert_eq!(off, [&ids[1]]);
+    assert_eq!(app.notice.as_ref().unwrap().code, "culprit-off");
+}
+
+#[test]
+fn an_innocent_game_keeps_every_mod() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (ui, (mut app, _)) = (window(), app_with_mods(tmp.path()));
+    open_search(&ui, &mut app);
+    try_mods(&ui, &mut app);
+    while ui.get_culprit_stage() == 1 {
+        answer_search(&ui, &mut app, true);
+    }
+    assert_eq!(ui.get_culprit_stage(), 3);
+    finish_search(&ui, &mut app, false);
+    assert_eq!(in_game(&app), ["a", "b", "c"]);
+    assert!(app.lib.mods.iter().all(|m| m.enabled));
+}
+
+#[test]
+fn a_search_cut_short_puts_every_mod_back() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (ui, (mut app, _)) = (window(), app_with_mods(tmp.path()));
+    // Cancelled before the first try: nothing to put back, nothing said.
+    open_search(&ui, &mut app);
+    stop_search(&ui, &mut app);
+    assert!(app.search.is_none() && app.notice.is_none() && !app.vanilla_run);
+
+    // Stopped while the check before the launch runs: that one is void.
+    open_search(&ui, &mut app);
+    try_mods(&ui, &mut app);
+    let run = app.check_run;
+    app.play_after_copy = true;
+    assert!(app.play_pending && in_game(&app).len() == 2);
+    stop_search(&ui, &mut app);
+    assert!(!app.play_pending && !app.play_after_copy && app.check_run > run);
+    assert_eq!(in_game(&app).len(), 3);
+    assert_eq!(app.notice.as_ref().unwrap().code, "culprit-stopped");
+
+    // The window closed in the middle.
+    open_search(&ui, &mut app);
+    try_mods(&ui, &mut app);
+    let closed = close_window(&ui, &mut app);
+    assert!(matches!(closed, slint::CloseRequestResponse::HideWindow));
+    assert_eq!(in_game(&app).len(), 3);
+}
+
+#[test]
+fn a_mod_tried_alone_leaves_the_others_as_they_were() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (ui, (mut app, ids)) = (window(), app_with_mods(tmp.path()));
+    let game = app.game.clone().unwrap();
+    app.lib.set_enabled(&ids[1], false, &game).unwrap();
+    // A mod that is off can be tried too, and stays off.
+    try_alone(&ui, &mut app, &ids[1]);
+    assert_eq!(in_game(&app), ["b"]);
+    assert!(app.play_pending && app.lib.synced(&game));
+    assert!(!app.lib.mods[1].enabled);
+
+    // The game closes: the ones that are on are back.
+    put_mods_back(&mut app);
+    assert_eq!(in_game(&app), ["a", "c"]);
+    assert!(app.lib.only.is_none() && !app.vanilla_run);
+
+    // Closed before Deadlock even started.
+    app.play_pending = false;
+    try_alone(&ui, &mut app, &ids[0]);
+    assert_eq!(in_game(&app), ["a"]);
+    close_window(&ui, &mut app);
+    assert_eq!(in_game(&app), ["a", "c"]);
+}
+
+#[test]
+fn shared_files_are_chosen_by_folder_or_one_by_one() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (ui, (mut app, _)) = (window(), app_with_mods(tmp.path()));
+    let game = app.game.clone().unwrap();
+    let ids = ["hud a", "hud b"].map(|name| {
+        let file = tmp.path().join(format!("{name}.vpk"));
+        let files =
+            ["panorama/hud/x.vxml_c", "panorama/hud/y.vxml_c"].map(|p| (p, name.as_bytes()));
+        std::fs::write(&file, vpk::build(&files)).unwrap();
+        let source = library::Source::Local;
+        let id = app
+            .lib
+            .add(name, classify::Kind::Ui, None, source, vec![file]);
+        let id = id.unwrap();
+        app.lib.set_enabled(&id, true, &game).unwrap();
+        id
+    });
+    // Closed: the folder alone, and it comes from the first mod.
+    let rows = files_in_common(&app);
+    assert_eq!(
+        (rows.len(), rows[0].path.as_str(), rows[0].winner),
+        (1, "panorama/hud", Some(0))
+    );
+    assert_eq!(rows[0].mods, ids);
+    app.lib.choose(&rows[0].files, &ids[1], &game).unwrap();
+    assert_eq!(files_in_common(&app)[0].winner, Some(1));
+
+    // Open: a row per file too, and a folder of both once one goes back.
+    app.picks_folder = rows[0].path.clone();
+    let rows = files_in_common(&app);
+    assert_eq!(rows.len(), 3);
+    app.lib.choose(&rows[1].files, &ids[0], &game).unwrap();
+    let winners: Vec<_> = files_in_common(&app).iter().map(|r| r.winner).collect();
+    assert_eq!(winners, [None, Some(0), Some(1)]);
+    show_picks(&ui, &app);
+    let row = ui.get_pick_rows().row_data(1).unwrap();
+    assert_eq!(
+        (row.path.as_str(), row.files, row.winner),
+        ("x.vxml_c", 0, 0)
+    );
+}
+
+#[test]
+fn a_search_stops_when_the_active_mods_change() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (ui, (mut app, _)) = (window(), app_with_mods(tmp.path()));
+    open_search(&ui, &mut app);
+    try_mods(&ui, &mut app);
+    // A download ends and switches its mod on.
+    let game = app.game.clone().unwrap();
+    let id = add_mod(&mut app.lib, tmp.path(), "d");
+    app.lib.set_enabled(&id, true, &game).unwrap();
+    assert_eq!(in_game(&app), ["a", "b"], "not part of this try");
+    answer_search(&ui, &mut app, true);
+    assert!(!ui.get_culprit_open() && app.search.is_none());
+    assert_eq!(app.notice.as_ref().unwrap().code, "culprit-changed");
+    assert_eq!(in_game(&app).len(), 4);
 }

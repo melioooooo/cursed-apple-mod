@@ -1,5 +1,5 @@
 import { Theme, Kinds } from "theme.slint";
-import { ActionButton, Chip, FadeImage, Hit, Icon, Message, Pip, SmoothFlick, Switch, TextField, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Chip, FadeImage, Hit, Icon, Message, Pip, SmoothFlick, Switch, TextField, TextLink, Tilt, TitleTag } from "widgets.slint";
 
 export struct ModRow {
     id: string,
@@ -280,6 +280,7 @@ export component LibraryPage inherits Rectangle {
     in property <[string]> misc-kinds;
     in property <[KindCount]> tags;
     in property <int> total;
+    in property <int> active-count;
     in property <int> updates-auto;
     in property <int> updates-choose;
     in property <bool> checking;
@@ -292,6 +293,13 @@ export component LibraryPage inherits Rectangle {
     callback search(string);
     callback browse-file;
     callback open-trash;
+    // Active mods have files in common.
+    in property <bool> shared-files;
+    callback open-picks;
+    // Some mods are on in no profile.
+    in property <bool> unused;
+    callback open-space;
+    callback find-culprit;
     callback update(string);
     callback put-first(string);
     callback toggle(string);
@@ -446,32 +454,24 @@ export component LibraryPage inherits Rectangle {
                     }
                 }
             }
-            if root.trash.length > 0: HorizontalLayout {
+            if root.trash.length > 0 || root.active-count > 1 || root.unused: HorizontalLayout {
                 alignment: end;
-                Rectangle {
-                    accessible-role: button;
-                    accessible-label: @tr("Trash ({})", root.trash.length);
-                    accessible-action-default => {
-                        trash-hit.press();
-                    }
-                    width: trash-link.preferred-width + 12px;
-                    height: 22px;
-                    trash-link := Text {
-                        accessible-role: none;
-                        x: 6px;
-                        height: parent.height;
-                        text: @tr("Trash ({})", root.trash.length);
-                        color: trash-hit.hover ? Theme.cream : Theme.link;
-                        font-size: Theme.text-label;
-                        font-weight: 800;
-                        font-family: Theme.font-family;
-                        vertical-alignment: center;
-                    }
-                    trash-hit := Hit {
-                        activated => {
-                            root.open-trash();
-                        }
-                    }
+                spacing: Theme.space-m;
+                if root.active-count > 1: TextLink {
+                    label: @tr("A mod causes a problem?");
+                    clicked => { root.find-culprit(); }
+                }
+                if root.shared-files: TextLink {
+                    label: @tr("Choose which mod wins");
+                    clicked => { root.open-picks(); }
+                }
+                if root.unused: TextLink {
+                    label: @tr("Free up space");
+                    clicked => { root.open-space(); }
+                }
+                if root.trash.length > 0: TextLink {
+                    label: @tr("Trash ({})", root.trash.length);
+                    clicked => { root.open-trash(); }
                 }
             }
 

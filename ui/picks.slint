@@ -1,0 +1,93 @@
+import { Theme } from "theme.slint";
+import { ActionButton, Chip, Message, Modal, SmoothFlick, TextLink, TitleTag } from "widgets.slint";
+
+/// Files that several enabled mods change: a folder of them, or one file of
+/// the folder opened above it.
+export struct PickRow {
+    path: string,
+    // 0 for one file.
+    files: int,
+    open: bool,
+    mods: [string],
+    // Index in `mods`; -1 when the files of the folder come from several.
+    winner: int,
+}
+
+/// Which mod each shared file is taken from.
+export component PicksPanel inherits Modal {
+    in property <[PickRow]> rows;
+    in property <string> error;
+    // Row, mod.
+    callback pick(int, int);
+    callback toggle-folder(int);
+    callback close;
+
+    panel-width: 680px;
+    layer: 2;
+    veil-closes: true;
+    dismiss => { root.close(); }
+
+    HorizontalLayout {
+        alignment: space-between;
+        TitleTag {
+            text: @tr("Choose which mod wins");
+            font-size: Theme.text-section;
+        }
+        ActionButton {
+            label: @tr("Close");
+            pose: 6;
+            clicked => { root.close(); }
+        }
+    }
+    if root.error != "": Message {
+        text: root.error;
+        tone: Theme.ember;
+    }
+    Text {
+        text: root.rows.length == 0 ? @tr("Your active mods share no file: they all show in full.")
+            : @tr("These files are in several of your active mods, and Deadlock only loads one of each. Pick the mod to take them from.");
+        color: Theme.mute;
+        font-size: Theme.text-body;
+        font-family: Theme.font-family;
+        wrap: word-wrap;
+    }
+    if root.rows.length > 0: SmoothFlick {
+        height: min(400px, list.preferred-height);
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            spacing: Theme.space-m;
+            padding-right: Theme.space-m;
+            for row[i] in root.rows: VerticalLayout {
+                spacing: Theme.space-xs;
+                padding-left: row.files == 0 ? Theme.space-l : 0px;
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: row.path;
+                        color: row.files == 0 ? Theme.mute : Theme.cream;
+                        font-size: Theme.text-body;
+                        font-weight: row.files == 0 ? 400 : 700;
+                        font-family: Theme.font-family;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    if row.files > 1: TextLink {
+                        label: row.open ? @tr("Hide the files") : @tr("{n} file" | "{n} files" % row.files);
+                        clicked => { root.toggle-folder(i); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    for name[m] in row.mods: Chip {
+                        label: name;
+                        wide: true;
+                        current: m == row.winner;
+                        pose: i + m;
+                        clicked => { root.pick(i, m); }
+                    }
+                }
+            }
+        }
+    }
+}

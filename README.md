@@ -9,7 +9,7 @@ A light mod manager for **Deadlock**, on Windows and Linux. Native (Rust + Slint
 - **Store** — browse GameBanana skins, interfaces and sounds (with preview), install in one click.
 - **FPS** — five levels of our own plus community configs, each explained before you apply it.
 - **Share** — save your setup to a small `.cursed` file, or load a friend's and get it as a new profile.
-- **My games** — keeps the matches whose details you open in Deadlock: score, souls over time, purchases, and up to three things that stand out from your own average. Read from Steam's download cache, never from the game's memory; stays on your PC, with only your own numbers.
+- **My games** — keeps the matches whose details you open in Deadlock: score, souls over time, purchases, and up to three things that stand out from your own average. Read from Steam's download cache, never from the game's memory; stays on your PC, with only your own numbers. Or choose *With deadlock-api.com* to get your past games from that community site.
 - **Profiles** — keep several setups (enabled mods and their order) and switch from the sidebar.
 - **Window** — remembers its size and place, and comes back on screen when a display changes.
 - **Trash** — removed mods stay 7 days and can be restored.
@@ -45,6 +45,12 @@ Versions up to v0.2.3 only showed a link to GitHub: install the first version wi
 
 - **Profiles.** A profile is the list of mods you have on and their order, not a copy of the files. Pick one from *Profile: …* at the bottom of the sidebar, or create, rename or delete one there. Switching applies that profile and updates the game folder; it is refused while Deadlock is running. There is always at least one profile (`Principal`, made from your current mods the first time). A newly installed mod starts off in the other profiles.
 - **Trash.** Removing a mod moves it to the trash instead of deleting it. Use **Undo** in the message that follows, or open *Trash* in My mods to restore it (it goes back on in the profiles where it was on). The trash keeps mods for 7 days, then clears them on the next launch.
+- **Faulty mod.** Deadlock crashes or looks broken with your mods? *A mod causes a problem?* in My mods (or the button on Home after a quick crash) looks for the one behind it: at each try the app loads some of your mods and starts the game, you say whether the problem came back, and a last try checks the answer. Your on/off choices do not change meanwhile.
+- **Try a mod alone.** *Try it alone* on a mod's sheet starts Deadlock with that mod only, even one that is off. The others come back when you close the game.
+- **Several mods, same files.** *Choose which mod wins* in My mods lists the files that several active mods change; pick the mod to take them from, by folder or file by file. The app gathers your picks in one more `pakNN`, loaded first. *Put first* still gives a mod all of its files.
+- **After a Deadlock update.** Home names the mods that replace a file Valve just changed. *They work* hides the message until those files change again. The app compares checksums, so it can only tell for mods it saw before the update.
+- **Playing from Steam.** A game update unplugs mods until the app runs. *Settings → Playing from Steam* gives a line for Deadlock's launch options: Steam then runs `cursed-apple-mod --before-game`, which plugs the mods and FPS settings back in without a window, then starts the game. On Windows, take the line out before you uninstall the app.
+- **Free up space.** Lists the mods that no profile uses, biggest first, and can empty the trash at once.
 - **Share.** *Share → Send my config* saves the mods that are on in your current profile and your FPS setting to a small `.cursed` file (local mods from your PC are not included). *Load a friend's config* picks a `.cursed` file, downloads its mods with progress and a cancel button, and adds it as a new profile named `Config de <file name>`; your existing profiles are untouched and you can switch back at any time.
 - **What's new.** After an app update, the first launch shows that version's release notes once (not on a first install, and nothing if offline).
 
@@ -72,7 +78,7 @@ The app opens `cursed-apple-mod:` links: it registers itself for them on its fir
 - `game/citadel/gameinfo.gi` — mod loading and your FPS settings, with a copy kept as `gameinfo.gi.cursed-backup`. After taking over from Deadlock Mod Manager, its compatibility pack is switched off there.
 - Its own data: `~/.local/share/cursed-apple-mod/` and `~/.cache/cursed-apple-mod/` on Linux, `%APPDATA%\cursed-apple-mod\` and `%LOCALAPPDATA%\cursed-apple-mod\` on Windows. Removed mods wait in `trash/` inside the data folder for 7 days. On the first launch with Deadlock installed, the app imports the hero portraits and the game fonts into `assets/` in its data folder, so they keep working on later launches even before the game folder is checked.
 
-It only talks to GameBanana, and to GitHub: once per launch to see whether a newer version is out and which Deadlock build was last checked (`compat.json`), after an update to read its release notes, and when you click **Get version X** to download the update and its checksums. No account, no telemetry. What the app did and the errors it met go to `cursed-apple-mod.log` in its cache folder (*Settings → Open the log*), kept under ~1 MB; attach it to a bug report.
+It only talks to GameBanana, to deadlock-api.com if you turn it on in My games (it gets your Steam account number, to list your games), and to GitHub: once per launch to see whether a newer version is out and which Deadlock build was last checked (`compat.json`), after an update to read its release notes, and when you click **Get version X** to download the update and its checksums. No account, no telemetry. What the app did and the errors it met go to `cursed-apple-mod.log` in its cache folder (*Settings → Open the log*), kept under ~1 MB; attach it to a bug report.
 
 **Undo everything:** disable your mods in the app, then in Steam use *Verify integrity of game files* to get a clean `gameinfo.gi`, and uninstall the app (Linux: `cursed-apple-mod-uninstall`; Windows: *Settings → Apps*). Uninstalling keeps your mods and settings; delete the app's two folders yourself, or run `cursed-apple-mod-uninstall --purge` on Linux, to remove them too.
 
@@ -114,6 +120,8 @@ Un gestionnaire de mods léger pour **Deadlock**, sous Windows et Linux. Environ
 **Profils** : un profil retient les mods activés et leur ordre, sans dupliquer les fichiers. Choisis-le en bas de la barre latérale (*Profil : …*) ; tu peux aussi en créer, le renommer ou le supprimer. Changer de profil est refusé pendant que Deadlock tourne. Il y a toujours au moins un profil (« Principal », créé depuis tes mods actuels à la première ouverture).
 
 **Corbeille** : un mod supprimé part à la corbeille, pas à la poubelle. « Annuler » dans le message le remet, ou ouvre *Corbeille* dans Mes mods pour le restaurer (dans les profils où il était actif). La corbeille garde les mods 7 jours.
+
+**Mod fautif** : Deadlock plante ou s'affiche mal avec tes mods ? « Un mod pose problème ? » dans Mes mods (ou le bouton de l'Accueil après un plantage rapide) cherche lequel : à chaque essai, l'app charge une partie de tes mods et lance le jeu, tu dis si le problème est revenu, et un dernier essai vérifie la réponse. Tes mods allumés ou éteints ne changent pas pendant ce temps.
 
 **Partage** : *Partage → Envoyer ma config* enregistre tes mods GameBanana activés et ton réglage FPS dans un petit fichier `.cursed` (les mods locaux ne sont pas inclus). *Charger la config d'un pote* télécharge les mods avec une barre de progression et un bouton annuler, puis l'ajoute comme nouveau profil « Config de <nom du fichier> » et bascule dessus ; tes profils restent intacts.
 

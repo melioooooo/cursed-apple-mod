@@ -237,6 +237,10 @@ export component HomePage inherits Rectangle {
     callback play(bool);
     callback repair;
     callback play-vanilla;
+    callback find-culprit;
+    // The player saw the mods a game update touched work.
+    callback mods-fit;
+    callback open-picks;
     callback go(int);
     callback update-all;
 
@@ -257,15 +261,24 @@ export component HomePage inherits Rectangle {
         if (p.code == "conflict") { return @tr("Choose"); }
         if (p.code == "updates-choose") { return @tr("See"); }
         if (p.code == "updates-auto") { return @tr("Update all"); }
-        if (p.code == "quick-exit") { return @tr("Play without mods"); }
+        if (p.code == "touched") { return @tr("They work"); }
+        if (p.code == "quick-exit") { return root.mod-count > 1 ? @tr("Find the faulty mod") : @tr("Play without mods"); }
         return "";
     }
 
     function act-on(p: ProblemRow) {
         if (p.code == "updates-auto") {
             root.update-all();
+        } else if (p.code == "touched") {
+            root.mods-fit();
+        } else if (p.code == "conflict") {
+            root.open-picks();
         } else if (p.code == "quick-exit") {
-            root.play-vanilla();
+            if (root.mod-count > 1) {
+                root.find-culprit();
+            } else {
+                root.play-vanilla();
+            }
         } else {
             root.go(1);
         }
@@ -286,8 +299,12 @@ export component HomePage inherits Rectangle {
         if (p.code == "unloadable") { return @tr("“{}” holds no file the game reads: its mod file is packed in the wrong folder.", p.subject); }
         if (p.code == "gameinfo-unknown") { return @tr("A game update changed a game file in a way this version cannot handle: mods are off for now. Look for an app update."); }
         if (p.code == "steam-updating") { return @tr("Steam is updating Deadlock: wait for it to finish, mods are put back when you play."); }
-        if (p.code == "quick-exit") { return @tr("Deadlock closed less than a minute after starting. If it crashed, try “No mods”, then switch your mods back on a few at a time to find the culprit."); }
+        if (p.code == "quick-exit") {
+            return root.mod-count > 1 ? @tr("Deadlock closed less than a minute after starting. If it crashed, the app can look for the mod behind it.")
+                : @tr("Deadlock closed less than a minute after starting. If it crashed, see whether it works without mods.");
+        }
         if (p.code == "game-untested") { return @tr("Deadlock was updated and we have not tried the app with this version yet. Go ahead and play with your mods: if it works, great. If something breaks, play without mods and wait for the next app version."); }
+        if (p.code == "touched") { return @tr("The last Deadlock update changed files that these mods replace: {}. See in game whether they still look right.", p.subject); }
         // "outdated": the subject is how many mods.
         return @tr("{n} mod is older than the last game update: check it in game." | "{n} mods are older than the last game update: check them in game." % p.subject.to-float());
     }

@@ -646,7 +646,7 @@ mod tests {
         let citadel = tmp.path().join("game/citadel");
         std::fs::create_dir_all(&citadel).unwrap();
         std::fs::write(citadel.join("gameinfo.gi"), "// fake").unwrap();
-        std::fs::write(citadel.join("pak01_dir.vpk"), vpk::synthetic(files)).unwrap();
+        std::fs::write(citadel.join("pak01_dir.vpk"), vpk::build(files)).unwrap();
         let game = crate::game::validate(tmp.path()).unwrap();
         (tmp, game)
     }

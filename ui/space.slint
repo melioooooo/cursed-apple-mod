@@ -1,0 +1,126 @@
+import { Theme } from "theme.slint";
+import { ActionButton, Message, Modal, SmoothFlick, TitleTag } from "widgets.slint";
+
+/// A mod that no profile uses.
+export struct SpaceRow {
+    id: string,
+    name: string,
+    mb: float,
+    // Days since it was last on; 0 when the app does not know yet.
+    days: int,
+}
+
+/// The mods that only take room, the biggest first, and the trash.
+export component SpacePanel inherits Modal {
+    in property <[SpaceRow]> rows;
+    in property <float> total;
+    in property <float> trash;
+    in property <string> error;
+    callback remove(string);
+    callback empty-trash;
+    callback close;
+    // The trash is emptied on the second click only.
+    property <bool> sure: false;
+
+    pure function size(mb: float) -> string {
+        mb >= 1000 ? @tr("{} GB", round(mb / 100) / 10) : @tr("{} MB", max(0.1, round(mb * 10) / 10))
+    }
+
+    panel-width: 620px;
+    layer: 2;
+    veil-closes: true;
+    dismiss => { root.close(); }
+
+    HorizontalLayout {
+        alignment: space-between;
+        TitleTag {
+            text: @tr("Free up space");
+            font-size: Theme.text-section;
+        }
+        ActionButton {
+            label: @tr("Close");
+            pose: 6;
+            clicked => { root.close(); }
+        }
+    }
+    if root.error != "": Message {
+        text: root.error;
+        tone: Theme.ember;
+    }
+    Text {
+        text: root.rows.length == 0 ? @tr("Every mod is on in at least one of your profiles.")
+            : @tr("No profile uses these mods. Together: {}.", root.size(root.total));
+        color: Theme.mute;
+        font-size: Theme.text-body;
+        font-family: Theme.font-family;
+        wrap: word-wrap;
+    }
+    if root.rows.length > 0: SmoothFlick {
+        height: min(360px, list.preferred-height);
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            spacing: Theme.space-s;
+            for row[i] in root.rows: Rectangle {
+                height: 46px;
+                background: Theme.ash;
+                HorizontalLayout {
+                    padding-left: Theme.space-m;
+                    padding-right: Theme.space-s;
+                    spacing: Theme.space-m;
+                    Text {
+                        text: row.name;
+                        color: Theme.cream;
+                        font-size: Theme.text-body;
+                        font-weight: 700;
+                        font-family: Theme.font-family;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: (row.days > 0 ? @tr("off for {n} day" | "off for {n} days" % row.days) + "  ·  " : "") + root.size(row.mb);
+                        color: Theme.mute;
+                        font-size: Theme.text-label;
+                        font-family: Theme.font-family;
+                        vertical-alignment: center;
+                    }
+                    ActionButton {
+                        y: (parent.height - self.height) / 2;
+                        label: @tr("Trash");
+                        spoken: @tr("Move {} to the trash", row.name);
+                        pose: i;
+                        clicked => {
+                            root.sure = false;
+                            root.remove(row.id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.trash > 0: HorizontalLayout {
+        spacing: Theme.space-m;
+        Text {
+            text: root.sure ? @tr("Delete what is in the trash for good? This cannot be undone.")
+                : @tr("The trash holds {}. It empties by itself after 7 days.", root.size(root.trash));
+            color: root.sure ? Theme.cream : Theme.mute;
+            font-size: Theme.text-body;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        ActionButton {
+            y: (parent.height - self.height) / 2;
+            label: root.sure ? @tr("Delete for good") : @tr("Empty now");
+            danger: root.sure;
+            pose: 3;
+            clicked => {
+                if (root.sure) {
+                    root.empty-trash();
+                }
+                root.sure = !root.sure;
+            }
+        }
+    }
+}

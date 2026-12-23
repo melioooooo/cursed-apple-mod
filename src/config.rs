@@ -41,6 +41,10 @@ pub struct Settings {
     /// as is; off (the default), they are veiled until the player asks.
     #[serde(default)]
     pub show_sensitive: bool,
+    /// My games also come from deadlock-api.com, which gets the player's
+    /// Steam account number.
+    #[serde(default)]
+    pub online_games: bool,
     /// Last window size and place, restored on the next launch.
     #[serde(default)]
     pub window: Option<WindowPlace>,
@@ -385,6 +389,7 @@ mod tests {
             warned_build: Some("27334808".into()),
             reduce_motion: true,
             show_sensitive: true,
+            online_games: true,
             onboarding_pending: true,
             window: Some(WindowPlace {
                 width: 1280,

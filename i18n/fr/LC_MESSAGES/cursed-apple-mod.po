@@ -819,8 +819,8 @@ msgstr "Une mise à jour du jeu a changé un fichier du jeu d'une façon que cet
 msgid "Steam is updating Deadlock: wait for it to finish, mods are put back when you play."
 msgstr "Steam met Deadlock à jour : attends la fin, les mods seront remis en place quand tu joueras."
 
-msgid "Deadlock closed less than a minute after starting. If it crashed, try “No mods”, then switch your mods back on a few at a time to find the culprit."
-msgstr "Deadlock s'est fermé moins d'une minute après le lancement. S'il a planté, essaie « Sans mods », puis rallume tes mods quelques-uns à la fois pour trouver le coupable."
+msgid "Deadlock closed less than a minute after starting. If it crashed, the app can look for the mod behind it."
+msgstr "Deadlock s'est fermé moins d'une minute après le lancement. S'il a planté, l'appli peut chercher le mod qui en est la cause."
 
 msgid "{} KB"
 msgstr "{} Ko"
@@ -1257,9 +1257,6 @@ msgstr "Ton équipe menait à {0} min et était derrière à partir de {1} min."
 msgid "{0} of your {1} deaths were in the same spot of the map."
 msgstr "{0} de tes {1} morts ont eu lieu au même endroit de la carte."
 
-msgid "Open a match's details in Deadlock and it is kept here. Everything stays on your PC, and only your own numbers are saved."
-msgstr "Ouvre les détails d'un match dans Deadlock et il est gardé ici. Tout reste sur ton PC, et seuls tes propres chiffres sont enregistrés."
-
 msgid "Games kept: {}"
 msgstr "Games gardées : {}"
 
@@ -1320,3 +1317,220 @@ msgid "{n} new game"
 msgid_plural "{n} new games"
 msgstr[0] "{n} nouvelle game"
 msgstr[1] "{n} nouvelles games"
+
+msgid "Find the faulty mod"
+msgstr "Trouver le mod fautif"
+
+msgid "Last check"
+msgstr "Dernière vérification"
+
+msgid "Try {0} of {1}"
+msgstr "Essai {0} sur {1}"
+
+msgid "Found it"
+msgstr "C'est trouvé"
+
+msgid "Not one mod alone"
+msgstr "Pas un seul mod"
+
+msgid "{0} mods to check, {1} tries at most. At each try the app loads some of your mods and starts Deadlock. Go to where the problem happens, close the game, then say whether it came back."
+msgstr "{0} mods à vérifier, {1} essais au plus. À chaque essai, l'appli charge une partie de tes mods et lance Deadlock. Va jusqu'à l'endroit où le problème arrive, ferme le jeu, puis dis s'il est revenu."
+
+msgid "Close Deadlock to start."
+msgstr "Ferme Deadlock pour commencer."
+
+msgid "Your mods are put back at the end, or as soon as you stop."
+msgstr "Tes mods sont remis à la fin, ou dès que tu arrêtes."
+
+msgid "Deadlock is open. Go to where the problem happens, then close it to answer."
+msgstr "Deadlock est ouvert. Va jusqu'à l'endroit où le problème arrive, puis ferme-le pour répondre."
+
+msgid "Deadlock is starting. If it has closed already: did the problem come back?"
+msgstr "Deadlock se lance. S'il s'est déjà fermé : le problème est revenu ?"
+
+msgid "Deadlock closed after {} seconds."
+msgstr "Deadlock s'est fermé au bout de {} secondes."
+
+msgid "Did the problem come back?"
+msgstr "Le problème est revenu ?"
+
+msgid "All your mods are loaded but “{}”."
+msgstr "Tous tes mods sont chargés sauf « {} »."
+
+msgid "Still suspected: {}"
+msgstr "Encore suspects : {}"
+
+msgid "It is “{}”. Without it, the problem is gone."
+msgstr "C'est « {} ». Sans lui, le problème a disparu."
+
+msgid "Leaving “{}” out is not enough: several mods cause the problem, or it comes from the game itself. Play with “No mods” to find out."
+msgstr "Enlever « {} » ne suffit pas : plusieurs mods posent problème, ou ça vient du jeu lui-même. Joue « Sans mods » pour le savoir."
+
+msgid "Start"
+msgstr "Commencer"
+
+msgid "Try again"
+msgstr "Refaire l'essai"
+
+msgid "No, it works"
+msgstr "Non, ça marche"
+
+msgid "Yes, it is back"
+msgstr "Oui"
+
+msgid "Keep it on"
+msgstr "Le garder quand même"
+
+msgid "Leave it off"
+msgstr "Le laisser coupé"
+
+msgid "A mod causes a problem?"
+msgstr "Un mod pose problème ?"
+
+msgid "Fix what Home shows in red first, then look for the faulty mod."
+msgstr "Règle d'abord ce que l'Accueil montre en rouge, puis cherche le mod fautif."
+
+msgid "Your active mods changed, so the search stopped. Your mods are back."
+msgstr "Tes mods actifs ont changé, donc la recherche s'est arrêtée. Tes mods sont remis."
+
+msgid "The search is over. Your mods are back."
+msgstr "La recherche est finie. Tes mods sont remis."
+
+msgid "The search is over. Your mods come back once Deadlock is closed."
+msgstr "La recherche est finie. Tes mods reviendront quand Deadlock sera fermé."
+
+msgid "“{}” is off. Your other mods are back."
+msgstr "« {} » est coupé. Tes autres mods sont remis."
+
+msgid "Deadlock closed less than a minute after starting. If it crashed, see whether it works without mods."
+msgstr "Deadlock s'est fermé moins d'une minute après le lancement. S'il a planté, regarde s'il marche sans mods."
+
+msgid "Try it alone"
+msgstr "Essayer seul"
+
+msgid "Start Deadlock with this mod only"
+msgstr "Lancer Deadlock avec ce mod uniquement"
+
+msgid "Steam is starting Deadlock with this mod only. Your other mods come back when you close the game."
+msgstr "Steam lance Deadlock avec ce mod uniquement. Tes autres mods reviennent quand tu fermes le jeu."
+
+msgid "Fix what Home shows in red first, then try this mod."
+msgstr "Répare d'abord ce que l'Accueil montre en rouge, puis essaie ce mod."
+
+msgid "PLAYING FROM STEAM"
+msgstr "JOUER DEPUIS STEAM"
+
+msgid "Set up: Steam calls the app right before Deadlock, so a game update no longer unplugs your mods."
+msgstr "C'est en place : Steam appelle l'appli juste avant Deadlock, donc une mise à jour du jeu ne débranche plus tes mods."
+
+msgid "A Deadlock update unplugs your mods until you open this app. If you start the game from Steam, paste this line in its launch options: Steam then calls the app right before the game."
+msgstr "Une mise à jour de Deadlock débranche tes mods tant que tu n'ouvres pas cette appli. Si tu lances le jeu depuis Steam, colle cette ligne dans ses options de lancement : Steam appelle alors l'appli juste avant le jeu."
+
+msgid "Line for Steam's launch options"
+msgstr "Ligne pour les options de lancement de Steam"
+
+msgid "Copied"
+msgstr "Copié"
+
+msgid "Copy"
+msgstr "Copier"
+
+msgid "Open in Steam"
+msgstr "Ouvrir dans Steam"
+
+msgid "In Steam: Deadlock, Properties, General, Launch options. Replace what is there: your own options are already in the line."
+msgstr "Dans Steam : Deadlock, Propriétés, Général, Options de lancement. Remplace ce qui s'y trouve : tes propres options sont déjà dans la ligne."
+
+msgid "Take the line out before you uninstall the app, or Steam will not find what to start."
+msgstr "Retire la ligne avant de désinstaller l'appli, sinon Steam ne trouvera pas quoi lancer."
+
+msgid "They work"
+msgstr "Ils marchent"
+
+msgid "The last Deadlock update changed files that these mods replace: {}. See in game whether they still look right."
+msgstr "La dernière mise à jour de Deadlock a changé des fichiers que ces mods remplacent : {}. Regarde en jeu s'ils s'affichent encore bien."
+
+msgid "Choose which mod wins"
+msgstr "Choisir qui gagne"
+
+msgid "Your active mods share no file: they all show in full."
+msgstr "Tes mods actifs n'ont aucun fichier en commun : ils s'affichent tous en entier."
+
+msgid "These files are in several of your active mods, and Deadlock only loads one of each. Pick the mod to take them from."
+msgstr "Ces fichiers sont dans plusieurs de tes mods actifs, et Deadlock n'en charge qu'un de chaque. Choisis de quel mod ils viennent."
+
+msgid "Hide the files"
+msgstr "Cacher les fichiers"
+
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] "{n} fichier"
+msgstr[1] "{n} fichiers"
+
+msgid "Free up space"
+msgstr "Faire de la place"
+
+msgid "{} GB"
+msgstr "{} Go"
+
+msgid "Every mod is on in at least one of your profiles."
+msgstr "Tous tes mods sont activés dans au moins un profil."
+
+msgid "No profile uses these mods. Together: {}."
+msgstr "Aucun profil n'utilise ces mods. En tout : {}."
+
+msgid "off for {n} day"
+msgid_plural "off for {n} days"
+msgstr[0] "éteint depuis {n} jour"
+msgstr[1] "éteint depuis {n} jours"
+
+msgid "Move {} to the trash"
+msgstr "Mettre {} à la corbeille"
+
+msgid "Delete what is in the trash for good? This cannot be undone."
+msgstr "Supprimer pour de bon ce qu'il y a dans la corbeille ? Impossible de revenir en arrière."
+
+msgid "The trash holds {}. It empties by itself after 7 days."
+msgstr "La corbeille contient {}. Elle se vide toute seule au bout de 7 jours."
+
+msgid "Delete for good"
+msgstr "Supprimer pour de bon"
+
+msgid "Empty now"
+msgstr "Vider maintenant"
+
+msgid "This PC only"
+msgstr "Ce PC seulement"
+
+msgid "With deadlock-api.com"
+msgstr "Avec deadlock-api.com"
+
+msgid "My page on Statlocker"
+msgstr "Ma page Statlocker"
+
+msgid "Open my page on Statlocker in the browser"
+msgstr "Ouvrir ma page Statlocker dans le navigateur"
+
+msgid "Open a match's details in Deadlock and it is kept here. Nothing leaves your PC. With deadlock-api.com, a community site, the app sends it your Steam account number and gets your past games."
+msgstr "Ouvre les détails d'un match dans Deadlock et il est gardé ici. Rien ne sort de ton PC. Avec deadlock-api.com, un site de la communauté, l'appli lui envoie ton numéro de compte Steam et récupère tes games passées."
+
+msgid "Your games come from deadlock-api.com, a community site: the app sends it your Steam account number, nothing else. It does not have every game. Only your own numbers are saved."
+msgstr "Tes games viennent de deadlock-api.com, un site de la communauté : l'appli lui envoie ton numéro de compte Steam, rien d'autre. Il ne les a pas toutes. Seuls tes propres chiffres sont gardés."
+
+msgid "Details of your latest games: {0} of {1}"
+msgstr "Détails de tes dernières games : {0} sur {1}"
+
+msgid "Nothing new. The site can take a while to get your last game."
+msgstr "Rien de nouveau. Le site peut mettre un moment à recevoir ta dernière game."
+
+msgid "deadlock-api.com only has the end score of this game. For the rest, open its details in Deadlock, then sync."
+msgstr "deadlock-api.com n'a que le score final de cette game. Pour le reste, ouvre ses détails dans Deadlock, puis synchronise."
+
+msgid "deadlock-api.com is busy: sync again in a few minutes to get the rest."
+msgstr "deadlock-api.com est occupé : resynchronise dans quelques minutes pour avoir le reste."
+
+msgid "deadlock-api.com has no games for your Steam account."
+msgstr "deadlock-api.com n'a aucune game pour ton compte Steam."
+
+msgid "Could not get your games from deadlock-api.com. Are you online?"
+msgstr "Impossible de récupérer tes games sur deadlock-api.com. Es-tu en ligne ?"

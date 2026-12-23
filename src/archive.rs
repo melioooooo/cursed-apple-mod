@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn raw_vpk_passthrough() {
         let (_tmp, archive, out) = ctx();
-        let bytes = crate::vpk::synthetic(&[("materials/x.vmat_c", b"x")]);
+        let bytes = crate::vpk::build(&[("materials/x.vmat_c", b"x")]);
         fs::write(&archive, &bytes).unwrap();
         let paths = extract_vpks(&archive, &out).unwrap();
         assert_eq!(paths.len(), 1);

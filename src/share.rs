@@ -196,7 +196,7 @@ mod tests {
             fs::create_dir_all(&dir).unwrap();
             let path = dir.join(name);
             let owner: &[(&str, &[u8])] = &[(file, bytes)];
-            fs::write(&path, crate::vpk::synthetic(owner)).unwrap();
+            fs::write(&path, crate::vpk::build(owner)).unwrap();
             path
         }
 

@@ -12,6 +12,9 @@ import { LibraryPage, HeroTile, KindCount, ModRow, TrashRow } from "library.slin
 import { StorePage, StoreCard, StoreSection, Category, FileRow, DownloadRow, DownloadDock } from "store.slint";
 import { CfgPage, CfgStop, CfgPart } from "cfg.slint";
 import { SharePage, SharePreview } from "share.slint";
+import { CulpritPanel } from "culprit.slint";
+import { PicksPanel, PickRow } from "picks.slint";
+import { SpacePanel, SpaceRow } from "space.slint";
 import { GamesPage, GameRow, GameBar, GameBuy, GameKiller, GameFinding, GameStat, GameHero, GameTotals } from "matches.slint";
 import { OnboardingOverlay } from "onboarding.slint";
 import { SettingsPage } from "settings.slint";
@@ -265,24 +268,40 @@ export component AppWindow inherits Window {
     // Play pressed with mods on and an untested Deadlock build.
     in-out property <bool> untested-open: false;
     callback untested-answer(bool);
+    // Looking for the mod that breaks the game (see CulpritPanel).
+    in-out property <bool> culprit-open: false;
+    in-out property <int> culprit-stage;
+    in-out property <int> culprit-count;
+    in-out property <int> culprit-try;
+    in-out property <int> culprit-tries;
+    in-out property <string> culprit-suspects;
+    in-out property <string> culprit-accused;
+    in-out property <bool> culprit-seen;
+    in-out property <int> culprit-seconds;
+    callback mods-fit();
+    callback culprit-find();
+    callback culprit-try-now();
+    callback culprit-answer(bool);
+    callback culprit-stop();
+    callback culprit-finish(bool);
     // Another panel opening over the question cancels it: it must not come
     // back by itself.
     changed updates-open => { if (root.updates-open) { root.untested-open = false; } }
     changed whats-new => { if (root.whats-new != "") { root.untested-open = false; } }
     changed detail-open => { if (root.detail-open) { root.untested-open = false; } }
     // The panels that are up, from the lowest: the profile menu or the Store's
-    // hero picker (1), trash (2), a mod sheet (3), What's new (4), updates (5),
+    // hero picker (1), trash, shared files or space (2), a mod sheet (3), What's new (4), updates (5),
     // the untested-build question (6), the share preview (7), first launch (8),
-    // the unreadable library (9). `layer` of each Modal says its rank, and
+    // the unreadable library (9), the search for a faulty mod (10). `layer` of each Modal says its rank, and
     // Focus.layer the highest one up, so Tab stays in it and a lost focus goes back to it.
     property <bool> updates-shown: root.updates-open && !root.first-run && root.whats-new == "" && !root.detail-open;
     property <bool> untested-shown: root.untested-open && !root.first-run && root.whats-new == "" && !root.updates-open && !root.detail-open;
-    property <int> top-layer: root.library-broken ? 9 : root.first-run ? 8 : root.share-preview-open ? 7
+    property <int> top-layer: root.culprit-open ? 10 : root.library-broken ? 9 : root.first-run ? 8 : root.share-preview-open ? 7
         : root.untested-shown ? 6 : root.updates-shown ? 5 : root.whats-new != "" ? 4
-        : root.detail-open ? 3 : root.trash-open ? 2 : root.profile-menu || Focus.picker ? 1 : 0;
-    property <int> open-count: (root.library-broken ? 1 : 0) + (root.first-run ? 1 : 0) + (root.share-preview-open ? 1 : 0)
+        : root.detail-open ? 3 : root.trash-open || root.picks-open || root.space-open ? 2 : root.profile-menu || Focus.picker ? 1 : 0;
+    property <int> open-count: (root.culprit-open ? 1 : 0) + (root.library-broken ? 1 : 0) + (root.first-run ? 1 : 0) + (root.share-preview-open ? 1 : 0)
         + (root.untested-shown ? 1 : 0) + (root.updates-shown ? 1 : 0) + (root.whats-new != "" ? 1 : 0)
-        + (root.detail-open ? 1 : 0) + (root.trash-open ? 1 : 0) + (root.profile-menu || Focus.picker ? 1 : 0);
+        + (root.detail-open ? 1 : 0) + (root.trash-open ? 1 : 0) + (root.picks-open ? 1 : 0) + (root.space-open ? 1 : 0) + (root.profile-menu || Focus.picker ? 1 : 0);
     property <int> seen-open: 0;
     changed top-layer => {
         Focus.layer = root.top-layer;
@@ -341,6 +360,19 @@ export component AppWindow inherits Window {
     callback library-search(string);
     callback restore(string);
     callback open-trash();
+    in-out property <bool> picks-open: false;
+    in-out property <bool> shared-files;
+    in-out property <[PickRow]> pick-rows;
+    callback open-picks();
+    callback pick-file(int, int);
+    callback pick-folder(int);
+    in-out property <bool> space-open: false;
+    in-out property <bool> unused-mods;
+    in-out property <[SpaceRow]> space-rows;
+    in-out property <float> space-total;
+    in-out property <float> space-trash;
+    callback open-space();
+    callback empty-trash();
     in-out property <int> mod-total;
     in-out property <bool> has-game: true;
     in-out property <string> custom-text: "";
@@ -381,6 +413,13 @@ export component AppWindow inherits Window {
         : code == "shared" ? @tr("{n} mod shared" | "{n} mods shared" % arg.to-float())
         : code == "imported" ? @tr("Imported {}", arg)
         : code == "swapped" ? @tr("“{}” is on, “{}” is off", arg, root.notice-other)
+        : code == "culprit-repair" ? @tr("Fix what Home shows in red first, then look for the faulty mod.")
+        : code == "alone-starting" ? @tr("Steam is starting Deadlock with this mod only. Your other mods come back when you close the game.")
+        : code == "alone-repair" ? @tr("Fix what Home shows in red first, then try this mod.")
+        : code == "culprit-changed" ? @tr("Your active mods changed, so the search stopped. Your mods are back.")
+        : code == "culprit-stopped" ? @tr("The search is over. Your mods are back.")
+        : code == "culprit-later" ? @tr("The search is over. Your mods come back once Deadlock is closed.")
+        : code == "culprit-off" ? @tr("“{}” is off. Your other mods are back.", arg)
         : code == "closing-after-copy" ? @tr("Your mods are being copied: the app closes once that is done. Close again to quit now.")
         : code == "game-updated" ? @tr("Deadlock was updated: your mods and FPS settings were put back.")
         : code == "import-cancelled" ? @tr("Import cancelled: {n} downloaded mod kept" | "Import cancelled: {n} downloaded mods kept" % arg.to-float())
@@ -390,6 +429,9 @@ export component AppWindow inherits Window {
         : code == "updates-current" ? @tr("Your mods are up to date.")
         : code == "games-kept" ? @tr("{n} game added to My games" | "{n} games added to My games" % arg.to-float())
         : code == "games-missing" ? @tr("Just played? Open the match's details in Deadlock, then sync to get its stats.")
+        : code == "games-busy" ? @tr("deadlock-api.com is busy: sync again in a few minutes to get the rest.")
+        : code == "games-nobody" ? @tr("deadlock-api.com has no games for your Steam account.")
+        : code == "games-offline" ? @tr("Could not get your games from deadlock-api.com. Are you online?")
         : code == "update-failed" ? @tr("The update failed and nothing was changed. Details are in the log.")
         : code == "no-game" ? @tr("Set the Deadlock folder in Settings first.")
         : code == "game-running" ? @tr("Deadlock is running: close it to change your mods.")
@@ -541,6 +583,7 @@ export component AppWindow inherits Window {
     callback store-web();
 
     callback toggle(string);
+    callback try-alone(string);
     callback remove(string);
     callback set-kind(string, string);
     callback apply-cfg();
@@ -594,6 +637,17 @@ export component AppWindow inherits Window {
     // A sync asked for by the player, and what it found (-1: none asked).
     in property <bool> games-syncing: false;
     in-out property <int> games-synced: -1;
+    in-out property <bool> games-online: false;
+    in property <int> games-step;
+    in property <int> games-steps;
+    in property <bool> has-account;
+    callback set-games-online(bool);
+    callback open-stats-page();
+    in property <string> steam-line;
+    in property <bool> steam-ready;
+    in property <bool> on-windows;
+    callback settings-shown();
+    callback steam-properties();
     callback games-refresh();
     callback games-sync();
     callback open-game(int);
@@ -602,6 +656,9 @@ export component AppWindow inherits Window {
         root.page = i;
         if (i == 0) {
             root.home-refresh();
+        }
+        if (i == 5) {
+            root.settings-shown();
         }
         if (i == 6) {
             root.game-open = false;
@@ -654,7 +711,7 @@ export component AppWindow inherits Window {
             if (root.library-broken) {
                 return reject;
             }
-            if (root.first-run) {
+            if (root.first-run || root.culprit-open) {
                 return reject;
             }
             if (event.text == Key.Escape) {
@@ -681,6 +738,11 @@ export component AppWindow inherits Window {
                 }
                 if (root.trash-open) {
                     root.trash-open = false;
+                    return accept;
+                }
+                if (root.picks-open || root.space-open) {
+                    root.picks-open = false;
+                    root.space-open = false;
                     return accept;
                 }
                 if (root.detail-open) {
@@ -778,6 +840,9 @@ export component AppWindow inherits Window {
                 play(force) => { root.play(force); }
                 repair => { root.repair(); }
                 play-vanilla => { root.play-vanilla(); }
+                find-culprit => { root.culprit-find(); }
+                mods-fit => { root.mods-fit(); }
+                open-picks => { root.open-picks(); }
                 go(i) => { root.page = i; }
                 update-all => { root.update-all(); }
             } }
@@ -826,6 +891,7 @@ export component AppWindow inherits Window {
                 misc-kinds: root.lib-misc-kinds;
                 tags: root.lib-tags;
                 total: root.mod-total;
+                active-count: root.home-mod-count;
                 checking: root.updates-checking;
                 has-game: root.has-game;
                 trash: root.trash;
@@ -836,8 +902,13 @@ export component AppWindow inherits Window {
                 search(q) => { root.library-search(q); }
                 browse-file => { root.browse-file(); }
                 open-trash => { root.open-trash(); }
+                find-culprit => { root.culprit-find(); }
                 update(id) => { root.update-mod(id); }
                 put-first(id) => { root.put-first(id); }
+                shared-files: root.shared-files;
+                open-picks => { root.open-picks(); }
+                unused: root.unused-mods;
+                open-space => { root.open-space(); }
                 toggle(id) => { root.toggle(id); }
                 find-more => {
                     root.store-find-hero(root.lib-hero);
@@ -900,6 +971,12 @@ export component AppWindow inherits Window {
                 findings: root.game-findings;
                 pick(i) => { root.open-game(i); }
                 syncing: root.games-syncing;
+                online: root.games-online;
+                step: root.games-step;
+                steps: root.games-steps;
+                has-account: root.has-account;
+                set-online(on) => { root.set-games-online(on); }
+                stats-page => { root.open-stats-page(); }
                 synced: root.games-synced;
                 sync => { root.games-sync(); }
             } }
@@ -929,6 +1006,10 @@ export component AppWindow inherits Window {
                 set-reduce-motion(on) => {
                     root.set-reduce-motion(on);
                 }
+                steam-line: root.steam-line;
+                steam-ready: root.steam-ready;
+                on-windows: root.on-windows;
+                steam-properties => { root.steam-properties(); }
                 show-sensitive: root.show-sensitive;
                 set-show-sensitive(on) => {
                     root.set-show-sensitive(on);
@@ -1092,6 +1173,32 @@ export component AppWindow inherits Window {
         }
     }
 
+    if root.picks-open: PicksPanel {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        rows: root.pick-rows;
+        error: root.notice-error ? root.notice-text : "";
+        pick(row, m) => { root.pick-file(row, m); }
+        toggle-folder(row) => { root.pick-folder(row); }
+        close => { root.picks-open = false; }
+    }
+
+    if root.space-open: SpacePanel {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        rows: root.space-rows;
+        total: root.space-total;
+        trash: root.space-trash;
+        error: root.notice-error ? root.notice-text : "";
+        remove(id) => { root.remove(id); }
+        empty-trash => { root.empty-trash(); }
+        close => { root.space-open = false; }
+    }
+
     if root.detail-open: ModSheet {
         x: 0;
         y: 0;
@@ -1141,6 +1248,8 @@ export component AppWindow inherits Window {
         rename(n) => { root.rename-mod(root.detail-mod, n); }
         web => { root.store-web(); }
         check-update => { root.check-mod-update(root.detail-mod); }
+        running: root.game-running;
+        try-alone => { root.try-alone(root.detail-mod); }
     }
 
     if root.downloads.length > 0: DownloadDock {
@@ -1349,6 +1458,29 @@ export component AppWindow inherits Window {
                 clicked => { root.restore-library(); }
             }
         }
+    }
+
+    if root.culprit-open: CulpritPanel {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        stage: root.culprit-stage;
+        count: root.culprit-count;
+        try: root.culprit-try;
+        tries: root.culprit-tries;
+        suspects: root.culprit-suspects;
+        accused: root.culprit-accused;
+        running: root.game-running;
+        copying: root.home-state == 4;
+        seen: root.culprit-seen;
+        seconds: root.culprit-seconds;
+        error: root.notice-error ? root.notice-text : "";
+        begin => { root.culprit-try-now(); }
+        retry => { root.culprit-try-now(); }
+        answer(back) => { root.culprit-answer(back); }
+        stop => { root.culprit-stop(); }
+        finish(off) => { root.culprit-finish(off); }
     }
     }
 }

@@ -1,6 +1,6 @@
 //! Installed mods: store copies, addons `pakNN` slots, conflicts.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -13,6 +13,8 @@ use crate::vpk;
 
 const STORE: &str = "store";
 const TRASH: &str = "trash";
+/// The files chosen one by one, gathered in one VPK.
+const PICKS: &str = "picks";
 /// Start of the names of files copied ahead into `addons/`.
 const AHEAD: &str = "cursed-";
 const TRASH_ENTRY: &str = "entry.json";
@@ -101,6 +103,9 @@ pub struct InstalledMod {
     /// GameBanana marks it adult or suggestive; `None` until its page is read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sensitive: Option<bool>,
+    /// Since when no profile uses it (Unix seconds).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_since: Option<u64>,
 }
 
 /// The game reads 99 numbered paks at most.
@@ -261,6 +266,8 @@ struct Index {
     profiles: Vec<Profile>,
     #[serde(default)]
     active: usize,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    choices: BTreeMap<String, String>,
 }
 
 #[derive(Clone)]
@@ -270,12 +277,19 @@ pub struct Library {
     slot_meta: BTreeMap<u8, SlotMeta>,
     profiles: Vec<Profile>,
     active: usize,
+    /// File shared by several mods -> the mod it is taken from, whatever the
+    /// load order.
+    choices: BTreeMap<String, String>,
     data: PathBuf,
     /// The window is up: `sync` never copies files itself, it lists them in
     /// `waiting` when the game is on another drive than the store.
     pub defer_copies: bool,
     /// `(stored file, its copy on the game's drive)`, for `copy_ahead`.
     waiting: Vec<(PathBuf, PathBuf)>,
+    /// For one run of the game (a mod tried alone, the search for a faulty
+    /// one): these mods go in `addons/` whatever is on. Never saved, so the
+    /// next launch puts all back.
+    pub only: Option<BTreeSet<String>>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -283,6 +297,8 @@ pub struct Conflict {
     pub path: String,
     pub winner: String,
     pub losers: Vec<String>,
+    /// The player decided this one.
+    pub chosen: bool,
 }
 
 impl Library {
@@ -297,9 +313,11 @@ impl Library {
                 enabled: Vec::new(),
             }],
             active: 0,
+            choices: BTreeMap::new(),
             data: data.to_path_buf(),
             defer_copies: false,
             waiting: Vec::new(),
+            only: None,
         }
     }
 
@@ -310,6 +328,7 @@ impl Library {
             mut slot_meta,
             mut profiles,
             active,
+            choices,
         } = index;
         // Older libraries stored codenames: one name per hero.
         for m in &mut mods {
@@ -345,9 +364,11 @@ impl Library {
             slot_meta,
             profiles,
             active,
+            choices,
             data: data.to_path_buf(),
             defer_copies: false,
             waiting: Vec::new(),
+            only: None,
         }
     }
 
@@ -485,6 +506,7 @@ impl Library {
                 order,
                 image: None,
                 sensitive: None,
+                off_since: None,
             });
         }
         Ok(lib)
@@ -503,6 +525,7 @@ impl Library {
 
     pub fn save(&mut self) -> io::Result<()> {
         self.sync_active_profile();
+        self.date_unused();
         fs::create_dir_all(&self.data)?;
         let index = Index {
             mods: self.mods.clone(),
@@ -510,6 +533,7 @@ impl Library {
             slot_meta: self.slot_meta.clone(),
             profiles: self.profiles.clone(),
             active: self.active,
+            choices: self.choices.clone(),
         };
         let json = serde_json::to_vec_pretty(&index)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
@@ -634,6 +658,8 @@ impl Library {
         let mods_before = self.mods.clone();
         let profiles_before = self.profiles.clone();
         let order = self.mods.iter().map(|m| m.order).max().unwrap_or(0) + 1;
+        // Choices made for a mod that had this id before.
+        self.choices.retain(|_, chosen| *chosen != id);
         self.mods.push(InstalledMod {
             id: id.clone(),
             name: name.to_string(),
@@ -645,6 +671,7 @@ impl Library {
             order,
             image: None,
             sensitive: None,
+            off_since: None,
         });
         if let Err(e) = fault("add.before_save").and_then(|()| self.save()) {
             self.mods = mods_before;
@@ -661,17 +688,12 @@ impl Library {
     /// True when every enabled mod sits in a slot of `addons/`, same size,
     /// and nothing we placed is left over.
     pub fn synced(&self, game: &GamePaths) -> bool {
-        let wanted: Vec<&PathBuf> = self
-            .mods
-            .iter()
-            .filter(|m| m.enabled)
-            .flat_map(|m| m.vpks.iter().map(|v| &v.stored))
-            .collect();
+        let wanted = self.wanted();
         wanted.len() == self.slots.len()
             && wanted.iter().all(|stored| {
                 self.slots.iter().any(|(slot, from)| {
                     let size = |p: &Path| fs::metadata(p).map(|m| m.len()).ok();
-                    from == *stored
+                    from == stored
                         && size(&game.addons().join(pak_name(*slot)))
                             .is_some_and(|n| Some(n) == size(stored))
                 })
@@ -856,6 +878,34 @@ impl Library {
         if let Some(profile) = self.profiles.get_mut(self.active) {
             profile.enabled = enabled;
         }
+    }
+
+    fn date_unused(&mut self) {
+        let used: HashSet<&String> = self.profiles.iter().flat_map(|p| &p.enabled).collect();
+        for m in &mut self.mods {
+            if used.contains(&m.id) {
+                m.off_since = None;
+            } else if m.off_since.is_none() {
+                m.off_since = Some(now_unix());
+            }
+        }
+    }
+
+    /// The mods no profile uses and their size, the biggest first.
+    pub fn unused(&self) -> Vec<(&InstalledMod, u64)> {
+        let used: HashSet<&String> = self.profiles.iter().flat_map(|p| &p.enabled).collect();
+        let size = |m: &InstalledMod| {
+            let files = m.vpks.iter().filter_map(|v| fs::metadata(&v.stored).ok());
+            files.map(|f| f.len()).sum()
+        };
+        let mut out: Vec<(&InstalledMod, u64)> = self
+            .mods
+            .iter()
+            .filter(|m| !m.enabled && !used.contains(&m.id))
+            .map(|m| (m, size(m)))
+            .collect();
+        out.sort_by_key(|(_, size)| std::cmp::Reverse(*size));
+        out
     }
 
     pub fn set_image(&mut self, id: &str, url: String, sensitive: bool) -> io::Result<()> {
@@ -1053,7 +1103,27 @@ impl Library {
         for (rank, (_, mod_id)) in ids.iter().enumerate() {
             self.get_mut(mod_id)?.order = rank as u32 + 1;
         }
+        for conflict in self.conflicts() {
+            if conflict.winner == id || conflict.losers.iter().any(|loser| loser == id) {
+                self.choices.insert(conflict.path, id.to_string());
+            }
+        }
         self.save()?;
+        self.sync_checked(game)
+    }
+
+    /// Take these shared files from `id`, whatever the load order.
+    pub fn choose(&mut self, paths: &[String], id: &str, game: &GamePaths) -> io::Result<()> {
+        crate::game::ensure_closed()?;
+        self.get(id)?;
+        let before = self.choices.clone();
+        for path in paths {
+            self.choices.insert(path.clone(), id.to_string());
+        }
+        if let Err(e) = self.build_picks().and_then(|_| self.save()) {
+            self.choices = before;
+            return Err(e);
+        }
         self.sync_checked(game)
     }
 
@@ -1176,6 +1246,25 @@ impl Library {
             .collect::<Vec<_>>();
         items.sort_by_key(|item| std::cmp::Reverse(item.removed_at));
         items
+    }
+
+    pub fn trash_size(&self) -> u64 {
+        let files = read_trash(&self.data)
+            .into_iter()
+            .filter_map(|(dir, _)| fs::read_dir(dir).ok())
+            .flat_map(|files| files.flatten());
+        files
+            .filter_map(|f| f.metadata().ok())
+            .map(|f| f.len())
+            .sum()
+    }
+
+    /// Delete for good what is in the trash.
+    pub fn empty_trash(&self) -> io::Result<()> {
+        for (dir, _) in read_trash(&self.data) {
+            fs::remove_dir_all(dir)?;
+        }
+        Ok(())
     }
 
     pub fn restore(&mut self, id: &str, game: &GamePaths) -> io::Result<()> {
@@ -1643,14 +1732,68 @@ impl Library {
         self.waiting.clear();
     }
 
-    /// The stored VPKs of the enabled mods, in load order.
+    /// The mods the game must load.
+    fn loaded(&self) -> impl Iterator<Item = &InstalledMod> {
+        self.mods.iter().filter(|m| match &self.only {
+            Some(only) => only.contains(&m.id),
+            None => m.enabled,
+        })
+    }
+
+    /// The stored VPKs of the mods to load, in load order, after the files
+    /// chosen one by one.
     fn wanted(&self) -> Vec<PathBuf> {
-        let mut enabled: Vec<&InstalledMod> = self.mods.iter().filter(|m| m.enabled).collect();
+        let mut enabled: Vec<&InstalledMod> = self.loaded().collect();
         enabled.sort_by_key(|m| m.order);
-        enabled
+        let picks = self.picks_file(&self.picks()).filter(|p| p.is_file());
+        picks
             .into_iter()
-            .flat_map(|m| m.vpks.iter().map(|v| v.stored.clone()))
+            .chain(
+                enabled
+                    .into_iter()
+                    .flat_map(|m| m.vpks.iter().map(|v| v.stored.clone())),
+            )
             .collect()
+    }
+
+    /// The files chosen from a mod that others go before, and the VPK each
+    /// one comes from.
+    fn picks(&self) -> Vec<(&str, &Path)> {
+        if self.choices.is_empty() {
+            return Vec::new();
+        }
+        owners(self.loaded())
+            .into_iter()
+            .filter_map(|(path, owners)| {
+                let id = self.choices.get(path)?;
+                let (_, vpk) = owners.iter().skip(1).find(|(m, _)| m.id == *id)?;
+                Some((path, *vpk))
+            })
+            .collect()
+    }
+
+    /// Where those files are gathered; the name follows what is in it.
+    fn picks_file(&self, picks: &[(&str, &Path)]) -> Option<PathBuf> {
+        use std::hash::{Hash, Hasher};
+        let mut hash = std::hash::DefaultHasher::new();
+        for (path, vpk) in picks {
+            let stamp = FileStamp::of(&fs::metadata(vpk).ok()?)?;
+            (path, vpk, stamp.len, stamp.modified).hash(&mut hash);
+        }
+        let name = format!("{:016x}.vpk", hash.finish());
+        (!picks.is_empty()).then(|| self.data.join(PICKS).join(name))
+    }
+
+    fn build_picks(&self) -> io::Result<Option<PathBuf>> {
+        let picks = self.picks();
+        let file = self.picks_file(&picks);
+        if let Some(file) = &file
+            && !file.is_file()
+        {
+            fs::create_dir_all(self.data.join(PICKS))?;
+            vpk::gather(file, &picks)?;
+        }
+        Ok(file)
     }
 
     /// Put the enabled VPKs in `addons/`, in load order, touching only what
@@ -1677,6 +1820,11 @@ impl Library {
 
         let previous_slots = self.slots.clone();
         let previous_meta = self.slot_meta.clone();
+        // One unreadable file must not keep every mod out of the game.
+        let picks = self.build_picks().unwrap_or_else(|e| {
+            crate::log::line(&format!("the chosen files could not be gathered: {e}"));
+            None
+        });
         let wanted = self.wanted();
         let planned = match self.plan_slots(&wanted, &addons, &previous_slots, &previous_meta) {
             // Reordering after the kept slots would push the new slots past
@@ -1790,6 +1938,15 @@ impl Library {
             }
         }
 
+        // What earlier choices left behind.
+        for old in fs::read_dir(self.data.join(PICKS)).into_iter().flatten() {
+            if let Ok(old) = old
+                && Some(old.path()) != picks
+            {
+                let _ = fs::remove_file(old.path());
+            }
+        }
+
         if game.gameinfo().is_file() {
             crate::gameinfo::apply_checked(game)?;
         }
@@ -1881,32 +2038,27 @@ impl Library {
         Ok(planned)
     }
 
-    /// Files touched by more than one enabled mod. The winner is the mod
-    /// placed in the lower `pakNN` slot, i.e. the one with the lower order.
+    /// Files touched by more than one enabled mod. The winner is the mod the
+    /// player chose, or the one placed in the lower `pakNN` slot, i.e. the one
+    /// with the lower order.
     pub fn conflicts(&self) -> Vec<Conflict> {
-        let mut enabled: Vec<&InstalledMod> = self.mods.iter().filter(|m| m.enabled).collect();
-        enabled.sort_by_key(|m| m.order);
-
-        let mut by_path: BTreeMap<&str, Vec<&InstalledMod>> = BTreeMap::new();
-        for m in enabled {
-            for vpk in &m.vpks {
-                // Root files (README.txt, credits) are never loaded by the game.
-                for file in vpk.files.iter().filter(|f| f.contains('/')) {
-                    let owners = by_path.entry(file.as_str()).or_default();
-                    if !owners.iter().any(|owner| owner.id == m.id) {
-                        owners.push(m);
-                    }
-                }
-            }
-        }
-
-        by_path
+        owners(self.mods.iter().filter(|m| m.enabled))
             .into_iter()
             .filter(|(_, owners)| owners.len() > 1)
-            .map(|(path, owners)| Conflict {
-                path: path.to_string(),
-                winner: owners[0].id.clone(),
-                losers: owners[1..].iter().map(|m| m.id.clone()).collect(),
+            .map(|(path, mut owners)| {
+                let chosen = self
+                    .choices
+                    .get(path)
+                    .and_then(|id| owners.iter().position(|(m, _)| m.id == *id));
+                if let Some(i) = chosen {
+                    owners[..=i].rotate_right(1);
+                }
+                Conflict {
+                    path: path.to_string(),
+                    winner: owners[0].0.id.clone(),
+                    losers: owners[1..].iter().map(|(m, _)| m.id.clone()).collect(),
+                    chosen: chosen.is_some(),
+                }
             })
             .collect()
     }
@@ -2050,7 +2202,7 @@ fn profile_not_found(index: usize) -> io::Error {
     )
 }
 
-fn now_unix() -> u64 {
+pub fn now_unix() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -2189,6 +2341,27 @@ fn move_back_to_trash(trash_dir: &Path, store_dir: &Path, moved: &[String]) -> b
     all_back
 }
 
+/// Who has each file, in load order, and in which of its VPKs.
+fn owners<'a>(
+    mods: impl Iterator<Item = &'a InstalledMod>,
+) -> BTreeMap<&'a str, Vec<(&'a InstalledMod, &'a Path)>> {
+    let mut mods: Vec<&InstalledMod> = mods.collect();
+    mods.sort_by_key(|m| m.order);
+    let mut by_path: BTreeMap<&str, Vec<(&InstalledMod, &Path)>> = BTreeMap::new();
+    for m in mods {
+        for vpk in &m.vpks {
+            // Root files (README.txt, credits) are never loaded by the game.
+            for file in vpk.files.iter().filter(|f| f.contains('/')) {
+                let owners = by_path.entry(file).or_default();
+                if !owners.iter().any(|(owner, _)| owner.id == m.id) {
+                    owners.push((m, &vpk.stored));
+                }
+            }
+        }
+    }
+    by_path
+}
+
 /// Delete `pakNN_dir.vpk` files in `addons/` whose contents are exactly one
 /// of the files stored under `store/`. Foreign and unrelated files stay.
 pub fn remove_orphan_paks(store: &Path, addons: &Path) -> io::Result<usize> {
@@ -2213,6 +2386,7 @@ pub fn remove_orphan_paks(store: &Path, addons: &Path) -> io::Result<usize> {
     }
     let mut stored: Vec<(PathBuf, u64)> = Vec::new();
     walk(store, &mut stored);
+    walk(&store.with_file_name(PICKS), &mut stored);
     let Ok(entries) = fs::read_dir(addons) else {
         return Ok(0);
     };
@@ -2585,7 +2759,7 @@ mod tests {
                 .join(name.replace(".vpk", ""));
             fs::create_dir_all(&dir).unwrap();
             let path = dir.join(name);
-            fs::write(&path, vpk::synthetic(files)).unwrap();
+            fs::write(&path, vpk::build(files)).unwrap();
             path
         }
 
@@ -2679,6 +2853,31 @@ mod tests {
     }
 
     #[test]
+    fn a_part_of_the_mods_can_be_loaded_without_switching_any_off() {
+        let mut ctx = setup();
+        let ids = three_mods(&mut ctx);
+        let game = ctx.game.clone();
+        // No hero, so the three skins stay on together.
+        for id in &ids {
+            ctx.lib.set_enabled(id, true, &game).unwrap();
+        }
+        ctx.lib.only = Some([ids[1].clone()].into());
+        ctx.lib.sync(&game).unwrap();
+        assert!(ctx.lib.synced(&game));
+        let from: Vec<&PathBuf> = ctx.lib.placed().values().collect();
+        assert_eq!(from, [&ctx.lib.get(&ids[1]).unwrap().vpks[0].stored]);
+        assert_nothing_orphaned(&ctx);
+
+        // The app stops here: the next launch knows nothing of it.
+        let mut again = Library::load(&ctx.tmp.path().join("data")).unwrap();
+        assert!(again.mods.iter().all(|m| m.enabled));
+        assert!(!again.synced(&game));
+        again.sync(&game).unwrap();
+        assert_eq!(again.placed().len(), 3);
+        assert!(again.synced(&game));
+    }
+
+    #[test]
     fn enable_places_pak_files() {
         let mut ctx = setup();
         let files: &[(&str, &[u8])] = &[("materials/models/heroes/haze/haze.vmat_c", b"skin")];
@@ -2696,7 +2895,7 @@ mod tests {
         ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
 
         assert!(ctx.placed(1).is_file());
-        assert_eq!(fs::read(ctx.placed(1)).unwrap(), vpk::synthetic(files));
+        assert_eq!(fs::read(ctx.placed(1)).unwrap(), vpk::build(files));
     }
 
     #[test]
@@ -2929,7 +3128,7 @@ mod tests {
         ctx.lib.switch_profile(0, &ctx.game).unwrap();
         assert_eq!(
             fs::read(ctx.placed(2)).unwrap(),
-            vpk::synthetic(&[("materials/x.vmat_c", b"b")])
+            vpk::build(&[("materials/x.vmat_c", b"b")])
         );
 
         // b and c have the same size: slot 2 must still hold c, not b.
@@ -2976,7 +3175,7 @@ mod tests {
         let dir = ctx.tmp.path().join("v1");
         fs::create_dir_all(&dir).unwrap();
         let v1 = dir.join("same.vpk");
-        fs::write(&v1, vpk::synthetic(&[("sounds/a.vsnd_c", b"1")])).unwrap();
+        fs::write(&v1, vpk::build(&[("sounds/a.vsnd_c", b"1")])).unwrap();
         let id = ctx
             .lib
             .add(
@@ -2997,7 +3196,7 @@ mod tests {
         let dir2 = ctx.tmp.path().join("v2");
         fs::create_dir_all(&dir2).unwrap();
         let v2 = dir2.join("same.vpk");
-        let bytes = vpk::synthetic(&[("sounds/a.vsnd_c", b"2")]);
+        let bytes = vpk::build(&[("sounds/a.vsnd_c", b"2")]);
         assert_eq!(bytes.len(), old.len());
         fs::write(&v2, &bytes).unwrap();
         ctx.lib
@@ -3247,6 +3446,139 @@ mod tests {
                 &ctx.lib.get(&first).unwrap().vpks[0].stored
             ]
         );
+    }
+
+    /// What the game reads for `path`: the first pak that has it.
+    fn read_in_game(ctx: &Ctx, path: &str) -> Vec<u8> {
+        for nn in ctx.lib.placed().keys() {
+            let pak = ctx.game.addons().join(pak_name(*nn));
+            let (entries, start) = vpk::read_dir(&pak).unwrap();
+            if let Some(entry) = entries.iter().find(|e| e.path == path) {
+                return vpk::read_file(&pak, start, entry).unwrap();
+            }
+        }
+        panic!("{path} is in no pak");
+    }
+
+    #[test]
+    fn a_shared_file_comes_from_the_mod_the_player_chose() {
+        let mut ctx = setup();
+        let (hud, map) = ("panorama/hud/x.vxml_c", "panorama/map/y.vxml_c");
+        let ids = ["a", "b"].map(|name| {
+            let bytes = name.as_bytes();
+            let file = ctx.vpk(&format!("{name}.vpk"), &[(hud, bytes), (map, bytes)]);
+            let source = Source::Local;
+            let id = ctx.lib.add(name, Kind::Ui, None, source, vec![file]);
+            let id = id.unwrap();
+            ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+            id
+        });
+        let [a, b] = &ids;
+        assert_eq!(read_in_game(&ctx, hud), b"a");
+
+        // One file of the second mod, the rest stays with the first.
+        ctx.lib.choose(&[hud.into()], b, &ctx.game).unwrap();
+        assert_eq!(
+            (read_in_game(&ctx, hud), read_in_game(&ctx, map)),
+            (b"b".to_vec(), b"a".to_vec())
+        );
+        assert!(ctx.lib.synced(&ctx.game) && ctx.lib.placed().len() == 3);
+        let conflicts = ctx.lib.conflicts();
+        assert_eq!((&conflicts[0].winner, conflicts[0].chosen), (b, true));
+        assert_eq!((&conflicts[1].winner, conflicts[1].chosen), (a, false));
+
+        // Kept across launches; a choice for a mod that is off waits.
+        ctx.lib = Library::load(&ctx.lib.data).unwrap();
+        ctx.lib.set_enabled(b, false, &ctx.game).unwrap();
+        assert_eq!(
+            (read_in_game(&ctx, hud), ctx.lib.placed().len()),
+            (b"a".to_vec(), 1)
+        );
+        ctx.lib.set_enabled(b, true, &ctx.game).unwrap();
+        assert_eq!(read_in_game(&ctx, hud), b"b");
+
+        // Its gathered file lost, or its mod damaged: the others still load.
+        let picks = ctx.lib.data.join(PICKS);
+        fs::remove_dir_all(&picks).unwrap();
+        ctx.lib.sync(&ctx.game).unwrap();
+        assert_eq!(read_in_game(&ctx, hud), b"b");
+        assert_eq!(fs::read_dir(&picks).unwrap().count(), 1);
+
+        // "Put first" decides for every file, and needs no extra pak.
+        ctx.lib.put_first(a, &ctx.game).unwrap();
+        assert_eq!(
+            (read_in_game(&ctx, hud), read_in_game(&ctx, map)),
+            (b"a".to_vec(), b"a".to_vec())
+        );
+        assert_eq!(
+            (
+                ctx.lib.placed().len(),
+                fs::read_dir(&picks).unwrap().count()
+            ),
+            (2, 0)
+        );
+        assert!(ctx.lib.conflicts().iter().all(|c| c.chosen));
+
+        // Out of the game with the rest, and swept when the list is lost.
+        ctx.lib.choose(&[map.into()], b, &ctx.game).unwrap();
+        let store = ctx.lib.data.join(STORE);
+        assert_eq!(remove_orphan_paks(&store, &ctx.game.addons()).unwrap(), 3);
+    }
+
+    #[test]
+    fn a_damaged_choice_does_not_hold_the_other_mods_back() {
+        let mut ctx = setup();
+        let path = "panorama/hud/x.vxml_c";
+        let [a, b] = ["a", "b"].map(|name| {
+            let file = ctx.vpk(&format!("{name}.vpk"), &[(path, name.as_bytes())]);
+            let id = ctx.lib.add(name, Kind::Ui, None, Source::Local, vec![file]);
+            let id = id.unwrap();
+            ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
+            id
+        });
+        let stored = ctx.lib.get(&b).unwrap().vpks[0].stored.clone();
+        fs::write(&stored, b"not a pak").unwrap();
+        // The choice is refused and forgotten.
+        assert!(ctx.lib.choose(&[path.into()], &b, &ctx.game).is_err());
+        assert_eq!(ctx.lib.conflicts()[0].winner, a);
+        // Damaged after it was made: the first mod still loads.
+        ctx.lib.choices.insert(path.into(), b);
+        ctx.lib.sync(&ctx.game).unwrap();
+        assert_eq!(read_in_game(&ctx, path), b"a");
+    }
+
+    #[test]
+    fn unused_mods_are_dated_and_the_trash_can_be_emptied() {
+        let mut ctx = setup();
+        let [small, big, used] =
+            [("small", 10), ("big", 9000), ("used", 50)].map(|(name, size)| {
+                let path = format!("sounds/{name}.vsnd_c");
+                let file = ctx.vpk(&format!("{name}.vpk"), &[(&path, &vec![7u8; size])]);
+                let id = ctx
+                    .lib
+                    .add(name, Kind::Audio, None, Source::Local, vec![file]);
+                id.unwrap()
+            });
+        // On in another profile than the current one.
+        ctx.lib.set_enabled(&used, true, &ctx.game).unwrap();
+        ctx.lib.create_profile("Other").unwrap();
+        ctx.lib.set_enabled(&used, false, &ctx.game).unwrap();
+        let names: Vec<&str> = ctx
+            .lib
+            .unused()
+            .iter()
+            .map(|(m, _)| m.id.as_str())
+            .collect();
+        assert_eq!(names, [&big, &small]);
+        assert!(ctx.lib.unused()[0].1 > 9000);
+        assert!(ctx.lib.get(&big).unwrap().off_since.is_some());
+        assert!(ctx.lib.get(&used).unwrap().off_since.is_none());
+
+        ctx.lib.remove(&big, &ctx.game).unwrap();
+        assert!(ctx.lib.trash_size() > 9000);
+        ctx.lib.empty_trash().unwrap();
+        assert!(ctx.lib.trash().is_empty() && ctx.lib.trash_size() == 0);
+        assert_eq!(ctx.lib.unused().len(), 1);
     }
 
     #[test]
@@ -3824,11 +4156,11 @@ mod tests {
         assert!(ctx.lib.mods.iter().any(|m| m.id == "local-2"));
         assert_eq!(
             fs::read(ctx.lib.data.join("store/local-1/a.vpk")).unwrap(),
-            vpk::synthetic(&[("sounds/a.vsnd_c", b"a")])
+            vpk::build(&[("sounds/a.vsnd_c", b"a")])
         );
         assert_eq!(
             fs::read(ctx.lib.data.join("store/local-2/b.vpk")).unwrap(),
-            vpk::synthetic(&[("sounds/b.vsnd_c", b"b")])
+            vpk::build(&[("sounds/b.vsnd_c", b"b")])
         );
         assert!(ctx.lib.trash().is_empty());
 
@@ -3880,11 +4212,11 @@ mod tests {
         assert!(trash_root.join("gb-42-2/a2.vpk").is_file());
         assert_eq!(
             fs::read(trash_root.join("gb-42/a.vpk")).unwrap(),
-            vpk::synthetic(&[("sounds/a.vsnd_c", b"a")])
+            vpk::build(&[("sounds/a.vsnd_c", b"a")])
         );
         assert_eq!(
             fs::read(trash_root.join("gb-42-2/a2.vpk")).unwrap(),
-            vpk::synthetic(&[("sounds/a2.vsnd_c", b"a2")])
+            vpk::build(&[("sounds/a2.vsnd_c", b"a2")])
         );
 
         // Restore the newer entry by its key; the older one stays in trash.
@@ -4003,7 +4335,7 @@ mod tests {
             )
             .unwrap();
         ctx.lib.set_enabled(&id, true, &ctx.game).unwrap();
-        let old_bytes = vpk::synthetic(&[("sounds/v1.vsnd_c", b"1")]);
+        let old_bytes = vpk::build(&[("sounds/v1.vsnd_c", b"1")]);
         for point in ["update.mid_swap", "update.before_save"] {
             let v2 = ctx.vpk(&format!("v2-{point}.vpk"), &[("sounds/v2.vsnd_c", b"2")]);
             let v2_bytes = fs::read(&v2).unwrap();
@@ -4086,7 +4418,7 @@ mod tests {
         assert!(!store.join(format!("{id}.old")).exists());
         assert_eq!(
             fs::read(dir.join("v1.vpk")).unwrap(),
-            vpk::synthetic(&[("sounds/v1.vsnd_c", b"1")])
+            vpk::build(&[("sounds/v1.vsnd_c", b"1")])
         );
         assert_eq!(ctx.lib.mods[0].vpks[0].files, ["sounds/v1.vsnd_c"]);
         assert!(ctx.lib.synced(&ctx.game));
@@ -4142,7 +4474,7 @@ mod tests {
         assert!(!store.join(format!("{id}{UPDATE_JOURNAL}")).exists());
         assert_eq!(
             fs::read(dir.join("v1.vpk")).unwrap(),
-            vpk::synthetic(&[("sounds/v1.vsnd_c", b"1")])
+            vpk::build(&[("sounds/v1.vsnd_c", b"1")])
         );
         assert_eq!(ctx.lib.mods[0].vpks[0].files, ["sounds/v1.vsnd_c"]);
         assert!(ctx.lib.synced(&ctx.game));
@@ -4362,7 +4694,7 @@ mod tests {
         // A normal foreign pak and an unrelated file.
         fs::write(
             addons.join("pak03_dir.vpk"),
-            vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]),
+            vpk::build(&[("sounds/foreign.vsnd_c", b"foreign")]),
         )
         .unwrap();
         fs::write(addons.join("notes.txt"), b"keep").unwrap();
@@ -4387,7 +4719,7 @@ mod tests {
         let ctx = setup();
         let store = ctx.lib.data.join(STORE);
         fs::create_dir_all(&store).unwrap();
-        let bytes = vpk::synthetic(&[("sounds/foreign.vsnd_c", b"x")]);
+        let bytes = vpk::build(&[("sounds/foreign.vsnd_c", b"x")]);
         let outside = ctx.tmp.path().join("outside");
         fs::create_dir_all(&outside).unwrap();
         fs::write(outside.join("f.vpk"), &bytes).unwrap();
@@ -4428,7 +4760,7 @@ mod tests {
                 vec![audio_vpk(&ctx, "v1", b"1")],
             )
             .unwrap();
-        let v1_bytes = vpk::synthetic(&[("sounds/v1.vsnd_c", b"1")]);
+        let v1_bytes = vpk::build(&[("sounds/v1.vsnd_c", b"1")]);
         let store = ctx.lib.data.join(STORE);
         let dir = store.join(&id);
         let old = store.join(format!("{id}.old"));
@@ -4481,11 +4813,11 @@ mod tests {
         let trash = ctx.lib.data.join(TRASH);
         assert_eq!(
             fs::read(trash.join("local-1/a.vpk")).unwrap(),
-            vpk::synthetic(&[("sounds/a.vsnd_c", b"a")])
+            vpk::build(&[("sounds/a.vsnd_c", b"a")])
         );
         assert_eq!(
             fs::read(trash.join("local-2/b.vpk")).unwrap(),
-            vpk::synthetic(&[("sounds/b.vsnd_c", b"b")])
+            vpk::build(&[("sounds/b.vsnd_c", b"b")])
         );
         // Restoring one leaves the other entry in the trash.
         ctx.lib.restore("local-1", &ctx.game).unwrap();
@@ -4627,7 +4959,7 @@ mod tests {
     fn unmarked_old_store_folder_is_restored_or_kept_without_deleting_it() {
         let mut ctx = setup();
         let store = ctx.lib.data.join(STORE);
-        let old_bytes = vpk::synthetic(&[("sounds/old.vsnd_c", b"old")]);
+        let old_bytes = vpk::build(&[("sounds/old.vsnd_c", b"old")]);
         let old = store.join("gb-7.old");
         fs::create_dir_all(&old).unwrap();
         fs::write(old.join("v1.vpk"), &old_bytes).unwrap();
@@ -4674,7 +5006,7 @@ mod tests {
         assert!(!store_dir.exists());
         assert_eq!(
             fs::read(trash_dir.join("a.vpk")).unwrap(),
-            vpk::synthetic(&[("sounds/a.vsnd_c", b"a")])
+            vpk::build(&[("sounds/a.vsnd_c", b"a")])
         );
     }
 

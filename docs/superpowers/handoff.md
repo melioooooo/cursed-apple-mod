@@ -34,6 +34,8 @@
 - Page web des sons (`gamebanana::web_url`), et même règle « un modèle de héros est un skin » pour la Boutique et la reprise de DMM (`classify::kind_with_hero`).
 - Fermeture pendant une copie : voir « Jeu sur un autre disque ». Pas essayée dans la vraie fenêtre. Le ménage des copies (`sweep_ahead`) ne touche plus aux fichiers du joueur.
 
+**Trouver le mod fautif (23/12, pas encore publié)** : fiche `docs/superpowers/specs/2026-12-23-mod-fautif-design.md`, plan à côté. `src/culprit.rs` décide (moitié par moitié, puis un essai de contrôle avec tous les mods sauf l'accusé) ; `Library::only` pose une partie des mods sans rien éteindre et n'est jamais enregistré ; `try_mods`, `answer_search`, `drop_search`, `stop_search` et `finish_search` sont dans `main.rs` ; panneau `ui/culprit.slint`. Entrées : la ligne « fermé moins d'une minute après » de l'Accueil et le lien de Mes mods, dès 2 mods actifs. Vu dans un écran virtuel (`kwin_wayland --virtual`, faux jeu, `xdg-open` neutralisé) ; **pas essayé avec le vrai Deadlock**. Au passage : `App::new` rend `App` constructible dans les tests, et un panneau ouvert sous un autre ne lui prend plus le clavier (`Trap`).
+
 **Mes games en bref** : lit les `.meta.bz2` du cache HTTP de Steam (zstd malgré le nom), garde un petit JSON par match dans `data/matches/`. Ni réseau ni mémoire du jeu : choix confirmé par l'utilisateur le 22/12 (pas de deadlock-api.com). Il faut ouvrir les détails du match dans Deadlock pour que Steam garde le fichier. Têtes de minimap (`<codename>_mm`) et images d'objets sont extraites de `pak01`.
 
 **Perf (22/12)** : environ 40 Mo en fenêtre sous Linux, 50 avec la Boutique en plein écran, polices et portraits du jeu non comptés. Images de mods gardées à la taille affichée : 0,4 s de calcul au lancement au lieu de 5 avec 60 mods. Sous Windows le jeu est cherché toutes les 10 s (non essayé).
@@ -379,6 +381,23 @@ comparaison du `gameinfo.gi` réel, la bascule FR sur session déverrouillée.
 Les binaires publiés dans la release v0.2.0 (Linux glibc 2.35, Windows)
 restent à lancer après téléchargement. Windows n'a jamais été utilisé par une
 personne. Le plein écran 1080p n'a pas été remesuré après la refonte.
+
+## Nouveautés du 23/12/2026 (commit local, pas publié)
+
+- **Essayer seul** : `try_alone` (`src/main.rs`) réutilise `Library::only`, qui
+  vaut maintenant aussi pour un mod éteint. `vanilla_run` remet le reste.
+- **Depuis Steam** : `src/steam.rs`, drapeau `--before-game`. Ne touche que
+  `gameinfo.gi`, jamais `library.json`. Lit `localconfig.vdf`, ne l'écrit pas.
+  Pas essayé avec le vrai Steam, ni sous Windows.
+- **Mods touchés par une mise à jour** : `src/originals.rs`, sommes de contrôle
+  dans `data/originals.json`. `outdated` (par date) ne sert plus que pour les
+  mods installés après la mise à jour.
+- **Choisir qui gagne** : `Library::choices` (fichier -> mod) ; les fichiers
+  choisis sont réunis dans `data/picks/<empreinte>.vpk`, placé en premier.
+- **Faire de la place** : `Library::unused`, `off_since`, `empty_trash`.
+- **Mes games en ligne** : `src/online.rs`, éteint par défaut. Scores dans
+  `data/matches-online.json`, matchs complets dans `data/matches/` comme avant.
+  Testé contre un faux site, pas contre le vrai.
 
 ## Outils de vérification sans le jeu
 

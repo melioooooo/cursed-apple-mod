@@ -7,9 +7,10 @@ use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
 use crate::cfg::{self, CfgState};
+use crate::classify::Kind;
 use crate::game::GamePaths;
-use crate::library::{Library, Source};
-use crate::{gameinfo, vpk};
+use crate::library::{InstalledMod, Library, Source};
+use crate::{gameinfo, originals, vpk};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Code {
@@ -24,6 +25,8 @@ pub enum Code {
     DmmActive,
     Conflict,
     Outdated,
+    /// A game update changed files that enabled mods replace.
+    Touched,
     /// A pak we did not place sits in a lower slot and overrides a mod.
     Hidden,
     /// A mod holds no file the game reads (wrong folder inside the VPK).
@@ -49,6 +52,7 @@ impl Code {
             Code::DmmActive
                 | Code::Conflict
                 | Code::Outdated
+                | Code::Touched
                 | Code::Hidden
                 | Code::Unloadable
                 | Code::NeedsBase
@@ -81,6 +85,7 @@ impl Code {
             Code::DmmActive => "dmm-active",
             Code::Conflict => "conflict",
             Code::Outdated => "outdated",
+            Code::Touched => "touched",
             Code::Hidden => "hidden",
             Code::Unloadable => "unloadable",
             Code::NeedsBase => "needs-base",
@@ -168,7 +173,7 @@ pub fn check(game: &GamePaths, lib: &Library, state: &CfgState) -> Vec<Problem> 
             .to_string()
     };
     let mut pairs = Vec::new();
-    for conflict in lib.conflicts() {
+    for conflict in lib.conflicts().iter().filter(|c| !c.chosen) {
         for loser in &conflict.losers {
             let pair = (name(&conflict.winner), name(loser));
             if !pairs.contains(&pair) {
@@ -195,20 +200,39 @@ pub fn check(game: &GamePaths, lib: &Library, state: &CfgState) -> Vec<Problem> 
             .into_iter()
             .map(|n| problem(Code::NeedsBase, n)),
     );
-    let old = outdated(game, lib);
+    let originals = originals::refresh(game, lib);
+    let touched: Vec<&str> = lib
+        .mods
+        .iter()
+        .filter(|m| m.enabled && originals.touched(&m.id))
+        .map(|m| m.name.as_str())
+        .collect();
+    if !touched.is_empty() {
+        found.push(problem(Code::Touched, some_names(&touched)));
+    }
+    // By date only: for the mods whose files could not be compared.
+    let mut old = outdated(game, lib);
+    old.retain(|m| !originals.knows(&m.id));
     if !old.is_empty() {
         found.push(problem(Code::Outdated, old.len().to_string()));
     }
     found
 }
 
+/// "a, b, c…": a few names say enough.
+fn some_names(names: &[&str]) -> String {
+    const SHOWN: usize = 5;
+    let more = if names.len() > SHOWN { "…" } else { "" };
+    names[..names.len().min(SHOWN)].join(", ") + more
+}
+
 /// Checked files, so a check only reads the ones that changed since.
 const VERIFIED: &str = "verified.json";
 
 /// Size and modification time (ns) of a file that passed `vpk::verify`.
-type Stamp = (u64, u128);
+pub type Stamp = (u64, u128);
 
-fn stamp(path: &Path) -> Option<Stamp> {
+pub fn stamp(path: &Path) -> Option<Stamp> {
     let meta = std::fs::metadata(path).ok()?;
     let modified = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     Some((meta.len(), modified.as_nanos()))
@@ -316,7 +340,7 @@ fn hidden(game: &GamePaths, lib: &Library) -> Vec<String> {
 }
 
 /// Enabled GameBanana mods whose files predate the last game update.
-fn outdated(game: &GamePaths, lib: &Library) -> Vec<String> {
+fn outdated<'a>(game: &GamePaths, lib: &'a Library) -> Vec<&'a InstalledMod> {
     let Some(updated) = std::fs::metadata(game.pak01())
         .and_then(|m| m.modified())
         .ok()
@@ -331,8 +355,30 @@ fn outdated(game: &GamePaths, lib: &Library) -> Vec<String> {
             matches!(m.source, Source::GameBanana { version, .. }
                 if version > 0 && (version as u64) < updated.as_secs())
         })
-        .map(|m| m.name.clone())
         .collect()
+}
+
+/// The enabled mods, the likeliest to break the game first: older than the
+/// last game update, replacing files it changed, changing the interface,
+/// sharing files with another one.
+/// Then by load order.
+pub fn suspects(game: &GamePaths, lib: &Library) -> Vec<String> {
+    let old: Vec<&str> = outdated(game, lib).iter().map(|m| m.id.as_str()).collect();
+    let shared = lib.conflicts();
+    let originals = originals::last(lib);
+    let signs = |m: &InstalledMod| {
+        usize::from(old.contains(&m.id.as_str()))
+            + usize::from(originals.touched(&m.id))
+            + usize::from(matches!(m.kind, Kind::Ui | Kind::Qol))
+            + usize::from(
+                shared
+                    .iter()
+                    .any(|c| c.winner == m.id || c.losers.contains(&m.id)),
+            )
+    };
+    let mut enabled: Vec<&InstalledMod> = lib.mods.iter().filter(|m| m.enabled).collect();
+    enabled.sort_by_cached_key(|m| (std::cmp::Reverse(signs(m)), m.order));
+    enabled.into_iter().map(|m| m.id.clone()).collect()
 }
 
 /// Fix everything blocking: switch off damaged mods, rebuild the addons
@@ -362,7 +408,6 @@ pub fn repair(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::classify::Kind;
 
     const GI: &str = "\"GameInfo\"\n{\n\tFileSystem\n\t{\n\t\tSearchPaths\n\t\t{\n\t\t\tGame\tcitadel\n\t\t}\n\t}\n\tConVars\n\t{\n\t}\n}\n";
 
@@ -393,7 +438,7 @@ mod tests {
         let mut add = |name: &str| {
             let file = tmp.path().join(format!("{name}.vpk"));
             let content = format!("content of {name}");
-            let bytes = vpk::synthetic(&[(&format!("sounds/{name}.vsnd_c"), content.as_bytes())]);
+            let bytes = vpk::build(&[(&format!("sounds/{name}.vsnd_c"), content.as_bytes())]);
             std::fs::write(&file, bytes).unwrap();
             let id = lib
                 .add(name, Kind::Audio, None, Source::Local, vec![file])
@@ -431,6 +476,43 @@ mod tests {
     }
 
     #[test]
+    fn suspects_come_the_likeliest_first() {
+        let tmp = tempfile::tempdir().unwrap();
+        let game = GamePaths {
+            root: tmp.path().join("Deadlock"),
+        };
+        std::fs::create_dir_all(game.addons()).unwrap();
+        // The game was updated just now: a mod dated 1970 is older.
+        std::fs::write(game.pak01(), b"pak").unwrap();
+        let mut lib = Library::load(&tmp.path().join("data")).unwrap();
+        let mut add = |name: &str, kind, path: &str, source| {
+            let file = tmp.path().join(format!("{name}.vpk"));
+            std::fs::write(&file, vpk::build(&[(path, name.as_bytes())])).unwrap();
+            lib.add(name, kind, None, source, vec![file]).unwrap()
+        };
+        let old = Source::GameBanana {
+            mod_id: 1,
+            file_ids: vec![1],
+            version: 1,
+        };
+        let ids = [
+            add("plain", Kind::Audio, "sounds/a.vsnd_c", Source::Local),
+            add("off", Kind::Ui, "panorama/off.vxml_c", Source::Local),
+            add("twin", Kind::Audio, "sounds/b.vsnd_c", Source::Local),
+            add("hud", Kind::Ui, "panorama/a.vxml_c", Source::Local),
+            add("old twin", Kind::Audio, "sounds/b.vsnd_c", old),
+        ];
+        for id in ids.iter().filter(|id| **id != ids[1]) {
+            lib.set_enabled(id, true, &game).unwrap();
+        }
+        let names: Vec<&str> = suspects(&game, &lib)
+            .iter()
+            .map(|id| lib.mods.iter().find(|m| m.id == *id).unwrap().name.as_str())
+            .collect();
+        assert_eq!(names, ["old twin", "twin", "hud", "plain"]);
+    }
+
+    #[test]
     fn finds_hidden_and_unloadable_mods() {
         let tmp = tempfile::tempdir().unwrap();
         let game = GamePaths {
@@ -439,12 +521,12 @@ mod tests {
         std::fs::create_dir_all(game.addons()).unwrap();
         std::fs::write(game.gameinfo(), GI).unwrap();
         // Another program's pak sits in slot 1 before we sync.
-        let foreign = vpk::synthetic(&[("sounds/a.vsnd_c", b"theirs")]);
+        let foreign = vpk::build(&[("sounds/a.vsnd_c", b"theirs")]);
         std::fs::write(game.addons().join("pak01_dir.vpk"), foreign).unwrap();
         let mut lib = Library::load(&tmp.path().join("data")).unwrap();
         let mut add = |name: &str, path: &str| {
             let file = tmp.path().join(format!("{name}.vpk"));
-            std::fs::write(&file, vpk::synthetic(&[(path, b"ours")])).unwrap();
+            std::fs::write(&file, vpk::build(&[(path, b"ours")])).unwrap();
             let id = lib
                 .add(name, Kind::Audio, None, Source::Local, vec![file])
                 .unwrap();
@@ -472,12 +554,12 @@ mod tests {
         };
         std::fs::create_dir_all(game.addons()).unwrap();
         std::fs::write(game.gameinfo(), GI).unwrap();
-        let game_pak = vpk::synthetic(&[("models/heroes/mina/skin_png_1.vtex_c", b"game")]);
+        let game_pak = vpk::build(&[("models/heroes/mina/skin_png_1.vtex_c", b"game")]);
         std::fs::write(game.pak01(), game_pak).unwrap();
         let mut lib = Library::load(&tmp.path().join("data")).unwrap();
         let mut add = |name: &str, files: &[(&str, &[u8])]| {
             let file = tmp.path().join(format!("{name}.vpk"));
-            std::fs::write(&file, vpk::synthetic(files)).unwrap();
+            std::fs::write(&file, vpk::build(files)).unwrap();
             let id = lib
                 .add(name, Kind::Skin, None, Source::Local, vec![file])
                 .unwrap();
@@ -506,7 +588,7 @@ mod tests {
             ("models/heroes/mina/slavic.vmat_c", b"mat"),
             ("models/heroes/mina/slavic_png_2.vtex_c", b"orig"),
         ];
-        std::fs::write(&base, vpk::synthetic(&files)).unwrap();
+        std::fs::write(&base, vpk::build(&files)).unwrap();
         let id = lib
             .add("base", Kind::Other, None, Source::Local, vec![base])
             .unwrap();

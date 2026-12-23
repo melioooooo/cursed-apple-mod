@@ -124,6 +124,9 @@ export component ModSheet inherits Rectangle {
     callback web;
     callback reveal;
     callback check-update;
+    callback try-alone;
+    // Deadlock is open: nothing can be tried.
+    in property <bool> running;
 
     property <int> current: 0;
     // Short window: one line for the name, and the stats wait in the scroll.
@@ -652,6 +655,14 @@ export component ModSheet inherits Rectangle {
                         icon: @image-url("icons/play.svg");
                         pose: 2;
                         clicked => { root.listen(); }
+                    }
+                    if root.mod-id != "": ActionButton {
+                        label: @tr("Try it alone");
+                        spoken: @tr("Start Deadlock with this mod only");
+                        icon: @image-url("icons/play.svg");
+                        pose: 6;
+                        active: !root.running;
+                        clicked => { root.try-alone(); }
                     }
                     if root.on-web: ActionButton {
                         label: "GameBanana";

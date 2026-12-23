@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { ActionButton, Hit, PageTitle, SectionLabel, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
+import { ActionButton, Chip, Hit, PageTitle, SectionLabel, SmoothFlick, Tilt, TitleTag } from "widgets.slint";
 
 export struct GameRow {
     hero: string,
@@ -16,6 +16,8 @@ export struct GameRow {
     minutes: int,
     day: string,
     month: string,
+    // Only the end score is known.
+    partial: bool,
 }
 
 /// One record of the match: souls as a share of the highest column.
@@ -391,6 +393,14 @@ export component GamesPage inherits Rectangle {
     in property <[GameFinding]> findings;
     in property <bool> syncing;
     in property <int> synced: -1;
+    // Games also come from deadlock-api.com; how far their details are.
+    in property <bool> online;
+    in property <int> step;
+    in property <int> steps;
+    // Somebody signed in to Steam on this PC.
+    in property <bool> has-account;
+    callback set-online(bool);
+    callback stats-page();
     callback pick(int);
     callback sync();
 
@@ -401,7 +411,15 @@ export component GamesPage inherits Rectangle {
         padding: Theme.space-xl;
         spacing: Theme.space-m;
         HorizontalLayout {
+            spacing: Theme.space-s;
             PageTitle { text: @tr("My games"); }
+            if root.has-account: ActionButton {
+                y: (parent.height - self.height) / 2;
+                label: @tr("My page on Statlocker");
+                spoken: @tr("Open my page on Statlocker in the browser");
+                pose: 5;
+                clicked => { root.stats-page(); }
+            }
             ActionButton {
                 y: (parent.height - self.height) / 2;
                 label: root.syncing ? @tr("Syncing…") : @tr("Sync");
@@ -411,12 +429,39 @@ export component GamesPage inherits Rectangle {
                 clicked => { root.sync(); }
             }
         }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-s;
+            Chip {
+                label: @tr("This PC only");
+                current: !root.online;
+                group: 10;
+                index: 0;
+                total: 2;
+                pose: 1;
+                clicked => { if (root.online) { root.set-online(false); } }
+            }
+            Chip {
+                label: @tr("With deadlock-api.com");
+                current: root.online;
+                group: 10;
+                index: 1;
+                total: 2;
+                pose: 4;
+                clicked => { if (!root.online) { root.set-online(true); } }
+            }
+        }
         Line {
-            text: @tr("Open a match's details in Deadlock and it is kept here. Everything stays on your PC, and only your own numbers are saved.");
+            text: root.online ? @tr("Your games come from deadlock-api.com, a community site: the app sends it your Steam account number, nothing else. It does not have every game. Only your own numbers are saved.")
+                : @tr("Open a match's details in Deadlock and it is kept here. Nothing leaves your PC. With deadlock-api.com, a community site, the app sends it your Steam account number and gets your past games.");
+        }
+        if root.syncing && root.steps > 0: Line {
+            text: @tr("Details of your latest games: {0} of {1}", root.step, root.steps);
         }
         if root.synced >= 0 && !root.syncing: Line {
             color: root.synced > 0 ? Theme.mint : Theme.lamp;
             text: root.synced > 0 ? @tr("{n} new game" | "{n} new games" % root.synced)
+                : root.online ? @tr("Nothing new. The site can take a while to get your last game.")
                 : @tr("Nothing new. In Deadlock, open the details of your last match, then sync again.");
         }
         if root.games.length > 0: Line {
@@ -491,6 +536,9 @@ export component GamesPage inherits Rectangle {
                     vertical-alignment: center;
                     text: @tr("{} min", root.game.minutes) + "  " + @tr("{1}/{0}", root.game.day, root.game.month);
                 }
+            }
+            if root.game.partial: Line {
+                text: @tr("deadlock-api.com only has the end score of this game. For the rest, open its details in Deadlock, then sync.");
             }
             if root.findings.length > 0: SectionLabel { text: @tr("Compared with your other games"); }
             for finding in root.findings: FindingLine { finding: finding; }

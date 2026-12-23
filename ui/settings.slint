@@ -19,6 +19,13 @@ export component SettingsPage inherits Rectangle {
     callback set-reduce-motion(bool);
     in property <bool> show-sensitive: false;
     callback set-show-sensitive(bool);
+    // Steam's launch options for Deadlock: the line to paste, and whether
+    // the app is already in them.
+    in property <string> steam-line;
+    in property <bool> steam-ready;
+    in property <bool> on-windows;
+    callback steam-properties;
+    property <bool> copied: false;
 
     background: transparent;
 
@@ -76,6 +83,52 @@ export component SettingsPage inherits Rectangle {
 
         Text {
             text: @tr("Leave empty to find the game through Steam. Usually: {}", root.game-hint);
+            color: Theme.mute;
+            font-size: Theme.text-label;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        SectionLabel {
+            text: @tr("PLAYING FROM STEAM");
+        }
+
+        Text {
+            text: root.steam-ready ? @tr("Set up: Steam calls the app right before Deadlock, so a game update no longer unplugs your mods.")
+                : @tr("A Deadlock update unplugs your mods until you open this app. If you start the game from Steam, paste this line in its launch options: Steam then calls the app right before the game.");
+            color: root.steam-ready ? Theme.mint : Theme.cream;
+            font-size: Theme.text-body;
+            font-family: Theme.font-family;
+            wrap: word-wrap;
+        }
+
+        if !root.steam-ready: HorizontalLayout {
+            spacing: Theme.space-s;
+            steam-field := TextField {
+                horizontal-stretch: 1;
+                read-only: true;
+                text: root.steam-line;
+                placeholder: @tr("Line for Steam's launch options");
+            }
+            ActionButton {
+                label: root.copied ? @tr("Copied") : @tr("Copy");
+                pose: 1;
+                primary: true;
+                clicked => {
+                    steam-field.copy-all();
+                    root.copied = true;
+                }
+            }
+            ActionButton {
+                label: @tr("Open in Steam");
+                pose: 4;
+                clicked => { root.steam-properties(); }
+            }
+        }
+
+        if root.on-windows || !root.steam-ready: Text {
+            text: (root.steam-ready ? "" : @tr("In Steam: Deadlock, Properties, General, Launch options. Replace what is there: your own options are already in the line.") + " ")
+                + (root.on-windows ? @tr("Take the line out before you uninstall the app, or Steam will not find what to start.") : "");
             color: Theme.mute;
             font-size: Theme.text-label;
             font-family: Theme.font-family;

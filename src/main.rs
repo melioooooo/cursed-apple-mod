@@ -10,6 +10,7 @@ mod cfg;
 mod classify;
 mod compat;
 mod config;
+mod culprit;
 #[cfg(target_os = "linux")]
 mod desktop;
 mod dmm;
@@ -25,8 +26,11 @@ mod local;
 mod log;
 mod matches;
 mod news;
+mod online;
+mod originals;
 mod share;
 mod single;
+mod steam;
 mod store;
 mod update;
 #[allow(dead_code)] // used by library and archive
@@ -80,12 +84,16 @@ struct App {
     settings: config::Settings,
     game: Option<game::GamePaths>,
     lib: Library,
+    /// The folder open in the list of shared files.
+    picks_folder: String,
     /// Mod files are being copied to the game's drive.
     copying: std::cell::Cell<bool>,
     /// Play was asked for during that copy: start once it is done.
     play_after_copy: bool,
     /// The player closed the window during that copy: quit once it is done.
     quit_after_copy: bool,
+    /// Looking for the mod that breaks the game.
+    search: Option<culprit::Search>,
     notice: Option<Notice>,
     notice_action: Option<NoticeAction>,
     store: store::StoreState,
@@ -181,6 +189,60 @@ struct LibView {
 }
 
 impl App {
+    fn new(
+        data: PathBuf,
+        cache: PathBuf,
+        settings: config::Settings,
+        game: Option<game::GamePaths>,
+        lib: Library,
+    ) -> Self {
+        let portraits = assets::Portraits::new(&data);
+        App {
+            data,
+            cache,
+            settings,
+            game,
+            lib,
+            picks_folder: String::new(),
+            copying: Default::default(),
+            play_after_copy: false,
+            quit_after_copy: false,
+            search: None,
+            notice: None,
+            notice_action: None,
+            store: Default::default(),
+            first_run: false,
+            library_broken: false,
+            pending_orphan_paks: false,
+            dmm: None,
+            busy: false,
+            import_cancel: None,
+            share_preview: None,
+            portraits: RefCell::new(portraits),
+            pictures: Default::default(),
+            asked: Default::default(),
+            previews: Default::default(),
+            custom_shown: Default::default(),
+            problems: Vec::new(),
+            games: Vec::new(),
+            games_new: 0,
+            pictures_due: false,
+            check_run: 0,
+            lib_view: Default::default(),
+            quick_exit: false,
+            play_pending: false,
+            check_replay: false,
+            play_forced: false,
+            vanilla_run: false,
+            update_offer: None,
+            updating: false,
+            fresh: Vec::new(),
+            fresh_busy: false,
+            home_gen: Default::default(),
+            news_loading: Default::default(),
+        }
+    }
+
     fn clear_notice(&mut self) {
         self.notice = None;
         self.notice_action = None;
@@ -263,9 +325,10 @@ fn cli_text(arg: Option<&str>) -> Option<String> {
         Some("--help" | "-h") => Some(format!(
             "Cursed Apple's Mods {version}\n\
              A light mod manager for Deadlock.\n\n\
-             Usage: cursed-apple-mod [--version | --help]\n\n\
+             Usage: cursed-apple-mod [--version | --help | --before-game]\n\n\
              \x20 --version, -V   print the version and exit\n\
-             \x20 --help, -h      show this help\n\n\
+             \x20 --help, -h      show this help\n\
+             \x20 --before-game   plug the mods back in and exit (Steam launch options)\n\n\
              A cursed-apple-mod:https://gamebanana.com/mmdl/... link opens the\n\
              Store on that mod with its file ticked.\n"
         )),
@@ -513,6 +576,12 @@ fn main() -> Result<(), slint::PlatformError> {
         let _ = std::io::stdout().write_all(text.as_bytes());
         return Ok(());
     }
+    // Steam calls us right before Deadlock (its launch options).
+    if arg.as_deref() == Some(steam::FLAG) {
+        steam::before_game();
+        let command: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(steam::run(&command));
+    }
 
     // glibc keeps freed memory in per-thread arenas and stops returning large
     // buffers: decoding artwork and thumbnails would stay resident.
@@ -658,49 +727,12 @@ fn main() -> Result<(), slint::PlatformError> {
         .as_ref()
         .and_then(|g| dmm::read(&g.addons()))
         .filter(|mods| !mods.is_empty());
-    let portraits = assets::Portraits::new(&data);
-    let mut app = App {
-        data,
-        cache,
-        settings,
-        game,
-        lib,
-        copying: Default::default(),
-        play_after_copy: false,
-        quit_after_copy: false,
-        notice,
-        notice_action: None,
-        store: Default::default(),
-        first_run,
-        library_broken,
-        pending_orphan_paks,
-        dmm,
-        busy: false,
-        import_cancel: None,
-        share_preview: None,
-        portraits: RefCell::new(portraits),
-        pictures: Default::default(),
-        asked: Default::default(),
-        previews: Default::default(),
-        custom_shown: Default::default(),
-        problems: Vec::new(),
-        games: Vec::new(),
-        games_new: 0,
-        pictures_due: false,
-        check_run: 0,
-        lib_view: Default::default(),
-        quick_exit: false,
-        play_pending: false,
-        check_replay: false,
-        play_forced: false,
-        vanilla_run: false,
-        update_offer: None,
-        updating: false,
-        fresh: Vec::new(),
-        fresh_busy: false,
-        home_gen: Default::default(),
-        news_loading: Default::default(),
-    };
+    let mut app = App::new(data, cache, settings, game, lib);
+    app.notice = notice;
+    app.first_run = first_run;
+    app.library_broken = library_broken;
+    app.pending_orphan_paks = pending_orphan_paks;
+    app.dmm = dmm;
     // A new game build: the launch repairs above already ran, say so once.
     if let Some(steam) = app.game.as_ref().and_then(game::steam_state)
         && steam.ready
@@ -889,7 +921,7 @@ fn main() -> Result<(), slint::PlatformError> {
         {
             ui.set_onboarding_start(step);
         }
-        // CURSED_OPEN=mod:<id> | store:<gb id> | trash | untested | updates | whatsnew: a panel or sheet open.
+        // CURSED_OPEN=mod:<id> | store:<gb id> | trash | picks | space | untested | updates | whatsnew: a panel or sheet open.
         if let Ok(what) = std::env::var("CURSED_OPEN") {
             match what.split_once(':') {
                 Some((kind @ ("mod" | "files" | "pics"), id)) => {
@@ -950,6 +982,17 @@ fn main() -> Result<(), slint::PlatformError> {
                     });
                 }
                 _ if what == "trash" => ui.set_trash_open(true),
+                // Once the callbacks are there.
+                _ if what == "picks" || what == "space" => {
+                    let (weak, picks) = (ui.as_weak(), what == "picks");
+                    slint::Timer::single_shot(std::time::Duration::from_millis(500), move || {
+                        match weak.upgrade() {
+                            Some(ui) if picks => ui.invoke_open_picks(),
+                            Some(ui) => ui.invoke_open_space(),
+                            None => {}
+                        }
+                    });
+                }
                 _ if what == "untested" => ui.set_untested_open(true),
                 _ if what == "updates" => {
                     let row = |id: &str, name: &str, choose| UpdateRow {
@@ -1139,6 +1182,7 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
     app.store.stop_audio();
+    drop_search(&mut app);
     // Quit after "No mods": put the mods back if Deadlock is closed. Files still
     // to copy to another drive wait for the next launch: copied here, with no
     // window, the app would look closed and refuse to open again.
@@ -1154,6 +1198,7 @@ fn put_mods_back(app: &mut App) {
         return;
     }
     let Some(game) = app.game.clone() else { return };
+    drop_alone(app);
     match app.lib.sync(&game) {
         Ok(()) => {
             app.vanilla_run = false;
@@ -1532,13 +1577,18 @@ fn watch_game(ui: &AppWindow) {
                 on_ui(&weak, move |ui, app| {
                     ui.set_game_running(now);
                     if now {
+                        drop_alone(app);
+                        ui.set_culprit_seen(true);
                         app.games_new = 0;
                     } else if played > GAME_LENGTH {
                         collect_games(ui, Look::Played);
                     }
                     if !now {
                         let modded = app.lib.mods.iter().any(|m| m.enabled);
-                        app.quick_exit = suspect_mods(quick, app.vanilla_run, modded);
+                        // A search already deals with it.
+                        app.quick_exit =
+                            app.search.is_none() && suspect_mods(quick, app.vanilla_run, modded);
+                        ui.set_culprit_seconds(if quick { played.as_secs() as i32 } else { 0 });
                         retry_pending_orphans(app);
                         if app.vanilla_run {
                             put_mods_back(app);
@@ -1758,6 +1808,17 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
             );
             app.problems = found;
             show_home_problems(ui, app);
+            if then_play && blocked && app.search.is_some() {
+                stop_search(ui, app);
+                app.say_error("culprit-repair", "");
+                return show_notice(ui, app);
+            }
+            if then_play && blocked && app.lib.only.is_some() {
+                put_mods_back(app);
+                app.say_error("alone-repair", "");
+                show_notice(ui, app);
+                return run_check(ui, app, false);
+            }
             if then_play && !blocked {
                 launch_game(ui, app);
             }
@@ -1771,6 +1832,8 @@ fn run_check(ui: &AppWindow, app: &mut App, then_play: bool) {
 
 /// The window stays open while mods are copied to the game's drive.
 fn close_window(ui: &AppWindow, app: &mut App) -> slint::CloseRequestResponse {
+    drop_search(app);
+    ui.set_culprit_open(false);
     put_mods_back(app);
     let copying = copy_waiting(ui, app);
     if close_now(&mut app.quit_after_copy, copying) {
@@ -1922,6 +1985,222 @@ fn open_target(url: &str) -> std::io::Result<()> {
 }
 
 /// Ask Steam to start Deadlock.
+/// Put back the paks "Play without mods" took out, and what a game update may
+/// have dropped: the mount and the FPS convars. Returns whether all went well.
+fn make_ready(ui: &AppWindow, app: &mut App) -> bool {
+    let Some(game) = app.game.clone() else {
+        return false;
+    };
+    // One game check for both writes (each one starts `tasklist` on Windows).
+    let placed = game::ensure_closed().and_then(|()| {
+        if app.pending_orphan_paks {
+            cleanup_orphans_checked(&mut app.lib, &game)?;
+            app.pending_orphan_paks = false;
+            Ok(())
+        } else {
+            app.lib.sync_checked(&game)
+        }
+    });
+    let failed = match placed {
+        Err(e) => Some(("addons-failed", e)),
+        Ok(()) if app.settings.cfg == cfg::CfgState::default() => None,
+        Ok(()) => cfg::write_checked(&game, &app.settings.cfg)
+            .err()
+            .map(|e| ("fps-failed", e)),
+    };
+    let Some((code, e)) = failed else {
+        return true;
+    };
+    app.say_error(code, e.to_string());
+    show_notice(ui, app);
+    false
+}
+
+/// Ask before looking for the mod that breaks the game.
+fn open_search(ui: &AppWindow, app: &mut App) {
+    let Some(game) = &app.game else { return };
+    if app.problems.iter().any(|p| p.code.blocking()) {
+        app.say_error("culprit-repair", "");
+        ui.set_page(0);
+        return show_notice(ui, app);
+    }
+    app.search = culprit::Search::new(health::suspects(game, &app.lib));
+    if app.search.is_none() {
+        return;
+    }
+    app.clear_notice();
+    show_notice(ui, app);
+    ui.set_culprit_stage(0);
+    show_search(ui, app);
+    ui.set_culprit_open(true);
+}
+
+fn show_search(ui: &AppWindow, app: &App) {
+    let Some(search) = &app.search else { return };
+    let name = |id: &str| {
+        let found = app.lib.mods.iter().find(|m| m.id == id);
+        found.map(|m| m.name.clone()).unwrap_or_default()
+    };
+    let (this, most) = search.step();
+    ui.set_culprit_try(this as i32);
+    ui.set_culprit_tries(most as i32);
+    ui.set_culprit_count(search.suspects().len() as i32);
+    ui.set_culprit_accused(search.accused().map(name).unwrap_or_default().into());
+    const SHOWN: usize = 6;
+    let mut names: Vec<String> = search.suspects().iter().map(|id| name(id)).collect();
+    if names.len() > SHOWN {
+        names.truncate(SHOWN);
+        names.push("…".into());
+    }
+    ui.set_culprit_suspects(names.join(", ").into());
+}
+
+/// Whether the mods that are on are no longer the ones the search began with.
+fn search_changed(app: &App) -> bool {
+    let on: BTreeSet<&String> = app
+        .lib
+        .mods
+        .iter()
+        .filter(|m| m.enabled)
+        .map(|m| &m.id)
+        .collect();
+    app.search
+        .as_ref()
+        .is_some_and(|s| !s.all().iter().eq(on.iter().copied()))
+}
+
+/// Load this try's mods and start the game.
+fn try_mods(ui: &AppWindow, app: &mut App) {
+    if search_changed(app) {
+        stop_search(ui, app);
+        app.say_error("culprit-changed", "");
+        return show_notice(ui, app);
+    }
+    let Some(search) = &app.search else { return };
+    app.lib.only = Some(search.on());
+    log::line(&format!("faulty mod search: try {:?}", app.lib.only));
+    app.clear_notice();
+    show_notice(ui, app);
+    ui.set_culprit_seen(false);
+    ui.set_culprit_seconds(0);
+    show_search(ui, app);
+    ui.set_culprit_stage(1);
+    if make_ready(ui, app) {
+        app.vanilla_run = false;
+        app.quick_exit = false;
+        run_check(ui, app, true);
+    }
+}
+
+fn answer_search(ui: &AppWindow, app: &mut App, back: bool) {
+    // The next try moves files: with the game open it would count for nothing.
+    if game::ensure_closed().is_err() {
+        app.say_error("game-running", "");
+        return show_notice(ui, app);
+    }
+    let Some(search) = &mut app.search else {
+        return;
+    };
+    match search.answer(back) {
+        None => try_mods(ui, app),
+        Some(end) => {
+            log::line(&format!("faulty mod search: {end:?}"));
+            let found = matches!(end, culprit::Outcome::Found(_));
+            ui.set_culprit_stage(if found { 2 } else { 3 });
+        }
+    }
+}
+
+/// Back to all the mods, and nothing on its way starts the game any more. The
+/// files are put back by `put_mods_back`, now or once Deadlock is closed.
+fn drop_search(app: &mut App) {
+    if app.search.take().is_none() || app.lib.only.take().is_none() {
+        return;
+    }
+    app.vanilla_run = true;
+    app.play_after_copy = false;
+    app.play_pending = false;
+    app.check_run += 1;
+}
+
+fn stop_search(ui: &AppWindow, app: &mut App) {
+    ui.set_culprit_open(false);
+    if app.lib.only.is_none() {
+        // Cancelled before the first try.
+        app.search = None;
+        return;
+    }
+    drop_search(app);
+    app.clear_notice();
+    put_mods_back(app);
+    if app.notice.is_none() {
+        if app.vanilla_run {
+            app.say_code("culprit-later", "");
+        } else {
+            app.say_code("culprit-stopped", "");
+        }
+    }
+    refresh_library(ui, app);
+    show_notice(ui, app);
+    run_check(ui, app, false);
+}
+
+/// Close the search; with `off`, switch the accused mod off for good.
+fn finish_search(ui: &AppWindow, app: &mut App, off: bool) {
+    let accused = app.search.as_ref().and_then(|s| s.accused());
+    let mut name = None;
+    if off
+        && let Some(id) = accused.map(str::to_string)
+        && let Some(game) = app.game.clone()
+    {
+        let only = app.lib.only.take();
+        if let Err(e) = app.lib.set_enabled(&id, false, &game) {
+            app.lib.only = only;
+            let e = e.to_string();
+            app.say_error(failure_code(&e), e);
+            return show_notice(ui, app);
+        }
+        app.lib.only = only;
+        let found = app.lib.mods.iter().find(|m| m.id == id);
+        name = found.map(|m| m.name.clone());
+    }
+    stop_search(ui, app);
+    if let Some(name) = name
+        && !app.vanilla_run
+    {
+        app.say_code("culprit-off", name);
+        show_notice(ui, app);
+    }
+}
+
+/// Start the game with this one mod, on or off. The others come back like
+/// after "No mods": once the game closes.
+fn try_alone(ui: &AppWindow, app: &mut App, id: &str) {
+    if app.game.is_none() {
+        app.say_error("no-game", "");
+        return show_notice(ui, app);
+    }
+    if app.play_pending || app.copying.get() {
+        return;
+    }
+    app.lib.only = Some(BTreeSet::from([id.to_string()]));
+    app.vanilla_run = true;
+    app.quick_exit = false;
+    app.clear_notice();
+    if make_ready(ui, app) {
+        run_check(ui, app, true);
+    } else {
+        drop_alone(app);
+    }
+}
+
+/// The next `sync` places every mod that is on again. The search keeps its own.
+fn drop_alone(app: &mut App) {
+    if app.search.is_none() {
+        app.lib.only = None;
+    }
+}
+
 fn launch_game(ui: &AppWindow, app: &mut App) {
     const URL: &str = "steam://rungameid/1422450";
     // No xdg-open on some minimal setups: Steam takes the URL itself.
@@ -1936,6 +2215,9 @@ fn launch_game(ui: &AppWindow, app: &mut App) {
         }
     });
     match started {
+        Ok(_) if app.search.is_none() && app.lib.only.is_some() => {
+            app.say_code("alone-starting", "");
+        }
         Ok(_) => app.say_code("steam-starting", ""),
         Err(e) => app.say_error("steam-failed", e.to_string()),
     }
@@ -2002,40 +2284,8 @@ fn wire_home(ui: &AppWindow, state: &Rc<RefCell<App>>) {
                 launch_game(&ui, &mut app);
             } else {
                 app.quick_exit = false;
-                // Put back the paks "Play without mods" took out, and what a
-                // game update may have dropped: the mount and the FPS convars.
-                if let Some(game) = app.game.clone() {
-                    // One game check for both writes (each one starts
-                    // `tasklist` on Windows).
-                    match game::ensure_closed() {
-                        Err(e) => {
-                            app.say_error("addons-failed", e.to_string());
-                            show_notice(&ui, &app);
-                        }
-                        Ok(()) => {
-                            let synced = if app.pending_orphan_paks {
-                                match cleanup_orphans_checked(&mut app.lib, &game) {
-                                    Ok(()) => {
-                                        app.pending_orphan_paks = false;
-                                        Ok(())
-                                    }
-                                    Err(e) => Err(e),
-                                }
-                            } else {
-                                app.lib.sync_checked(&game)
-                            };
-                            if let Err(e) = synced {
-                                app.say_error("addons-failed", e.to_string());
-                                show_notice(&ui, &app);
-                            } else if app.settings.cfg != cfg::CfgState::default()
-                                && let Err(e) = cfg::write_checked(&game, &app.settings.cfg)
-                            {
-                                app.say_error("fps-failed", e.to_string());
-                                show_notice(&ui, &app);
-                            }
-                        }
-                    }
-                }
+                drop_alone(&mut app);
+                make_ready(&ui, &mut app);
                 run_check(&ui, &mut app, true);
             }
         }
@@ -2063,6 +2313,41 @@ fn wire_home(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_mods_fit({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            originals::accept(&app.lib);
+            run_check(&weak.unwrap(), &mut app, false);
+        }
+    });
+
+    ui.on_culprit_find({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || open_search(&weak.unwrap(), &mut state.borrow_mut())
+    });
+    ui.on_culprit_try_now({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || try_mods(&weak.unwrap(), &mut state.borrow_mut())
+    });
+    ui.on_culprit_answer({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |back| answer_search(&weak.unwrap(), &mut state.borrow_mut(), back)
+    });
+    ui.on_culprit_stop({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || stop_search(&weak.unwrap(), &mut state.borrow_mut())
+    });
+    ui.on_culprit_finish({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |off| finish_search(&weak.unwrap(), &mut state.borrow_mut(), off)
+    });
     ui.on_play_vanilla({
         let state = state.clone();
         let weak = ui.as_weak();
@@ -2219,6 +2504,7 @@ fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         move |id| {
             let mut app = state.borrow_mut();
             app.clear_notice();
+            drop_alone(&mut app);
             let id = id.to_string();
             let Some(game) = app.game.clone() else {
                 app.say_error("no-game", "");
@@ -2238,6 +2524,12 @@ fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             }
             show_library(&weak, &app);
         }
+    });
+
+    ui.on_try_alone({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |id| try_alone(&weak.unwrap(), &mut state.borrow_mut(), &id)
     });
 
     ui.on_put_first({
@@ -2327,6 +2619,73 @@ fn wire_library(ui: &AppWindow, state: &Rc<RefCell<App>>) {
         }
     });
 
+    ui.on_open_picks({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let ui = weak.unwrap();
+            state.borrow_mut().picks_folder.clear();
+            ui.set_picks_open(true);
+            show_picks(&ui, &state.borrow());
+        }
+    });
+    ui.on_pick_folder({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |row| {
+            let mut app = state.borrow_mut();
+            let path = files_in_common(&app)
+                .into_iter()
+                .nth(row as usize)
+                .map_or(String::new(), |r| r.path);
+            app.picks_folder = if app.picks_folder == path {
+                String::new()
+            } else {
+                path
+            };
+            show_picks(&weak.unwrap(), &app);
+        }
+    });
+    ui.on_pick_file({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |row, m| {
+            let mut app = state.borrow_mut();
+            app.clear_notice();
+            let row = files_in_common(&app).into_iter().nth(row as usize);
+            if let (Some(row), Some(game)) = (row, app.game.clone())
+                && let Some(id) = row.mods.get(m as usize)
+                && let Err(e) = app.lib.choose(&row.files, id, &game)
+            {
+                app.say_error("failed", e.to_string());
+            }
+            let ui = weak.unwrap();
+            show_library(&weak, &app);
+            run_check(&ui, &mut app, false);
+        }
+    });
+    ui.on_open_space({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let ui = weak.unwrap();
+            ui.set_space_open(true);
+            show_space(&ui, &state.borrow());
+        }
+    });
+    ui.on_empty_trash({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let mut app = state.borrow_mut();
+            // Its "Undo" would restore what is deleted here.
+            app.clear_notice();
+            if let Err(e) = app.lib.empty_trash() {
+                app.say_error("failed", e.to_string());
+            }
+            show_library(&weak, &app);
+        }
+    });
     ui.on_open_trash({
         let weak = ui.as_weak();
         move || {
@@ -2540,6 +2899,21 @@ fn wire_settings(ui: &AppWindow, state: &Rc<RefCell<App>>) {
             let mut app = state.borrow_mut();
             let file = log::path(&app.cache);
             open_reporting(&weak.unwrap(), &mut app, &file);
+        }
+    });
+    ui.on_settings_shown({
+        let weak = ui.as_weak();
+        move || show_steam_line(&weak.unwrap())
+    });
+    ui.on_steam_properties({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            if let Err(e) = open_url("steam://gameproperties/1422450") {
+                let mut app = state.borrow_mut();
+                app.say_error("steam-failed", e.to_string());
+                show_notice(&weak.unwrap(), &app);
+            }
         }
     });
     ui.on_detect_game({
@@ -3754,6 +4128,109 @@ fn refresh_profiles(ui: &AppWindow, app: &App) {
     ui.set_profile(app.lib.active() as i32);
 }
 
+/// Files that the same enabled mods share: a folder, or one file of the
+/// folder that is open.
+struct SharedFiles {
+    path: String,
+    files: Vec<String>,
+    /// A folder's row; otherwise one file.
+    folder: bool,
+    /// Ids, in the same order whoever wins.
+    mods: Vec<String>,
+    /// `None` when the files do not all come from the same mod.
+    winner: Option<usize>,
+}
+
+fn files_in_common(app: &App) -> Vec<SharedFiles> {
+    // shortcut: an open folder shows its first 200 files, the panel needs a
+    // ListView to go further.
+    const FILES: usize = 200;
+    let mut groups: BTreeMap<(Vec<String>, String), Vec<library::Conflict>> = BTreeMap::new();
+    for conflict in app.lib.conflicts() {
+        let mut mods = conflict.losers.clone();
+        mods.push(conflict.winner.clone());
+        mods.sort();
+        let folder = conflict.path.rsplit_once('/').map_or("", |(dir, _)| dir);
+        groups
+            .entry((mods, folder.to_string()))
+            .or_default()
+            .push(conflict);
+    }
+    let mut out = Vec::new();
+    for ((mods, folder), conflicts) in groups {
+        let place = |c: &library::Conflict| mods.iter().position(|id| *id == c.winner);
+        let first = place(&conflicts[0]);
+        let open = conflicts.len() > 1 && app.picks_folder == folder;
+        out.push(SharedFiles {
+            path: if conflicts.len() == 1 {
+                conflicts[0].path.clone()
+            } else {
+                folder
+            },
+            files: conflicts.iter().map(|c| c.path.clone()).collect(),
+            folder: true,
+            winner: first.filter(|_| conflicts.iter().all(|c| place(c) == first)),
+            mods: mods.clone(),
+        });
+        if open {
+            out.extend(conflicts.iter().take(FILES).map(|c| SharedFiles {
+                path: c.path.clone(),
+                files: vec![c.path.clone()],
+                folder: false,
+                winner: place(c),
+                mods: mods.clone(),
+            }));
+        }
+    }
+    out
+}
+
+fn show_picks(ui: &AppWindow, app: &App) {
+    let name = |id: &String| {
+        let found = app.lib.mods.iter().find(|m| m.id == *id);
+        slint::SharedString::from(found.map_or(id, |m| &m.name))
+    };
+    let rows: Vec<PickRow> = files_in_common(app)
+        .iter()
+        .map(|row| PickRow {
+            // Inside its folder a file needs only its name.
+            path: match row.path.rsplit_once('/') {
+                Some((_, file)) if !row.folder => file.into(),
+                _ => row.path.as_str().into(),
+            },
+            files: if row.folder {
+                row.files.len() as i32
+            } else {
+                0
+            },
+            open: row.folder && app.picks_folder == row.path,
+            mods: ModelRc::new(VecModel::from(
+                row.mods.iter().map(name).collect::<Vec<_>>(),
+            )),
+            winner: row.winner.map_or(-1, |i| i as i32),
+        })
+        .collect();
+    ui.set_pick_rows(ModelRc::new(VecModel::from(rows)));
+}
+
+fn show_space(ui: &AppWindow, app: &App) {
+    let mb = |bytes: u64| bytes as f32 / 1_048_576.0;
+    let now = library::now_unix();
+    let unused = app.lib.unused();
+    ui.set_space_total(mb(unused.iter().map(|(_, size)| size).sum()));
+    ui.set_space_trash(mb(app.lib.trash_size()));
+    let rows: Vec<SpaceRow> = unused
+        .iter()
+        .map(|(m, size)| SpaceRow {
+            id: m.id.as_str().into(),
+            name: m.name.as_str().into(),
+            mb: mb(*size),
+            days: m.off_since.map_or(0, |t| now.saturating_sub(t) / 86_400) as i32,
+        })
+        .collect();
+    ui.set_space_rows(ModelRc::new(VecModel::from(rows)));
+}
+
 fn refresh_library(ui: &AppWindow, app: &App) {
     copy_waiting(ui, app);
     refresh_profiles(ui, app);
@@ -3768,7 +4245,16 @@ fn refresh_library(ui: &AppWindow, app: &App) {
             .map_or(id, |m| m.name.as_str())
             .to_string()
     };
-    for conflict in app.lib.conflicts() {
+    let conflicts = app.lib.conflicts();
+    ui.set_shared_files(!conflicts.is_empty());
+    ui.set_unused_mods(!app.lib.unused().is_empty());
+    if ui.get_picks_open() {
+        show_picks(ui, app);
+    }
+    if ui.get_space_open() {
+        show_space(ui, app);
+    }
+    for conflict in conflicts {
         for loser in &conflict.losers {
             beats
                 .entry(conflict.winner.clone())
@@ -4489,6 +4975,16 @@ fn refresh_cfg(ui: &AppWindow, app: &App) {
     ui.set_cfg_applied(applied);
 }
 
+/// What to paste in Steam, and whether Steam already runs the app.
+fn show_steam_line(ui: &AppWindow) {
+    let roots = game::steam_roots();
+    let options = steam::launch_options(&roots, &matches::accounts(&roots)).unwrap_or_default();
+    ui.set_steam_ready(options.contains(steam::FLAG));
+    let exe = std::env::current_exe().unwrap_or_default();
+    ui.set_steam_line(steam::line(&exe, &options).into());
+    ui.set_on_windows(cfg!(windows));
+}
+
 fn refresh_settings(ui: &AppWindow, app: &App) {
     let path = app
         .game
@@ -4502,6 +4998,9 @@ fn refresh_settings(ui: &AppWindow, app: &App) {
     ui.set_sidebar_open(!app.settings.sidebar_folded);
     ui.global::<Motion>().set_reduce(app.settings.reduce_motion);
     ui.set_show_sensitive(app.settings.show_sensitive);
+    ONLINE.store(app.settings.online_games, Ordering::Relaxed);
+    ui.set_games_online(app.settings.online_games);
+    ui.set_has_account(!matches::accounts(&game::steam_roots()).is_empty());
     ui.set_language(
         app.settings
             .language
@@ -4603,34 +5102,76 @@ enum Look {
     Played,
 }
 
-/// Copies what Steam has of the player's games and shows them. Reads files on
-/// its own thread, one look at a time.
+/// The player lets the app ask deadlock-api.com for their games. Switched off
+/// while it does, it stops there.
+static ONLINE: AtomicBool = AtomicBool::new(false);
+
+/// Copies what Steam has of the player's games, asks the site for the others
+/// when the player wants it, and shows them. On its own thread, one look at a
+/// time.
 fn collect_games(ui: &AppWindow, why: Look) {
     if why == Look::Asked {
         ui.set_games_syncing(true);
     }
     static SEEN: std::sync::Mutex<Option<matches::Seen>> = std::sync::Mutex::new(None);
+    // Coming back to the page is no reason to ask the site again.
+    static ASKED: AtomicBool = AtomicBool::new(false);
     let weak = ui.as_weak();
     let _ = std::thread::Builder::new().spawn(move || {
-        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let mut seen = match SEEN.try_lock() {
+            Ok(seen) => seen,
+            // A look is on its way already.
+            Err(std::sync::TryLockError::WouldBlock) if why == Look::Quiet => return,
+            Err(_) => SEEN.lock().unwrap_or_else(|e| e.into_inner()),
+        };
         let data = config::data_dir();
-        let new = matches::collect(&game::steam_roots(), &data, seen.get_or_insert_default());
+        let roots = game::steam_roots();
+        let had = matches::load(&data).len();
+        matches::collect(&roots, &data, seen.get_or_insert_default());
+        let show = |games: Vec<matches::Match>| {
+            on_ui(&weak, move |ui, app| set_games(ui, app, games));
+        };
+        let mut trouble = None;
+        if ONLINE.load(Ordering::Relaxed)
+            && (!ASKED.swap(true, Ordering::Relaxed) || why != Look::Quiet)
+            && let Some(account) = matches::accounts(&roots).first()
+        {
+            show(matches::load(&data));
+            trouble = online::sync(online::API, *account, &data, |done, total| {
+                if done == 0 {
+                    show(matches::load(&data));
+                }
+                on_ui(&weak, move |ui, _| {
+                    ui.set_games_step(done as i32);
+                    ui.set_games_steps(total as i32);
+                });
+                ONLINE.load(Ordering::Relaxed)
+            })
+            .err();
+            log::line(&format!("games from the site: {trouble:?}"));
+        }
+        let games = matches::load(&data);
+        let new = games.len().saturating_sub(had);
         if new > 0 {
             log::line(&format!("games: {new} new"));
         }
-        let games = matches::load(&data);
         on_ui(&weak, move |ui, app| {
-            // Same games: the open one and the list's place stay.
-            if app.games != games {
-                app.games = games;
-                show_games(ui, app);
-            }
+            set_games(ui, app, games);
+            ui.set_games_steps(0);
             app.games_new += new;
             match why {
                 Look::Quiet => {}
                 Look::Asked => {
                     ui.set_games_syncing(false);
                     ui.set_games_synced(new as i32);
+                    if let Some(trouble) = trouble {
+                        match trouble {
+                            online::Trouble::Busy => app.say_error("games-busy", ""),
+                            online::Trouble::Nothing => app.say_error("games-nobody", ""),
+                            online::Trouble::Failed(_) => app.say_error("games-offline", ""),
+                        }
+                        show_notice(ui, app);
+                    }
                 }
                 // An error on screen matters more.
                 Look::Played if app.notice.as_ref().is_some_and(|n| n.error) => {}
@@ -4646,6 +5187,19 @@ fn collect_games(ui: &AppWindow, why: Look) {
             }
         });
     });
+}
+
+fn set_games(ui: &AppWindow, app: &mut App, games: Vec<matches::Match>) {
+    // Same games: the open one and the list's place stay.
+    if app.games == games {
+        return;
+    }
+    // Only their details came in: the open one is still at its place.
+    let ids = |all: &[matches::Match]| all.iter().map(|m| m.id).collect::<Vec<_>>();
+    let open = ui.get_game_open() && ids(&app.games) == ids(&games);
+    app.games = games;
+    show_games(ui, app);
+    ui.set_game_open(open);
 }
 
 fn grouped(n: u32) -> String {
@@ -4692,11 +5246,16 @@ fn game_row(app: &App, m: &matches::Match) -> GameRow {
         minutes: (m.duration / 60) as i32,
         month: parts.next().unwrap_or_default().into(),
         day: parts.next().unwrap_or_default().into(),
+        partial: m.partial,
     }
 }
 
 fn show_games(ui: &AppWindow, app: &App) {
-    let rows: Vec<GameRow> = app.games.iter().map(|m| game_row(app, m)).collect();
+    // shortcut: every row is drawn, so the list stops at the latest 200; a
+    // ListView when players want to go further back.
+    const LISTED: usize = 200;
+    let latest = app.games.iter().take(LISTED);
+    let rows: Vec<GameRow> = latest.map(|m| game_row(app, m)).collect();
     let results: Vec<bool> = app
         .games
         .iter()
@@ -4744,10 +5303,14 @@ fn open_game(ui: &AppWindow, app: &App, index: usize) {
         stat("kda", format!("{} / {} / {}", m.kills, m.deaths, m.assists)),
         stat("souls", grouped(m.souls)),
         stat("souls-minute", grouped(m.souls_per_minute().round() as u32)),
-        stat("damage", grouped(m.damage)),
-        stat("objectives", grouped(m.objective_damage)),
-        stat("healing", grouped(m.healing)),
     ];
+    if !m.partial {
+        stats.extend([
+            stat("damage", grouped(m.damage)),
+            stat("objectives", grouped(m.objective_damage)),
+            stat("healing", grouped(m.healing)),
+        ]);
+    }
     if let Some(share) = m.accuracy() {
         stats.push(stat("accuracy", format!("{:.0} %", share * 100.0)));
     }
@@ -4837,6 +5400,36 @@ fn open_game(ui: &AppWindow, app: &App, index: usize) {
 }
 
 fn wire_games(ui: &AppWindow, state: &Rc<RefCell<App>>) {
+    ui.on_set_games_online({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move |on| {
+            let mut app = state.borrow_mut();
+            app.settings.online_games = on;
+            save_settings(&mut app);
+            ONLINE.store(on, Ordering::Relaxed);
+            let ui = weak.unwrap();
+            ui.set_games_online(on);
+            ui.set_games_synced(-1);
+            if on {
+                collect_games(&ui, Look::Asked);
+            }
+        }
+    });
+    ui.on_open_stats_page({
+        let state = state.clone();
+        let weak = ui.as_weak();
+        move || {
+            let Some(account) = matches::accounts(&game::steam_roots()).first().copied() else {
+                return;
+            };
+            if let Err(e) = open_url(&online::page(account)) {
+                let mut app = state.borrow_mut();
+                app.say_error("failed", e.to_string());
+                show_notice(&weak.unwrap(), &app);
+            }
+        }
+    });
     ui.on_games_refresh({
         let weak = ui.as_weak();
         move || {
@@ -5056,6 +5649,7 @@ mod tests {
             order: 0,
             image: None,
             sensitive: None,
+            off_since: None,
         }
     }
 
@@ -5238,11 +5832,7 @@ mod tests {
     fn vpk_file(dir: &Path, name: &str, body: &[u8]) -> PathBuf {
         std::fs::create_dir_all(dir).unwrap();
         let path = dir.join(name);
-        std::fs::write(
-            &path,
-            crate::vpk::synthetic(&[("sounds/test.vsnd_c", body)]),
-        )
-        .unwrap();
+        std::fs::write(&path, crate::vpk::build(&[("sounds/test.vsnd_c", body)])).unwrap();
         path
     }
 
@@ -5268,7 +5858,7 @@ mod tests {
         lib.set_enabled(&id, true, &game).unwrap();
         lib.save().unwrap();
         assert!(Library::backup_readable(&data));
-        let foreign = crate::vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]);
+        let foreign = crate::vpk::build(&[("sounds/foreign.vsnd_c", b"foreign")]);
         std::fs::write(game.addons().join("pak09_dir.vpk"), &foreign).unwrap();
         std::fs::write(data.join("library.json"), b"{broken").unwrap();
 
@@ -5394,7 +5984,7 @@ mod tests {
         assert_eq!(again, "gb-42");
         assert_eq!(
             std::fs::read(data.join("store/gb-42/b.vpk")).unwrap(),
-            crate::vpk::synthetic(&[("sounds/test.vsnd_c", b"new")])
+            crate::vpk::build(&[("sounds/test.vsnd_c", b"new")])
         );
         let trash = empty.trash();
         assert_eq!(trash.len(), 1);
@@ -5423,7 +6013,7 @@ mod tests {
         let stored = lib.mods[0].vpks[0].stored.clone();
         let stored_bytes = std::fs::read(&stored).unwrap();
         std::fs::write(data.join("library.json.bak"), b"bad backup").unwrap();
-        let foreign = crate::vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]);
+        let foreign = crate::vpk::build(&[("sounds/foreign.vsnd_c", b"foreign")]);
         std::fs::write(game.addons().join("pak09_dir.vpk"), &foreign).unwrap();
         std::fs::write(game.addons().join("pak02_dir.vpk"), &stored_bytes).unwrap();
         std::fs::write(data.join("library.json"), b"{broken").unwrap();
@@ -5479,7 +6069,7 @@ mod tests {
 
         let stored = data.join("store").join(&id).join("a.vpk");
         let stored_bytes = std::fs::read(&stored).unwrap();
-        let foreign = crate::vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]);
+        let foreign = crate::vpk::build(&[("sounds/foreign.vsnd_c", b"foreign")]);
         std::fs::write(game.addons().join("pak09_dir.vpk"), &foreign).unwrap();
         std::fs::write(data.join("library.json"), b"{broken").unwrap();
 
@@ -5510,7 +6100,7 @@ mod tests {
         let stored = vpk_file(&data.join("store").join("local-1"), "a.vpk", b"ours");
         let bytes = std::fs::read(&stored).unwrap();
         std::fs::write(game.addons().join("pak01_dir.vpk"), &bytes).unwrap();
-        let foreign = crate::vpk::synthetic(&[("sounds/foreign.vsnd_c", b"foreign")]);
+        let foreign = crate::vpk::build(&[("sounds/foreign.vsnd_c", b"foreign")]);
         std::fs::write(game.addons().join("pak09_dir.vpk"), &foreign).unwrap();
         let mut lib = Library::new(&data);
 

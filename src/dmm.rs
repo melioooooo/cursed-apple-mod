@@ -305,8 +305,8 @@ mod tests {
         let addons = game.addons();
         fs::create_dir_all(addons.join("disabled")).unwrap();
         let enabled_vpk =
-            crate::vpk::synthetic(&[("materials/models/heroes/haze/haze.vmat_c", b"haze")]);
-        let disabled_vpk = crate::vpk::synthetic(&[("sounds/hero.vsnd_c", b"sound")]);
+            crate::vpk::build(&[("materials/models/heroes/haze/haze.vmat_c", b"haze")]);
+        let disabled_vpk = crate::vpk::build(&[("sounds/hero.vsnd_c", b"sound")]);
         fs::write(addons.join("pak01_dir.vpk"), &enabled_vpk).unwrap();
         fs::write(addons.join("disabled/pak02_dir.vpk"), &disabled_vpk).unwrap();
         fs::write(
@@ -376,7 +376,7 @@ mod tests {
         let mods = [(1u32, b"one"), (2, b"two")].map(|(n, bytes)| {
             let path = addons.join(format!("pak0{n}_dir.vpk"));
             let file: &[(&str, &[u8])] = &[("models/heroes/haze/haze.vmdl_c", bytes)];
-            fs::write(&path, crate::vpk::synthetic(file)).unwrap();
+            fs::write(&path, crate::vpk::build(file)).unwrap();
             DmmMod {
                 key: n.to_string(),
                 enabled: true,
@@ -403,7 +403,7 @@ mod tests {
         fs::create_dir_all(&addons).unwrap();
         fs::write(
             addons.join("pak01_dir.vpk"),
-            crate::vpk::synthetic(&[("panorama/hud/x.vxml_c", b"hud")]),
+            crate::vpk::build(&[("panorama/hud/x.vxml_c", b"hud")]),
         )
         .unwrap();
         fs::write(
@@ -434,8 +434,8 @@ mod tests {
         };
         let addons = game.addons();
         fs::create_dir_all(&addons).unwrap();
-        let first_bytes = crate::vpk::synthetic(&[("sounds/first.vsnd_c", b"first")]);
-        let second_bytes = crate::vpk::synthetic(&[("sounds/second.vsnd_c", b"second")]);
+        let first_bytes = crate::vpk::build(&[("sounds/first.vsnd_c", b"first")]);
+        let second_bytes = crate::vpk::build(&[("sounds/second.vsnd_c", b"second")]);
         fs::write(addons.join("pak01_dir.vpk"), &first_bytes).unwrap();
         fs::write(addons.join("pak02_dir.vpk"), &second_bytes).unwrap();
         fs::write(addons.join("bad.vpk"), b"not a vpk").unwrap();
@@ -491,7 +491,7 @@ mod tests {
         };
         let addons = game.addons();
         fs::create_dir_all(&addons).unwrap();
-        let bytes = crate::vpk::synthetic(&[("sounds/original.vsnd_c", b"original")]);
+        let bytes = crate::vpk::build(&[("sounds/original.vsnd_c", b"original")]);
         fs::write(addons.join("pak01_dir.vpk"), &bytes).unwrap();
         let manifest = br#"{"version":1,"mods":{"local-abc":{"enabled":true,"order":1,"currentVpks":["pak01_dir.vpk"],"disabledVpks":[]}}}"#;
         fs::write(addons.join(MANIFEST), manifest).unwrap();
@@ -533,7 +533,7 @@ mod tests {
         // A GameBanana mod already in the library is skipped, not duplicated.
         fs::write(
             addons.join("pak01_dir.vpk"),
-            crate::vpk::synthetic(&[("materials/x.vmat_c", b"x")]),
+            crate::vpk::build(&[("materials/x.vmat_c", b"x")]),
         )
         .unwrap();
         let again = vec![DmmMod {
@@ -546,7 +546,7 @@ mod tests {
 
         fs::write(
             addons.join("pak01_dir.vpk"),
-            crate::vpk::synthetic(&[("materials/x.vmat_c", b"x")]),
+            crate::vpk::build(&[("materials/x.vmat_c", b"x")]),
         )
         .unwrap();
         let duplicate = vec![DmmMod {

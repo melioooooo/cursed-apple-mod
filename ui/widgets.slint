@@ -565,6 +565,10 @@ export component Trap inherits FocusScope {
         running: root.entering;
         triggered => {
             root.entering = false;
+            // Opened under another panel: that one keeps the focus.
+            if (Focus.layer > root.layer) {
+                return;
+            }
             if (Focus.armed) {
                 root.enter();
             } else {
@@ -991,8 +995,14 @@ export component TextField inherits Rectangle {
     in property <image> icon;
     // Bump this to put the text cursor in the field (keyboard shortcut).
     in property <int> focus-token: 0;
+    in property <bool> read-only;
     callback text-edited(string);
     callback accepted(string);
+
+    public function copy-all() {
+        input.select-all();
+        input.copy();
+    }
 
     changed focus-token => {
         input.focus();
@@ -1059,6 +1069,7 @@ export component TextField inherits Rectangle {
         // Two-way: a one-way binding breaks once the user types, so text
         // cleared by the app (e.g. the Store search) stayed on screen.
         text <=> root.text;
+        read-only: root.read-only;
         color: root.light ? Theme.black : Theme.cream;
         font-size: Theme.text-body;
         font-family: Theme.font-family;
@@ -1114,6 +1125,35 @@ export component ProfileField inherits Rectangle {
     changed probe => {
         if (field.has-focus) {
             Focus.holder = 0;
+        }
+    }
+}
+
+/// A link in a line of small text.
+export component TextLink inherits Rectangle {
+    in property <string> label;
+    callback clicked;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        hit.press();
+    }
+    width: words.preferred-width + 12px;
+    height: 22px;
+    words := Text {
+        accessible-role: none;
+        x: 6px;
+        height: parent.height;
+        text: root.label;
+        color: hit.hover ? Theme.cream : Theme.link;
+        font-size: Theme.text-label;
+        font-weight: 800;
+        font-family: Theme.font-family;
+        vertical-alignment: center;
+    }
+    hit := Hit {
+        activated => {
+            root.clicked();
         }
     }
 }

@@ -214,7 +214,7 @@ mod tests {
     fn prepares_a_vpk_and_leaves_the_original() {
         let tmp = tempfile::tempdir().unwrap();
         let source = tmp.path().join("My Haze.vpk");
-        let bytes = crate::vpk::synthetic(&[("models/heroes_staging/haze/h.vmdl_c", b"m")]);
+        let bytes = crate::vpk::build(&[("models/heroes_staging/haze/h.vmdl_c", b"m")]);
         fs::write(&source, bytes).unwrap();
         let found = prepare(&source, &tmp.path().join("work")).unwrap();
         assert_eq!((found.name.as_str(), found.kind), ("My Haze", Kind::Skin));

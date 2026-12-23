@@ -1,5 +1,6 @@
 //! VPK (Valve Pak) directory reader, v1 and v2.
 
+use std::collections::{BTreeMap, HashSet};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
@@ -14,7 +15,7 @@ const V2_HEADER: u64 = 28;
 #[derive(Debug, Clone)]
 pub struct VpkEntry {
     pub path: String,
-    crc: u32,
+    pub crc: u32,
     preload: Vec<u8>,
     archive: u16,
     offset: u32,
@@ -29,7 +30,10 @@ pub fn read_dir(path: &Path) -> io::Result<(Vec<VpkEntry>, u64)> {
 
 /// Like `read_dir`, keeping only the entries of folders accepted by `keep`:
 /// the game's own pak holds 158k files.
-pub fn read_dir_where(path: &Path, keep: fn(&str) -> bool) -> io::Result<(Vec<VpkEntry>, u64)> {
+pub fn read_dir_where(
+    path: &Path,
+    keep: impl Fn(&str) -> bool,
+) -> io::Result<(Vec<VpkEntry>, u64)> {
     let mut file = File::open(path)?;
     let file_len = file.metadata()?.len();
 
@@ -128,7 +132,7 @@ fn archive_path(dir: &Path, index: u16) -> io::Result<PathBuf> {
     Ok(dir.with_file_name(format!("{base}_{index:03}.vpk")))
 }
 
-fn parse_tree(tree: &[u8], keep: fn(&str) -> bool) -> io::Result<Vec<VpkEntry>> {
+fn parse_tree(tree: &[u8], keep: impl Fn(&str) -> bool) -> io::Result<Vec<VpkEntry>> {
     let mut reader = Reader { data: tree, pos: 0 };
     let mut entries = Vec::new();
     loop {
@@ -159,11 +163,13 @@ fn parse_tree(tree: &[u8], keep: fn(&str) -> bool) -> io::Result<Vec<VpkEntry>> 
                     continue;
                 }
                 let preload = preload.to_vec();
-                let path = if dir == " " {
-                    format!("{name}.{ext}")
-                } else {
-                    format!("{dir}/{name}.{ext}")
+                let mut path = match dir.as_str() {
+                    " " => name,
+                    dir => format!("{dir}/{name}"),
                 };
+                if ext != " " {
+                    path = format!("{path}.{ext}");
+                }
                 entries.push(VpkEntry {
                     path,
                     crc,
@@ -219,17 +225,43 @@ fn invalid(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message.into())
 }
 
-/// Build a small VPK v2 (all data in the dir file) for tests.
-#[cfg(test)]
-pub(crate) fn synthetic(files: &[(&str, &[u8])]) -> Vec<u8> {
-    use std::collections::BTreeMap;
+/// A new VPK at `dest` with these files, each `(path, VPK it comes from)`.
+/// shortcut: held in memory while it is written, stream it if players pick
+/// gigabytes of files.
+pub fn gather(dest: &Path, files: &[(&str, &Path)]) -> io::Result<()> {
+    let mut by_source: BTreeMap<&Path, HashSet<&str>> = BTreeMap::new();
+    for (path, source) in files {
+        by_source.entry(source).or_default().insert(path);
+    }
+    let mut found: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    for (source, wanted) in by_source {
+        let (entries, data_start) = read_dir(source)?;
+        for entry in entries.iter().filter(|e| wanted.contains(e.path.as_str())) {
+            found.insert(entry.path.clone(), read_file(source, data_start, entry)?);
+        }
+    }
+    if found.len() != files.len() {
+        return Err(invalid("a chosen file is no longer in its mod"));
+    }
+    if found.values().map(|f| f.len() as u64).sum::<u64>() > u64::from(u32::MAX) {
+        return Err(invalid("the chosen files are over 4 GB"));
+    }
+    let files: Vec<(&str, &[u8])> = found
+        .iter()
+        .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+        .collect();
+    crate::config::write_replace(dest, &build(&files))
+}
 
+/// A VPK v2 with all its data in the dir file.
+pub fn build(files: &[(&str, &[u8])]) -> Vec<u8> {
     type Tree<'a> = BTreeMap<&'a str, BTreeMap<&'a str, Vec<(&'a str, &'a [u8])>>>;
 
     let mut exts: Tree = BTreeMap::new();
     for (path, bytes) in files {
-        let (stem, ext) = path.rsplit_once('.').expect("test path needs an extension");
-        let (dir, name) = stem.rsplit_once('/').unwrap_or((" ", stem));
+        // A lone space stands for "none" in the format.
+        let (dir, file) = path.rsplit_once('/').unwrap_or((" ", path));
+        let (name, ext) = file.rsplit_once('.').unwrap_or((file, " "));
         exts.entry(ext)
             .or_default()
             .entry(dir)
@@ -283,7 +315,7 @@ mod tests {
     fn write_vpk(files: &[(&str, &[u8])]) -> (tempfile::TempDir, std::path::PathBuf) {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("pak01_dir.vpk");
-        fs::write(&path, synthetic(files)).unwrap();
+        fs::write(&path, build(files)).unwrap();
         (tmp, path)
     }
 

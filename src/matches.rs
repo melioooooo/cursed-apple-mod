@@ -1,6 +1,6 @@
 //! The player's own Deadlock games, read from the match files the game leaves
 //! in Steam's HTTP cache. Files only: never the game's memory, never the
-//! network. One small JSON per match is kept under `data/matches/`, with the
+//! network (`online` is what asks a site, when the player chose it). One small JSON per match is kept under `data/matches/`, with the
 //! player's own numbers and team totals; nothing about anybody else.
 //!
 //! A cache file is Steam's header (host, `/1422450/<match>_<salt>.meta.bz2`,
@@ -8,14 +8,14 @@
 //! body is Zstandard in spite of its name; bzip2 is read too. Inside is
 //! Valve's `CMsgMatchMetaData` (citadel_gcmessages_common.proto).
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 /// Steam's header before the body, and the largest file and match we read.
 const HEADER: usize = 16 * 1024;
-const FILE_MAX: u64 = 32 << 20;
+pub const FILE_MAX: u64 = 32 << 20;
 const MATCH_MAX: u64 = 64 << 20;
 /// One hero over the player's real games: averages per game.
 #[derive(Debug, Clone, PartialEq)]
@@ -121,6 +121,10 @@ pub struct Match {
     pub points: Vec<Point>,
     pub buys: Vec<Buy>,
     pub died: Vec<Death>,
+    /// Only the end score is known, from the site's list.
+    pub partial: bool,
+    /// And nobody has the rest: it is not asked for again.
+    pub gone: bool,
 }
 
 impl Match {
@@ -391,6 +395,8 @@ fn parse(raw: &[u8], accounts: &[u32]) -> Option<Match> {
         points,
         buys,
         died,
+        partial: false,
+        gone: false,
     })
 }
 
@@ -418,6 +424,20 @@ fn accounts_in(vdf: &str) -> Vec<u32> {
     }
     found.sort_by_key(|(recent, _)| !recent);
     found.into_iter().map(|(_, account)| account).collect()
+}
+
+/// The Steam accounts of this PC, the one signed in last first.
+pub fn accounts(roots: &[PathBuf]) -> Vec<u32> {
+    let mut all = Vec::new();
+    for root in roots {
+        let vdf = std::fs::read_to_string(root.join("config/loginusers.vdf")).unwrap_or_default();
+        for account in accounts_in(&vdf) {
+            if !all.contains(&account) {
+                all.push(account);
+            }
+        }
+    }
+    all
 }
 
 fn dir(data: &Path) -> PathBuf {
@@ -482,10 +502,21 @@ fn keep(path: &Path, accounts: &[u32], data: &Path) -> bool {
     let Some((id, body)) = split_cache(&bytes) else {
         return false;
     };
-    let target = dir(data).join(format!("{id}.json"));
-    if target.exists() {
-        return false;
-    }
+    !kept(data, id) && keep_body(id, body, accounts, data)
+}
+
+fn target(data: &Path, id: u64) -> PathBuf {
+    dir(data).join(format!("{id}.json"))
+}
+
+/// The whole match is there, not only its score.
+pub fn kept(data: &Path, id: u64) -> bool {
+    target(data, id).exists()
+}
+
+/// Keeps a match file as the game downloads it; false when it is not one, or
+/// not a game of these accounts.
+pub fn keep_body(id: u64, body: &[u8], accounts: &[u32], data: &Path) -> bool {
     let Some(found) = unpack(body).and_then(|raw| parse(&raw, accounts)) else {
         crate::log::line(&format!(
             "match {id}: not readable, or not played by this PC's accounts"
@@ -494,7 +525,7 @@ fn keep(path: &Path, accounts: &[u32], data: &Path) -> bool {
     };
     let saved = std::fs::create_dir_all(dir(data)).and_then(|()| {
         crate::config::write_atomic(
-            &target,
+            &target(data, id),
             &serde_json::to_vec(&found).map_err(std::io::Error::other)?,
         )
     });
@@ -502,6 +533,25 @@ fn keep(path: &Path, accounts: &[u32], data: &Path) -> bool {
         crate::log::line(&format!("match {id}: {e}"));
     }
     saved.is_ok()
+}
+
+const SCORES: &str = "matches-online.json";
+
+/// The end scores a site gave, whole matches included.
+pub fn load_scores(data: &Path) -> Vec<Match> {
+    std::fs::read(data.join(SCORES))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_scores(data: &Path, games: &[Match]) {
+    let saved = serde_json::to_vec(games)
+        .map_err(std::io::Error::other)
+        .and_then(|b| crate::config::write_replace(&data.join(SCORES), &b));
+    if let Err(e) = saved {
+        crate::log::line(&format!("{SCORES}: {e}"));
+    }
 }
 
 /// Every kept match, the latest first. A damaged file is left out.
@@ -513,6 +563,9 @@ pub fn load(data: &Path) -> Vec<Match> {
         .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
         .filter_map(|e| serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok())
         .collect();
+    let whole: HashSet<u64> = all.iter().map(|m| m.id).collect();
+    let scores = load_scores(data).into_iter();
+    all.extend(scores.filter(|m| !whole.contains(&m.id)));
     all.sort_by_key(|m: &Match| std::cmp::Reverse((m.start, m.id)));
     all
 }
@@ -605,13 +658,13 @@ pub struct Finding {
 fn comparable<'a>(game: &Match, all: &'a [Match]) -> Vec<&'a Match> {
     all.iter()
         .filter(|m| m.id != game.id && m.mode == game.mode && m.account == game.account)
-        .filter(|m| game.real() && m.real())
+        .filter(|m| game.real() && m.real() && !game.partial && !m.partial)
         .collect()
 }
 
 /// How many more games before `findings` compares this one.
 pub fn missing(game: &Match, all: &[Match]) -> usize {
-    if !game.real() {
+    if !game.real() || game.partial {
         // Never compared, so no number of games to promise.
         return 0;
     }
@@ -745,10 +798,10 @@ fn same_spot(died: &[Death]) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
-    const ME: u32 = 4242;
+    pub const ME: u32 = 4242;
     const VDF: &str = "\"users\"\n{\n\t\"76561197960265729\"\n\t{\n\t\t\"MostRecent\"\t\t\"0\"\n\t}\n\t\"76561197960269970\"\n\t{\n\t\t\"AccountName\"\t\t\"me\"\n\t\t\"MostRecent\"\t\t\"1\"\n\t}\n}\n";
 
     fn vint(mut n: u64, out: &mut Vec<u8>) {
@@ -828,6 +881,10 @@ mod tests {
         ]
         .concat();
         [int(1, 1), sub(2, &sub(wrap, &info)), int(3, id)].concat()
+    }
+    /// A match file of `ME`, as the game downloads it.
+    pub fn body(id: u64) -> Vec<u8> {
+        zstd::encode_all(raw(id, 2).as_slice(), 0).unwrap()
     }
     const ITEM: (u32, &str) = (1_548_066_885, "Extended Magazine");
 
