@@ -2204,3 +2204,83 @@ fn a_search_stops_when_the_active_mods_change() {
     assert_eq!(app.notice.as_ref().unwrap().code, "culprit-changed");
     assert_eq!(in_game(&app).len(), 4);
 }
+
+/// Draws the Store as the app does by default, on the processor, while the
+/// pointer goes over eight cards in a row. More than the card left and the
+/// card reached drawn again at each frame, and the hover lags.
+#[test]
+fn going_over_the_store_cards_only_redraws_those_two() {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    use std::rc::Rc;
+    use std::time::Duration;
+    thread_local!(static NOW: std::cell::Cell<Duration> = const { std::cell::Cell::new(Duration::ZERO) });
+    struct Screen(Rc<MinimalSoftwareWindow>);
+    impl slint::platform::Platform for Screen {
+        fn create_window_adapter(
+            &self,
+        ) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+            Ok(self.0.clone())
+        }
+        fn duration_since_start(&self) -> Duration {
+            NOW.get()
+        }
+    }
+    const W: u32 = 1600;
+    const H: u32 = 1000;
+    let screen = MinimalSoftwareWindow::new(RepaintBufferType::ReusedBuffer);
+    slint::platform::set_platform(Box::new(Screen(screen.clone()))).unwrap();
+    let ui = AppWindow::new().unwrap();
+    screen.set_size(slint::PhysicalSize::new(W, H));
+    ui.show().unwrap();
+    ui.set_page(2);
+    let thumb = slint::Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(
+        &[180u8, 90, 40, 255].repeat(118 * 118),
+        118,
+        118,
+    ));
+    ui.set_store_cards(ModelRc::new(VecModel::from(
+        (0..100)
+            .map(|i| StoreCard {
+                id: i,
+                name: format!("Mod number {i} with a name on two lines").into(),
+                kind: "skin".into(),
+                stat: "12.3K".into(),
+                stat_downloads: true,
+                thumb: thumb.clone(),
+                slot: i,
+                ..Default::default()
+            })
+            .collect::<Vec<_>>(),
+    )));
+    let mut pixels = vec![slint::Rgb8Pixel::default(); (W * H) as usize];
+    // One frame on screen: the share of the window it redrew.
+    let mut frame = || {
+        NOW.set(NOW.get() + Duration::from_millis(16));
+        slint::platform::update_timers_and_animations();
+        let mut drawn = 0;
+        screen.draw_if_needed(|renderer| {
+            let region = renderer.render(&mut pixels, W as usize);
+            drawn = region.iter().map(|(_, s)| s.width * s.height).sum();
+        });
+        drawn as f32 / (W * H) as f32
+    };
+    // The page and its cards have arrived.
+    (0..200).for_each(|_| _ = frame());
+    assert_eq!(frame(), 0.0, "nothing moves at rest");
+    // All on the first row: two far apart are redrawn with all that is between.
+    let cards: Vec<_> = (0..8)
+        .map(|i| by_label(&ui, &format!("Mod number {i} with a name on two lines")))
+        .map(|c| (c.absolute_position(), c.size()))
+        .collect();
+    let mut most = 0.0f32;
+    for (at, size) in cards {
+        let position =
+            slint::LogicalPosition::new(at.x + size.width / 2.0, at.y + size.height / 2.0);
+        ui.window()
+            .dispatch_event(WindowEvent::PointerMoved { position });
+        for _ in 0..12 {
+            most = most.max(frame());
+        }
+    }
+    assert!(most < 0.06, "{:.0} % of the window redrawn", most * 100.0);
+}

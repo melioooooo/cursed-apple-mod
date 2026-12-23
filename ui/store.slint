@@ -67,9 +67,7 @@ component Tile inherits Rectangle {
     in property <int> index: 0;
     in property <int> count: 0;
     in property <int> cols: 1;
-    // Another tile is pointed at or focused: this one steps back.
-    in property <bool> dim: false;
-    out property <bool> hot: hit.hover || (hit.focused && Focus.by-key);
+    property <bool> hot: hit.hover || (hit.focused && Focus.by-key);
     callback clicked;
 
     accessible-role: button;
@@ -81,28 +79,39 @@ component Tile inherits Rectangle {
     property <float> enter: 0;
     animate enter { duration: Theme.slow; delay: Theme.stagger(root.order); easing: Theme.ease; }
     init => { self.enter = 1; }
-    property <float> fade: root.dim ? 0.6 : 1;
-    animate fade { duration: Theme.fast; easing: Theme.ease; }
-
-    // Hover lights the card and grows it a hair (not with "Reduce motion");
-    // no shadow, so a full grid stays cheap to repaint.
-    surface := Rectangle {
-        y: (1 - root.enter) * 12px;
-        opacity: root.enter * root.fade;
-        width: parent.width;
+    // Hover picks the card up off the counter: it rises, its shadow stays down.
+    // The other cards do not change, so only this one is drawn again; and no
+    // `transform-*`, which the software renderer leaves out. Not for the
+    // keyboard: its ring stays around the card.
+    property <float> lift: hit.hover ? 1 : 0;
+    animate lift { duration: Theme.fast; easing: Theme.ease; }
+    if root.lift > 0: Rectangle {
+        x: root.lift * 2px;
+        y: root.lift * 7px;
+        width: parent.width + root.lift * 4px;
         height: parent.height;
-        transform-origin: { x: self.width / 2, y: self.height / 2 };
-        transform-scale: root.hot && !Theme.reduce-motion ? 1.06 : 1;
-        animate transform-scale { duration: Theme.fast; easing: Theme.ease; }
+        border-radius: 4px;
+        background: Theme.paper-frame.with-alpha(0.6);
+    }
+
+    surface := Rectangle {
+        // Its paper edge grows by 4px all round; the picture keeps its size, and
+        // so stays sharp.
+        property <length> edge: root.lift * 4px;
+        x: -self.edge;
+        y: (1 - root.enter) * 12px - self.edge - (Theme.reduce-motion ? 0px : root.lift * 6px);
+        opacity: root.enter;
+        width: parent.width + 2 * self.edge;
+        height: parent.height + 2 * self.edge;
         border-radius: 4px;
         background: root.hot ? Theme.cream : Theme.paper-tile;
         animate background { duration: Theme.fast; easing: Theme.ease; }
 
         // Square picture, on a slightly darker backing.
         pic := Rectangle {
-            x: 3px;
-            y: 3px;
-            width: parent.width - 6px;
+            x: surface.edge + 3px;
+            y: surface.edge + 3px;
+            width: root.width - 6px;
             height: self.width;
             border-radius: 3px;
             clip: true;
@@ -190,11 +199,11 @@ component Tile inherits Rectangle {
         name := Text {
             // Top-aligned in a box that is centred itself: centring the text would
             // drop the first line of a name longer than the box.
-            property <length> room: parent.height - pic.y - pic.height - 4px;
+            property <length> room: root.height - pic.height - 7px;
             accessible-role: none;
-            x: 3px;
+            x: pic.x;
             y: pic.y + pic.height + 2px + (self.room - self.height) / 2;
-            width: parent.width - 6px;
+            width: pic.width;
             height: min(self.room, self.preferred-height);
             text: root.card.name;
             color: Theme.paper-ink;
@@ -490,8 +499,6 @@ export component StorePage inherits Rectangle {
     callback open(int);
 
     // The tile pointed at or focused (its card index); -1: none.
-    property <int> hot: -1;
-    changed cards => { self.hot = -1; }
     pure function tag-head(t: StoreSection) -> string {
         if (t.sort == 0) {
             return t.tier == 0 ? "1M+" : t.tier == 1 ? "100k+" : t.tier == 2 ? "10k+" : t.tier == 3 ? "1k+" : "< 1k";
@@ -805,15 +812,16 @@ export component StorePage inherits Rectangle {
                     font-family: Theme.font-family;
                 }
 
-                // The scroll area is 4 px bigger each side than the tiles (their focus rings).
+                // The scroll area is 10 px bigger each side than the tiles (their focus
+                // rings, and the one that rises).
                 Rectangle {
                 vertical-stretch: 1;
                 grid := SmoothFlick {
-                    x: -4px;
-                    y: -4px;
-                    width: parent.width + 8px;
-                    height: parent.height + 8px;
-                    bleed: 4px;
+                    x: -10px;
+                    y: -10px;
+                    width: parent.width + 20px;
+                    height: parent.height + 20px;
+                    bleed: 10px;
                     // A new list starts at its top; a list that grows keeps its model.
                     property <[StoreCard]> shown: root.cards;
                     changed shown => { self.to-top(); }
@@ -831,7 +839,7 @@ export component StorePage inherits Rectangle {
                     property <int> slots: root.cards.length == 0 ? 0 : root.cards[root.cards.length - 1].slot + 1;
                     // Two rows of ghost tiles while the first page loads.
                     content-height: max(ceil(self.slots / cols), root.cards.length == 0 && root.loading ? 2 : 0) * (card-h + gap)
-                        + root.sections.length * tag-h + 28px + 8px;
+                        + root.sections.length * tag-h + 28px + 20px;
                     // Ask for the next batch three rows before the end shows.
                     property <bool> near-end: self.height - self.content-y >= self.content-height - 3 * (card-h + gap);
                     // A timer, not `changed`: on a big window the list can already be
@@ -896,14 +904,6 @@ export component StorePage inherits Rectangle {
                         count: grid.slots;
                         cols: grid.cols;
                         order: min(mod(i, 50), 16);
-                        dim: root.hot >= 0 && root.hot != i;
-                        changed hot => {
-                            if (self.hot) {
-                                root.hot = i;
-                            } else if (root.hot == i) {
-                                root.hot = -1;
-                            }
-                        }
                         clicked => {
                             root.open(c.id);
                         }
