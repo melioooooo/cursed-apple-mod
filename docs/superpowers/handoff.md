@@ -1,6 +1,12 @@
 # Reprise du travail (état au 2026-12-23)
 
-## Reprise immédiate — v0.5.0 publiée, site à jour
+## Reprise immédiate — v0.6.0 publiée, nouveau site en ligne
+
+**v0.6.0 publiée le 23/12** (tag sur `86c85da`, CI de release `51429120726` verte, sommes SHA-256 vérifiées, notes dans `docs/releases/v0.6.0.md`). 362 tests passés, 14 ignorés. Contenu : les sections « Corrigé après la v0.5.0 », « Trouver le mod fautif » et « Nouveautés du 23/12/2026 » plus bas. **Publiée sans essai dans le vrai Deadlock, ni avec le vrai deadlock-api.com, ni à la main sous Windows** : à essayer en premier. Une copie de la liste de mods de l'utilisateur (13 mods) s'ouvre avec la 0.6.0.
+
+**Nouveau site en ligne le 23/12** : décors repeints par `site/scripts/city.py`, `matter.py` et `paint.py` (jusqu'à 3840 px), une fonction par étage, l'appli sur un panneau dès l'accueil. Pas mesuré : la fluidité avec une vraie carte graphique, surtout à la porte. Limites connues : les quatre décors de Valve s'arrêtent à 1920 px, le haut de l'écran est presque noir un instant avant la porte sur téléphone.
+
+**Avant : v0.5.0**
 
 **v0.5.0 publiée le 23/12** (`27d4b35`) : CI verte sous Linux et Windows, sommes SHA-256 vérifiées, notes dans `docs/releases/v0.5.0.md`. 329 tests passés, 14 ignorés. Site en ligne avec les nouveaux textes et les captures de Mes mods. Une vraie partie jouée sous Linux avec la version d'essai, juste avant la dernière correction (mod supprimé pendant une copie vers un autre disque) : les deux arrêts du jeu venaient de `systemd-oomd` (RAM et swap pleins), l'appli n'a montré aucune erreur.
 
@@ -13,8 +19,8 @@
 **Site refait le 23/12** : transitions peintes entre les étages (immeubles, fenêtre, arche, terre, feu, porte), défilement doux vers « Installer », ascenseur utilisable (dans la marge dès 1100 px, en bas de l'écran en dessous), couleurs nuit et ambre, captures refaites. Sur téléphone : ville fixée au premier écran, « M'envoyer le lien » à la place des téléchargements, mur peint au-dessus de la porte. Contrôlé dans Chromium et Firefox, et le site en ligne avec un téléphone simulé.
 
 **À faire**
-1. Site : le regarder sur un **vrai téléphone** et dans **Safari** (jamais fait). Surtout la fluidité de l'entrée par la fenêtre et de la montée du feu. Recueillir l'avis de l'utilisateur sur la version mobile. Petit défaut connu : les bords des immeubles sont flous pendant le zoom dans la fenêtre.
-2. Site : Mes games est dans le texte, sans capture.
+1. Site : le regarder sur un **vrai téléphone** et dans **Safari** (jamais fait). Surtout la fluidité de l'entrée par la fenêtre et de la montée du feu. Recueillir l'avis de l'utilisateur sur la version mobile.
+2. Site : Mes games est dans le texte, sans capture. Les nouveautés de la v0.6.0 n'y sont pas encore.
 3. RAM à remesurer depuis le fond à la craie (environ 3 Mo de plus, estimés). Le site annonce environ 40 Mo.
 4. Appli, petits défauts connus : un mod sans numéro de fichier GameBanana connu n'a pas de recherche de mise à jour (6 des 13 mods de l'utilisateur).
 5. Sur le PC de jeu : `cargo test assets::tests::real -- --ignored` (images des héros et des objets dans le vrai `pak01`), et voir si un `.meta.bz2` apparaît après une partie sans ouvrir ses détails.
@@ -26,7 +32,7 @@
 
 **Jeu sur un autre disque (23/12)** : `Library::sync` ne copie jamais lui-même quand `defer_copies` est vrai (fenêtre ouverte). Il remplit `waiting()`, et `copy_waiting` (`main.rs`) copie en fil séparé vers `addons/cursed-*.ready`, puis relance `sync`, qui renomme. Jouer et le contrôle de l'Accueil attendent (`home-state` 4). À la fermeture, la fenêtre reste ouverte jusqu'à la fin de la copie ; une seconde fermeture quitte tout de suite et le lancement suivant finit la copie. Reste synchrone : la reprise de DMM (déplacement unique des fichiers vers `store/`).
 
-**Corrigé après la v0.5.0, pas encore publié (23/12)**
+**Corrigé après la v0.5.0, publié dans la v0.6.0 (23/12)**
 - `gameinfo.gi` et l'ancien `autoexec.cfg` : si le repère de fin de notre bloc manque, rien n'est écrit (`cfg::apply_convars` rend `None`), au lieu d'effacer la suite.
 - Import `.cursed` : le fichier de l'expéditeur, sinon le seul de la page, sinon le mod est à choisir dans la Boutique (`shared_files`, message `import-pick`). Jamais tous les fichiers.
 - Export `.cursed` : le nombre annoncé est celui des mods mis dans le fichier.
@@ -34,9 +40,9 @@
 - Page web des sons (`gamebanana::web_url`), et même règle « un modèle de héros est un skin » pour la Boutique et la reprise de DMM (`classify::kind_with_hero`).
 - Fermeture pendant une copie : voir « Jeu sur un autre disque ». Pas essayée dans la vraie fenêtre. Le ménage des copies (`sweep_ahead`) ne touche plus aux fichiers du joueur.
 
-**Trouver le mod fautif (23/12, pas encore publié)** : fiche `docs/superpowers/specs/2026-12-23-mod-fautif-design.md`, plan à côté. `src/culprit.rs` décide (moitié par moitié, puis un essai de contrôle avec tous les mods sauf l'accusé) ; `Library::only` pose une partie des mods sans rien éteindre et n'est jamais enregistré ; `try_mods`, `answer_search`, `drop_search`, `stop_search` et `finish_search` sont dans `main.rs` ; panneau `ui/culprit.slint`. Entrées : la ligne « fermé moins d'une minute après » de l'Accueil et le lien de Mes mods, dès 2 mods actifs. Vu dans un écran virtuel (`kwin_wayland --virtual`, faux jeu, `xdg-open` neutralisé) ; **pas essayé avec le vrai Deadlock**. Au passage : `App::new` rend `App` constructible dans les tests, et un panneau ouvert sous un autre ne lui prend plus le clavier (`Trap`).
+**Trouver le mod fautif (v0.6.0)** : fiche `docs/superpowers/specs/2026-12-23-mod-fautif-design.md`, plan à côté. `src/culprit.rs` décide (moitié par moitié, puis un essai de contrôle avec tous les mods sauf l'accusé) ; `Library::only` pose une partie des mods sans rien éteindre et n'est jamais enregistré ; `try_mods`, `answer_search`, `drop_search`, `stop_search` et `finish_search` sont dans `main.rs` ; panneau `ui/culprit.slint`. Entrées : la ligne « fermé moins d'une minute après » de l'Accueil et le lien de Mes mods, dès 2 mods actifs. Vu dans un écran virtuel (`kwin_wayland --virtual`, faux jeu, `xdg-open` neutralisé) ; **pas essayé avec le vrai Deadlock**. Au passage : `App::new` rend `App` constructible dans les tests, et un panneau ouvert sous un autre ne lui prend plus le clavier (`Trap`).
 
-**Mes games en bref** : lit les `.meta.bz2` du cache HTTP de Steam (zstd malgré le nom), garde un petit JSON par match dans `data/matches/`. Ni réseau ni mémoire du jeu : choix confirmé par l'utilisateur le 22/12 (pas de deadlock-api.com). Il faut ouvrir les détails du match dans Deadlock pour que Steam garde le fichier. Têtes de minimap (`<codename>_mm`) et images d'objets sont extraites de `pak01`.
+**Mes games en bref** : lit les `.meta.bz2` du cache HTTP de Steam (zstd malgré le nom), garde un petit JSON par match dans `data/matches/`. Jamais la mémoire du jeu. Depuis la v0.6.0, au choix du joueur et éteint par défaut : les games passées par deadlock-api.com (`src/online.rs`). Il faut ouvrir les détails du match dans Deadlock pour que Steam garde le fichier. Têtes de minimap (`<codename>_mm`) et images d'objets sont extraites de `pak01`.
 
 **Perf (22/12)** : environ 40 Mo en fenêtre sous Linux, 50 avec la Boutique en plein écran, polices et portraits du jeu non comptés. Images de mods gardées à la taille affichée : 0,4 s de calcul au lancement au lieu de 5 avec 60 mods. Sous Windows le jeu est cherché toutes les 10 s (non essayé).
 
@@ -382,7 +388,7 @@ Les binaires publiés dans la release v0.2.0 (Linux glibc 2.35, Windows)
 restent à lancer après téléchargement. Windows n'a jamais été utilisé par une
 personne. Le plein écran 1080p n'a pas été remesuré après la refonte.
 
-## Nouveautés du 23/12/2026 (commit local, pas publié)
+## Nouveautés du 23/12/2026 (v0.6.0)
 
 - **Essayer seul** : `try_alone` (`src/main.rs`) réutilise `Library::only`, qui
   vaut maintenant aussi pour un mod éteint. `vanilla_run` remet le reste.
