@@ -3,7 +3,9 @@
 Real Store captures show other people's work, so they are never published. The app only talks to
 https://gamebanana.com: use a COPY of the debug binary with the two addresses in src/gamebanana.rs
 replaced by http://127.0.0.1:8099/aaaaaaa/ and http://127.0.0.1:8099/bbbbbbbbb/ (same lengths),
-inside a network namespace without internet."""
+inside a network namespace without internet.
+The drawings (motifs.py) left the site with the pixel art. Bring them back outside the repo:
+   git show 6e51509^:site/scripts/motifs.py > <tmp>/motifs.py   then run with PYTHONPATH=<tmp>"""
 import io
 import json
 import sys
