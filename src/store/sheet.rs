@@ -344,7 +344,9 @@ pub fn readable_name(file: &str) -> String {
 
 pub(super) fn install(ui: &AppWindow, app: &mut App) {
     let Some(profile) = app.store.profile.clone() else {
-        return;
+        // Its page did not load: say so rather than ignore the click.
+        app.say_error("updates-unchecked", "");
+        return crate::show_notice(ui, app);
     };
     let files: Vec<GbFile> = profile
         .files
@@ -365,9 +367,12 @@ pub(super) fn install(ui: &AppWindow, app: &mut App) {
     if installed_ids(app).contains(&profile.summary.id) && !update {
         return;
     }
+    // An earlier "pick a file" must not stay over the download. An update stays
+    // "updatable" until it is in: the button that shows its progress needs it.
+    app.clear_notice();
+    crate::show_notice(ui, app);
     if start_download(ui, app, profile, files) {
         ui.set_detail_installed(true);
-        ui.set_detail_updatable(false);
     }
 }
 

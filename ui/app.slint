@@ -954,7 +954,8 @@ export component AppWindow inherits Window {
                 text: root.game-running && root.page != 0 ? @tr("Deadlock is running: close it to change your mods.") : "";
             }
             notice-bar := Message {
-                text: root.notice-text;
+                // An open sheet covers this bar and shows the message itself.
+                text: root.detail-open ? "" : root.notice-text;
                 tone: root.notice-error ? Theme.ember : Theme.lamp;
                 action: root.notice-action == 1 ? @tr("Undo") : root.notice-action == 2 ? @tr("Open page") : root.notice-action == 3 ? @tr("Sync") : "";
                 act => { root.notice-act(); }
@@ -1100,6 +1101,8 @@ export component AppWindow inherits Window {
         name: root.detail-name;
         author: root.detail-author;
         hidden-by: root.detail-hidden-by;
+        notice: root.notice-text;
+        notice-error: root.notice-error;
         category: root.detail-category;
         text: root.detail-text;
         images: root.detail-images;

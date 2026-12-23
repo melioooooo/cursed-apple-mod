@@ -155,7 +155,13 @@ fn start_download_inner(
                 result.and_then(|prepared| add_to_library(app, &profile, &files, prepared));
             let _ = fs::remove_dir_all(&work);
             match outcome {
-                Ok(()) => app.store.downloads.retain(|d| d.name != key.as_str()),
+                Ok(()) => {
+                    app.store.downloads.retain(|d| d.name != key.as_str());
+                    // The open sheet of this mod: its files are now the newest.
+                    if ui.get_detail_mod() == format!("gb-{}", profile.summary.id).as_str() {
+                        ui.set_detail_check("current".into());
+                    }
+                }
                 Err(e) => {
                     crate::log::line(&format!("download failed: {key}: {e}"));
                     if let Some(row) = app
@@ -593,7 +599,14 @@ pub fn check_one(ui: &AppWindow, app: &mut App, id: &str) {
             crate::refresh_library(ui, app);
             if ui.get_detail_mod() == shown.as_str() {
                 ui.set_detail_check(state.into());
-                ui.set_detail_updatable(app.store.updates.contains_key(&mod_id));
+                let update = app.store.updates.get(&mod_id);
+                ui.set_detail_updatable(update.is_some());
+                // Update takes its files from the sheet's page: load it again
+                // when it failed, or changed since the sheet opened.
+                let shown = app.store.profile.as_ref().map(|p| &p.files);
+                if update.is_some_and(|(p, _)| Some(&p.files) != shown) {
+                    open(ui, app, mod_id);
+                }
             }
         });
     });

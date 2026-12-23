@@ -1771,6 +1771,37 @@ fn a_sheet_picture_opens_big_and_closes_back_on_it() {
 }
 
 #[test]
+fn an_updating_mod_sheet_says_what_happens() {
+    let ui = window();
+    ui.set_page(1);
+    sheet_with_files(&ui);
+    ui.set_detail_open(true);
+    settle();
+    let has = |label: &str| {
+        ElementQuery::from_root(&ui)
+            .match_accessible_label(label)
+            .find_first()
+            .is_some()
+    };
+    ui.set_detail_progress(0.4);
+    settle();
+    assert_eq!(
+        by_label(&ui, "Downloading… 40%").accessible_enabled(),
+        Some(false)
+    );
+    assert!(has("Downloading the new version…"));
+    // A refusal shows on the sheet, not only behind it.
+    ui.set_detail_progress(-1.0);
+    ui.set_notice_error(true);
+    ui.set_notice_code("game-running".into());
+    settle();
+    let said = by_label(&ui, "Deadlock is running: close it to change your mods.");
+    let (name, at) = (by_label(&ui, "Close"), said.absolute_position());
+    assert!(at.y > name.absolute_position().y && at.x < name.absolute_position().x);
+    assert!(at.x > 600.0, "in the sheet's right column: {at:?}");
+}
+
+#[test]
 fn an_installed_mod_sheet_checks_its_own_updates() {
     let ui = window();
     ui.set_page(1);

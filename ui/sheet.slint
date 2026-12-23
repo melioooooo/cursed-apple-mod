@@ -81,6 +81,9 @@ export component ModSheet inherits Rectangle {
     in property <string> author;
     // Installed mods: names of the enabled mods that hide part of this one.
     in property <string> hidden-by;
+    // The app's current message: the window's own bar is under the sheet.
+    in property <string> notice;
+    in property <bool> notice-error;
     in property <string> category;
     in property <string> text;
     in property <[image]> images;
@@ -464,19 +467,20 @@ export component ModSheet inherits Rectangle {
                                 spoken: root.check == "checking" ? @tr("Checking…") : @tr("Check {} for updates", root.name);
                                 icon: @image-url("icons/refresh.svg");
                                 pose: 6;
-                                active: root.check != "checking";
+                                active: root.check != "checking" && root.progress < 0;
                                 clicked => { root.check-update(); }
                             }
                             Text {
                                 accessible-live-region: polite;
-                                text: root.check == "checking" ? ""
+                                text: root.progress >= 0 ? @tr("Downloading the new version…")
+                                    : root.check == "checking" ? ""
                                     : root.updatable ? @tr("A new version is on GameBanana.")
                                     : root.check == "current" ? @tr("Up to date.")
                                     : root.check == "error" ? @tr("GameBanana cannot be reached. Check your connection.")
                                     : root.check == "local" ? @tr("Added from your PC: updates cannot be checked.")
                                     : root.check == "unknown" ? @tr("Its GameBanana files are not known: updates cannot be checked.")
                                     : "";
-                                color: root.updatable ? Theme.yellow : root.check == "error" ? Theme.ember : Theme.mute;
+                                color: root.updatable || root.progress >= 0 ? Theme.yellow : root.check == "error" ? Theme.ember : root.check == "current" ? Theme.lamp : Theme.mute;
                                 font-size: Theme.text-body;
                                 font-family: Theme.font-family;
                                 wrap: word-wrap;
@@ -558,6 +562,10 @@ export component ModSheet inherits Rectangle {
                 if root.hidden-by != "": Message {
                     text: @tr("Partly hidden by {}", root.hidden-by);
                     tone: Theme.ember;
+                }
+                if root.notice != "": Message {
+                    text: root.notice;
+                    tone: root.notice-error ? Theme.ember : Theme.lamp;
                 }
                 // Actions: the installed mod's switch and bin, then the rest.
                 if root.mod-id != "": HorizontalLayout {

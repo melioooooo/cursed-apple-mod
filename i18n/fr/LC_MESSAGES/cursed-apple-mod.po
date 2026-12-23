@@ -582,6 +582,9 @@ msgstr "Tous les héros"
 msgid "No hero"
 msgstr "Hors héros"
 
+msgid "Downloading the new version…"
+msgstr "Téléchargement de la nouvelle version…"
+
 msgid "A new version is on GameBanana."
 msgstr "Une nouvelle version est sur GameBanana."
 
