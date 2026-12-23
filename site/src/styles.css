@@ -1,13 +1,13 @@
-/* One way down: the city, its roofs, a facade, the street, the earth, the hall, the machine room, the apple's door.
-   Scenes are official Deadlock images (public/decor/SOURCES.md), joints between storeys are drawn (src/drawn.tsx), and what one
-   reads sits on the app's own materials (ui/theme.slint): warm black, leaning cream tags, leaning blue buttons, switches. */
+/* One way down: the city, its roofs, a top floor, the street, the station, the machine room, the apple's door.
+   Scenes are official Deadlock images (public/decor/SOURCES.md), the matter between them is painted (scripts/matter.py), and what
+   one reads sits on the app's own materials and colours (ui/theme.slint): night green, amber light, leaning cream tags, switches. */
 @font-face { font-family: "Geist"; font-display: swap; font-weight: 100 900; src: url("../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2-variations"); }
 @font-face { font-family: "Geist Mono"; font-display: swap; font-weight: 100 900; src: url("../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2") format("woff2-variations"); }
 
 :root {
   color-scheme: dark;
-  --coal: #100e0e; --char: #1a1715; --ash: #2c2926; --smoke: #3d3833; --smoke-lit: #46403a;
-  --cream: #f7e9d5; --mute: #b3a692; --blue: #4d9de0; --blue-lit: #6db3ee; --brass: #c9a45c; --black: #070707;
+  --coal: #070b0d; --char: #0e191c; --ash: #182729; --smoke: #243837; --smoke-lit: #2f4643;
+  --cream: #f3ead6; --mute: #aab3a6; --lamp: #eab258; --lamp-lit: #f6c877; --link: #ffe2a0; --brass: #c9a45c; --paper: #e8d9bb; --black: #070707;
   --ease: cubic-bezier(0.23, 1, 0.32, 1);
   --nav-h: 4rem;
 }
@@ -15,7 +15,7 @@
 @media (min-width: 2561px) { html { --max: 27px; } }
 
 * { box-sizing: border-box; }
-html { overflow-x: clip; font-size: clamp(16px, 0.35vw + 11.6px, var(--max, 17.6px)); scroll-padding-top: calc(var(--nav-h) + 1.5rem); scroll-behavior: smooth; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; accent-color: var(--blue); scrollbar-color: var(--smoke) var(--coal); }
+html { overflow-x: clip; font-size: clamp(16px, 0.35vw + 11.6px, var(--max, 17.6px)); -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; accent-color: var(--lamp); scrollbar-color: var(--smoke) var(--coal); }
 body { margin: 0; background: var(--coal); color: var(--cream); font: 400 1rem/1.6 "Geist", Arial, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-wrap: pretty; overflow-x: clip; }
 h1, h2, h3, p, ul, dl, dd, pre { margin: 0; }
 h1, h2, h3 { text-wrap: balance; }
@@ -23,23 +23,25 @@ h2 { font-weight: 700; font-size: clamp(1.75rem, 1.1rem + 1.9vw, 2.7rem); line-h
 h3 { font-weight: 650; font-size: 1.2rem; line-height: 1.3; letter-spacing: -0.01em; }
 ul { padding: 0; list-style: none; }
 img { display: block; max-width: 100%; height: auto; }
-::selection { background: var(--blue); color: var(--black); }
-a { color: var(--blue-lit); text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 0.25em; text-decoration-thickness: 1px; transition: text-decoration-color 140ms; }
+::selection { background: var(--lamp); color: var(--black); }
+a { color: var(--link); text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 0.25em; text-decoration-thickness: 1px; transition: text-decoration-color 140ms; }
 a, button, summary, label { touch-action: manipulation; }
-:focus-visible { outline: 2px solid var(--blue-lit); outline-offset: 4px; }
+:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; }
 .wrap { width: min(100% - 3rem, 74rem); margin-inline: auto; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1.25rem; }
 .small { font-size: 0.9rem; color: var(--mute); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .skip { position: absolute; left: 1rem; top: -5rem; z-index: 20; padding: 0.75rem 1rem; background: var(--cream); color: var(--black); font-weight: 600; }
 .skip:focus { top: 1rem; }
+[tabindex="-1"]:focus { outline: none; }
+.label, #station, #install, #faq { scroll-margin-top: calc(var(--nav-h) + 1.5rem); }
 html:not(.js) .js-only, .phone-only, .mac-only { display: none; }
 
 /* Buttons: the plate leans, the words stay level. The hovered one lies flat, like in the app. */
 .btn { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; min-height: 3.25rem; padding: 0.6rem 1.5rem; border: 0; background: none; color: var(--black); font: 700 1rem/1.2 "Geist", Arial, sans-serif; text-decoration: none; cursor: pointer; user-select: none; -webkit-user-select: none; }
-.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--plate, var(--blue)); rotate: var(--a, 0deg); transition: rotate 220ms var(--ease), scale 140ms var(--ease), background-color 140ms; }
+.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--plate, var(--lamp)); rotate: var(--a, 0deg); transition: rotate 220ms var(--ease), scale 140ms var(--ease), background-color 140ms; }
 .btn:active::before { rotate: 0deg; scale: 0.97; }
-.btn-quiet, html[data-os="windows"] [data-for="linux"], html[data-os="linux"] [data-for="windows"] { --plate: var(--smoke); --hover: #554d45; color: var(--cream); }
+.btn-quiet, html[data-os="windows"] [data-for="linux"], html[data-os="linux"] [data-for="windows"] { --plate: var(--smoke); --hover: var(--smoke-lit); color: var(--cream); }
 
 /* Navigation */
 .brand { display: inline-flex; align-items: center; gap: 0.65rem; min-height: 2.75rem; }
@@ -52,14 +54,14 @@ html:not(.js) .js-only, .phone-only, .mac-only { display: none; }
 .lang a[aria-current] { color: var(--cream); }
 .lang { display: flex; margin-left: auto; }
 .lang a { padding: 0; font: 500 0.85rem/1 "Geist Mono", monospace; }
-.lang a[aria-current] { text-decoration: underline; text-decoration-color: var(--blue); text-decoration-thickness: 2px; text-underline-offset: 0.45em; }
+.lang a[aria-current] { text-decoration: underline; text-decoration-color: var(--lamp); text-decoration-thickness: 2px; text-underline-offset: 0.45em; }
 .nav .btn { min-height: 2.75rem; padding: 0.4rem 1.1rem; font-size: 0.95rem; }
 @media (min-width: 800px) { .nav-links { display: flex; } }
 
 /* The app's switch, everywhere the same */
 .sw { position: relative; flex: none; width: 3.1rem; height: 1.5rem; background: var(--smoke); rotate: var(--a); transition: background-color 140ms, rotate 220ms var(--ease); }
 .sw::after { content: ""; position: absolute; top: 0.3rem; left: 0.35rem; width: 0.95rem; height: 0.9rem; background: var(--cream); transition: translate 180ms var(--ease), background-color 140ms; }
-.flat input:checked + label .sw, [data-motion="on"] .motion .sw { background: var(--blue); }
+.flat input:checked + label .sw, [data-motion="on"] .motion .sw { background: var(--lamp); }
 .flat input:checked + label .sw::after, [data-motion="on"] .motion .sw::after { translate: 1.45rem 0; background: var(--black); }
 .motion { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--mute); font: 500 0.85rem/1 "Geist Mono", monospace; cursor: pointer; }
 .motion[aria-pressed="true"] { color: var(--cream); }
@@ -70,12 +72,13 @@ html[data-reduce] .hero-motion { display: flex; flex-wrap: wrap; align-items: ce
 [data-motion="on"] .hero-motion > span { visibility: hidden; }
 
 /* Papers: what one reads never sits straight on a picture */
-.tag { position: relative; z-index: 1; width: fit-content; padding: 0.5rem 1.1rem 0.6rem; background: var(--cream); color: var(--black); rotate: var(--a); }
+.tag { position: relative; z-index: 1; width: fit-content; padding: 0.5rem 1.1rem 0.6rem; background: var(--cream); color: var(--black); rotate: var(--a); transition: rotate 700ms var(--ease); }
+html[data-motion="on"] .tag:not(.in) { rotate: calc(var(--a) * 4); }
 .plate, .note, .poster, .os details, .fold, .faq { background: var(--char); }
 .label { max-width: 40rem; }
 .label .tag { max-width: 17.5ch; }
 .label .plate { display: grid; gap: 0.7rem; margin: -0.6rem 0 0 1.1rem; padding: 1.6rem 1.5rem 1.35rem; }
-.plate p, .poster > p, .os p, dd, .faq p { color: #e2d5c0; }
+.plate p, .poster > p, .os p, dd, .faq p { color: #dfdac8; }
 .note { padding: 0.9rem 1.2rem; border-left: 0.5rem solid #ffe14d; }
 .board { padding: 0.6rem; background: var(--ash); }
 .cap img { width: 100%; }
@@ -86,71 +89,82 @@ html[data-reduce] .hero-motion { display: flex; flex-wrap: wrap; align-items: ce
 .live .layer { will-change: transform; }
 .layer > img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; }
 
-/* The drawn joints between storeys. On a small window they are cropped, not shrunk. */
-.band { position: absolute; left: 50%; z-index: 1; width: max(100%, 62rem); height: auto; translate: -50% 0; pointer-events: none; }
-
-/* A storey. --view: how much of its scene one sees before the papers arrive. */
+/* A storey: its scene sticks and fills the window, its papers slide over it. The next storey starts a whole window early, so the
+   scene stays behind it while it comes: under a painted joint, or, when things move, during a camera move that lasts --T
+   windows (data-turn, src/life.ts). --up: how far the next joint stands out above its storey, --view: how much of the scene one
+   sees before the papers arrive. */
 main { position: relative; }
-.place { position: relative; }
-.place > .scene { position: sticky; top: 0; height: 100vh; height: 100svh; }
-.place > .band { top: -1px; }
-.over { position: relative; z-index: 2; margin-top: calc(var(--view) - 100svh); padding-bottom: clamp(5rem, 16svh, 10rem); pointer-events: none; }
+.place { --T: 0; --view: 40vh; position: relative; z-index: 0; margin-top: calc(-100vh - var(--T) * 100vh); }
+.place > .scene { position: sticky; top: 0; height: 100vh; }
+.cam, .fire { will-change: transform; }
+.cam { position: absolute; inset: 0; }
+.over { position: relative; z-index: 2; margin-top: calc(var(--view) - 100vh + var(--T) * 100vh); padding-bottom: calc(108vh + var(--up, 0px) + var(--next, 0) * 100vh); pointer-events: none; }
 .over > * { pointer-events: auto; }
+.joint { --w: max(100vw, 62rem); position: absolute; left: 50%; top: calc(var(--join) * var(--w) / -1920); z-index: 1; width: var(--w); max-width: none; transform: translate3d(-50%, 0, 0); transform-origin: 50% 100%; pointer-events: none; }
+.city-edge { --join: 690; } .arch { --join: 560; } .earth { --join: 700; } .ledge { --join: 100; }
+html[data-motion="on"] .still { display: none; }
 
-/* The lift: its cable and cage go down the margin with the page */
-.lift { position: fixed; z-index: 3; right: clamp(0.8rem, 2.4vw, 3rem); top: calc(var(--nav-h) + 0.5rem); width: 1.9rem; height: calc(100svh - var(--nav-h) - 4rem); pointer-events: none; display: none; }
-.lift::before { content: ""; position: absolute; left: calc(50% - 1px); bottom: 100%; width: 2px; height: 100vh; background: var(--smoke); box-shadow: 0 0 0 1px var(--coal); }
-.lift i { display: block; height: 2.7rem; background: var(--char); box-shadow: inset 0 0 0 2px var(--brass), 0 0 0 2px var(--coal); }
-.lift i::before { content: ""; display: block; height: 100%; background: var(--brass); mask: url("/brand/symbol.svg") center / 56% no-repeat; }
-@media (min-width: 1360px) { html.js .lift { display: block; } .facade .floor { width: min(100% - 11rem, 88rem); } html[data-motion="off"] .lift { display: none !important; } }
+/* The lift, in the margin: seven stops down a cable, and the cage to drag */
+.lift { position: fixed; z-index: 5; right: clamp(0.35rem, 1.4vw, 2.4rem); top: calc(var(--nav-h) + 1rem); width: 2.75rem; height: calc(100vh - var(--nav-h) - 2rem); display: none; }
+.lift::before { content: ""; position: absolute; left: calc(50% - 1px); top: -1rem; bottom: 1.6rem; width: 2px; background: var(--smoke-lit); box-shadow: 0 0 0 1px var(--coal); }
+.lift nav { height: 100%; }
+.lift ul { display: flex; flex-direction: column; justify-content: space-between; height: 100%; }
+.lift a { position: relative; display: flex; align-items: center; justify-content: center; height: 3.2rem; text-decoration: none; }
+/* the cable between two stops calls the nearest one */
+.lift a::after { content: ""; position: absolute; inset: calc((100vh - var(--nav-h) - 2rem - 7 * 3.2rem) / -12) 0; }
+.lift a::before { content: ""; width: 0.85rem; height: 0.3rem; background: var(--mute); box-shadow: 0 0 0 2px var(--coal); transition: scale 180ms var(--ease), background-color 140ms; }
+.lift a[aria-current]::before { background: var(--lamp); }
+.stop { position: absolute; right: calc(100% + 0.3rem); padding: 0.35rem 0.75rem 0.4rem; background: var(--cream); color: var(--black); font-size: 0.9rem; font-weight: 600; line-height: 1.2; white-space: nowrap; rotate: var(--a); opacity: 0; translate: 0.5rem 0; visibility: hidden; pointer-events: none; transition: opacity 140ms, translate 200ms var(--ease), visibility 140ms; }
+.lift a:focus-visible .stop, .lift.held a[aria-current] .stop, .lift:has(.cage:focus-visible) a[aria-current] .stop { opacity: 1; translate: 0 0; visibility: visible; }
+.lift a:focus-visible::before { scale: 1.5; background: var(--link); }
+.cage { position: absolute; left: 0; top: 0; width: 2.75rem; height: 3.2rem; padding: 0.2rem 0.35rem; cursor: grab; touch-action: none; }
+.held .cage { cursor: grabbing; }
+.cage i { display: block; height: 100%; background: var(--char); box-shadow: inset 0 0 0 2px var(--lamp), 0 0 0 2px var(--coal); rotate: 0deg; transition: background-color 140ms, scale 180ms var(--ease); }
+.cage i::before { content: ""; display: block; height: 100%; background: var(--lamp); mask: url("/brand/symbol.svg") center / 56% no-repeat; }
+.held .cage i { background: var(--smoke-lit); scale: 1.08; }
+@media (min-width: 1100px) and (min-height: 540px) { html.js .lift { display: block; } .wrap { width: min(100% - 8.2rem, 74rem); } }
 
-/* The panorama */
-.hero { position: relative; }
-.hero-in { position: relative; display: flex; align-items: center; min-height: max(38rem, 100svh - 5.5rem); padding: calc(var(--nav-h) + 1rem) 0 9rem; overflow: clip; }
+/* The panorama. It stays while the towers of the next storey rise in front of it. */
+.hero { position: relative; height: calc(max(38rem, 100vh) + 100vh + max(100vw, 62rem) * 0.36); }
+.hero-in { position: sticky; top: 0; display: flex; align-items: center; height: max(38rem, 100vh); padding: calc(var(--nav-h) + 1rem) 0 9rem; overflow: clip; }
 .hero-in > .scene { position: absolute; inset: 0; --fx: 1; --fy: 1; --oy: 100%; --ox: 60%; }
 .hero-in > .wrap { position: relative; z-index: 2; pointer-events: none; }
 .hero-in > .wrap > * { width: fit-content; pointer-events: auto; }
 /* right of the words and under the menu, however the box crops the picture */
 .moon { position: absolute; left: max(51%, 100% - 52cqw); top: max(17%, 100% - 91cqh); width: min(33.5%, 46cqw); aspect-ratio: 1; border-radius: 50%; background: #efdfc2; }
+html[data-motion="on"] .moon { animation: rise 1.3s var(--ease) backwards; }
+@keyframes rise { from { translate: 0 22%; } }
 .moon i { position: absolute; left: 15%; top: 13%; width: 70%; height: 82%; background: #14201f; mask: url("/brand/symbol.svg") center / contain no-repeat; }
-.rooftops { bottom: -1px; }
 h1 { max-width: 11ch; font-weight: 700; font-size: clamp(2.5rem, 1rem + 4.3vw, 4.7rem); line-height: 1; letter-spacing: -0.04em; }
 .lede { max-width: 27rem; margin-top: 1.3rem; font-size: 1.125rem; line-height: 1.5; }
 .dl { margin: 1.9rem 0 1.1rem; }
-.hero-foot { position: relative; z-index: 2; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; padding: 0.5rem 0 1.75rem; }
+.hero-in > .hero-foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; padding: 0.5rem 0 1.75rem; }
 .hero-foot a + a { margin-left: 1.5rem; }
 [data-os="phone"] .phone-only { display: block; }
 [data-os="phone"] .dl { display: none; }
 [data-os="mac"] .mac-only { display: inline; }
 
-/* Roofs */
-.roof { --view: 30svh; }
-.roof > .scene { --fy: 0.2; }
-.roof > .scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--coal), transparent 22%); pointer-events: none; }
-.roof .label { margin-bottom: 14svh; }
-.billboard { position: relative; margin-bottom: 7rem; }
-.billboard::after { content: ""; position: absolute; z-index: -1; top: 100%; left: 8%; right: 8%; height: 16rem; background: linear-gradient(90deg, var(--ash) 0.9rem, transparent 0 calc(100% - 0.9rem), var(--ash) 0), linear-gradient(90deg, transparent calc(50% - 0.45rem), var(--ash) 0 calc(50% + 0.45rem), transparent 0); }
+/* Roofs: the middle tower has a hole (scripts/decor.py) and a window painted much larger around it, for the camera to go in */
+.roof { --view: 34vh; --up: 0px; }
+.roof > .scene { --fx: 0.1; --fy: 0.3; }
+html[data-motion="on"] .roof { --next: 1.15; z-index: 1; }
+.roof .label { margin-bottom: 14vh; }
+.pane { position: absolute; left: 44.3%; top: 30%; width: 3.4%; height: 11.2%; background: linear-gradient(90deg, transparent 47%, #5b3216 0 53%, transparent 0), linear-gradient(transparent 38%, #5b3216 0 41%, transparent 0 68%, #5b3216 0 71%, transparent 0), linear-gradient(#ffd890, #e39a41); }
+.layer > .win { inset: auto; left: 42.43%; top: 26.36%; width: 85.6%; height: auto; transform: scale(0.08333); transform-origin: 0 0; will-change: transform; }
+.billboard { position: relative; }
+.billboard::after { content: ""; position: absolute; z-index: -1; top: 100%; left: 8%; right: 8%; height: 16rem; background: linear-gradient(90deg, var(--ash) 0.9rem, transparent 0 calc(100% - 0.9rem), var(--ash) 0), linear-gradient(90deg, transparent calc(50% - 0.45rem), var(--ash) 0 calc(50% + 0.45rem), transparent 0); mask: linear-gradient(#000 40%, transparent); }
 
-/* Facade: courses of stone, the top floor's big window, then the switches */
-.facade { position: relative; z-index: 2; padding-bottom: clamp(2.5rem, 5vw, 4rem); background: var(--coal) repeating-linear-gradient(transparent 0 3.4rem, var(--char) 0 calc(3.4rem + 2px)); }
-.cornice { bottom: calc(100% - 3.5rem); }
-.top-floor { position: relative; display: flex; align-items: center; min-height: min(46rem, 88svh); }
-/* the ledge she stands behind */
-.top-floor::after { content: ""; position: absolute; z-index: 1; inset: auto 0 -1px; height: 1.1rem; background: var(--ash); border-top: 3px solid var(--smoke); }
-.head { position: relative; z-index: 2; pointer-events: none; }
-.head > * { max-width: 23rem; background: var(--coal); box-shadow: 0 0 0 0.6rem var(--coal); }
-.head h2 { max-width: 9ch; font-size: clamp(2.1rem, 1rem + 3.4vw, 4rem); line-height: 1.03; }
-.head p { margin-top: 1.2rem; font-size: 1.06rem; }
-.stage { position: absolute; inset: 0 0 0 44%; overflow: visible; background: none; }
-.stage .layer { --W: max(106cqh * var(--rw), 106cqw / 0.74); left: calc(var(--W) * -0.262); top: auto; bottom: 0; --ox: 38%; --oy: 60%; }
-.frame { position: absolute; inset: 0; clip-path: polygon(0 11%, 100% 3%, 100% 86%, 7% 93%); }
-.stage { clip-path: inset(-20% 0 0 -20%); }
-.floor { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2rem clamp(0.6rem, 1.2vw, 1.2rem); width: min(100% - 3rem, 88rem); margin: 2.75rem auto 0; padding: 0; border: 0; counter-reset: on; }
+/* Top floor: the big window, then the switches */
+.top-floor { --view: 70vh; --up: calc(max(100vw, 62rem) * 0.2917); }
+html[data-motion="on"] .top-floor { --T: 1.15; }
+.top-floor > .scene { --fx: 0.45; --fy: 0.4; --oy: 60%; }
+.top-floor .label { margin: 0 0 2rem auto; width: fit-content; max-width: 30rem; }
+.floor { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.6rem clamp(0.6rem, 1.2vw, 1.2rem); min-width: 0; margin: 0; padding: clamp(1rem, 2vw, 1.6rem); border: 0; background: var(--char); counter-reset: on; }
 .flat { position: relative; }
 .flat input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .flat input:checked { counter-increment: on; }
 .flat label { display: block; }
-.flat input:focus-visible + label { outline: 2px solid var(--blue-lit); outline-offset: 6px; }
+.flat input:focus-visible + label { outline: 2px solid var(--link); outline-offset: 6px; }
 .room { display: block; position: relative; aspect-ratio: 1 / 1.95; overflow: clip; background: var(--black); clip-path: polygon(4% 0, 100% 1.2%, 96% 100%, 0 98.6%); transition: scale 260ms var(--ease); }
 .flat:nth-of-type(even) .room { clip-path: polygon(0 1.4%, 96% 0, 100% 98.8%, 4% 100%); }
 .room > span { position: absolute; inset: 0; }
@@ -162,32 +176,39 @@ h1 { max-width: 11ch; font-weight: 700; font-size: clamp(2.5rem, 1rem + 4.3vw, 4
 .name b { grid-column: 1 / -1; font-weight: 650; font-size: 1rem; letter-spacing: -0.015em; line-height: 1.25; }
 .name small { color: var(--c); font-size: 0.875rem; font-weight: 550; }
 .count { grid-column: 1 / -1; color: var(--mute); font: 500 0.95rem/1.4 "Geist Mono", monospace; }
-.count::before { content: counter(on) "/6 "; color: var(--blue-lit); }
+.count::before { content: counter(on) "/6 "; color: var(--lamp); }
 
 /* Street */
-.street { --view: 66svh; }
+.street { --view: 112vh; --up: calc(max(100vw, 62rem) * 0.3646); }
 .street > .scene { --fx: 0.52; --fy: 0.45; --ox: 60%; --oy: 52%; }
 .street .label { margin-bottom: 1.75rem; }
 .shop { background: #3a2a1f; }
 
 /* Earth, then the hall. */
-.station { --view: 70svh; }
+.station { --view: 128vh; }
+html[data-motion="on"] .station { --next: 1.1; }
 .station > .scene { --fy: 0.6; --oy: 40%; }
-.earth { width: max(100%, 70rem); }
 .wall { display: grid; gap: 1.5rem; }
 .poster { display: flex; flex-direction: column; padding: clamp(1.25rem, 2.2vw, 1.75rem); }
 .poster h2 { margin: -2.4rem 0 0 -0.4rem; font-size: clamp(1.45rem, 1rem + 1.1vw, 1.95rem); }
 .poster > p { margin: 1.1rem 0 1.25rem; }
 .poster .cap { margin-top: auto; }
 .notes { display: grid; gap: 1.1rem; margin-top: 0.5rem; }
-.notes li { padding: 1.1rem 1.25rem 1.2rem; background: #e8d9bb; color: #1d150e; rotate: var(--a); transition: rotate 220ms var(--ease); }
+.notes li { padding: 1.1rem 1.25rem 1.2rem; background: var(--paper); color: #1d150e; rotate: var(--a); transition: rotate 220ms var(--ease); }
 .notes p { margin-top: 0.2rem; }
 .captures { width: fit-content; padding: 0.5rem 0.9rem; background: var(--char); }
 @media (min-width: 900px) { .wall { grid-template-columns: repeat(2, minmax(0, 1fr)); } .notes, .captures { grid-column: 1 / -1; } }
 @media (min-width: 640px) { .notes { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
 /* Machine room */
-.machines { --view: 78svh; }
+.machines { --view: 84vh; }
+html[data-motion="on"] .machines { --T: 1.1; --next: 1.2; }
+/* The gate: the scene cut along the fire. It slides and the scene inside slides back, so only the edge moves. */
+.gate { position: absolute; inset: 0; }
+.fire { --fire: calc(max(100vw, 62rem) * 0.4); position: absolute; left: 50%; top: calc(var(--fire) * -1); width: max(100vw, 62rem); max-width: none; height: var(--fire); margin-left: calc(max(100vw, 62rem) / -2); display: none; }
+html[data-motion="on"] .fire { display: block; }
+html[data-motion="on"] .gate { --fire: calc(max(100vw, 62rem) * 0.4); top: calc(var(--fire) * -1); mask: url("/decor/fire-mask.webp") top center / max(100vw, 62rem) var(--fire) no-repeat, linear-gradient(#000, #000) 0 100% / 100% calc(100% - var(--fire) + 2px) no-repeat; will-change: transform; }
+html[data-motion="on"] .gate > .cam { top: var(--fire); }
 .machines > .scene { --fy: 0.3; --oy: 45%; }
 .machines .note { margin: -0.4rem 0 1.25rem 1.1rem; padding-top: 1.3rem; width: fit-content; max-width: 52rem; }
 .os { display: grid; gap: 1.25rem; align-items: stretch; }
@@ -208,35 +229,42 @@ pre { padding: 1rem 1.1rem; background: var(--coal); font: 500 0.85rem/1.7 "Geis
 @media (min-width: 1100px) { .facts { grid-template-columns: repeat(4, 1fr); } }
 dt { font-weight: 650; }
 dd { margin-top: 0.35rem; font-size: 0.95rem; line-height: 1.55; overflow-wrap: anywhere; }
-.faq { margin-top: 34svh; padding: clamp(1.25rem, 3vw, 2.25rem); }
+.faq { margin-top: 34vh; padding: clamp(1.25rem, 3vw, 2.25rem); }
 .faq h2 { margin-bottom: 1.25rem; }
 @media (min-width: 900px) { .faq { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); gap: 3rem; } }
 .lines > * + * { border-top: 1px solid var(--smoke); }
 summary { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; min-height: 3.75rem; padding: 0.75rem 0; font-weight: 600; cursor: pointer; list-style: none; transition: color 140ms; }
 summary::-webkit-details-marker { display: none; }
-summary::after { content: ""; flex: none; width: 0.6rem; height: 0.6rem; margin-right: 0.35rem; border: solid var(--blue); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -0.15rem; transition: rotate 220ms var(--ease), translate 220ms var(--ease); }
+summary::after { content: ""; flex: none; width: 0.6rem; height: 0.6rem; margin-right: 0.35rem; border: solid var(--lamp); border-width: 0 2px 2px 0; rotate: 45deg; translate: 0 -0.15rem; transition: rotate 220ms var(--ease), translate 220ms var(--ease); }
 details[open] > summary::after { rotate: 225deg; translate: 0 0.15rem; }
 .faq p { max-width: 62ch; padding: 0 0 1.4rem; }
 
-/* The door. --open goes from 0 (shut) to 1; still, it stands ajar on the lit room. */
-.door { position: relative; z-index: 2; overflow: visible; background: var(--coal); }
-.door > .wrap { display: grid; align-items: center; gap: 2rem 4rem; padding-top: 5rem; }
-.door h2 { font-size: clamp(2.4rem, 1rem + 4.3vw, 4.7rem); line-height: 1; letter-spacing: -0.04em; }
-.words { position: relative; z-index: 1; }
-.entry { position: relative; justify-self: center; width: min(27rem, 82vw); aspect-ratio: 1 / 1.42; margin-bottom: 7rem; perspective: 70rem; border: 0.9rem solid var(--ash); border-bottom: 0; background: var(--black); --o: max(var(--open, 0.7), var(--pull, 0)); }
-/* the light on the ground */
-.entry::after { content: ""; position: absolute; top: 100%; left: -16%; right: -16%; height: 7rem; background: linear-gradient(#e59a4a, transparent); clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%); opacity: calc(var(--o) * 0.5); }
-.entry::before { content: ""; position: absolute; left: -2.4rem; right: -2.4rem; bottom: -0.9rem; height: 0.9rem; background: var(--smoke); z-index: 2; }
-.room-in { position: absolute; inset: 0; overflow: clip; }
-.room-in img { width: 100%; height: 100%; object-fit: cover; scale: calc(1.18 - var(--o) * 0.12); }
-.leaf { position: absolute; inset: 0 auto 0 0; width: 50%; background: linear-gradient(var(--smoke), var(--smoke)) center / calc(100% - 2.4rem) calc(100% - 2.4rem) no-repeat, var(--ash); box-shadow: inset 0 0 0 1px var(--black); transform: rotateY(calc(var(--o) * -62deg)); transform-origin: left; transition: transform 260ms var(--ease); }
-.leaf.r { left: 50%; transform: rotateY(calc(var(--o) * 62deg)); transform-origin: right; }
-.leaf::before { content: ""; position: absolute; inset: 0; background: var(--brass); mask: url("/brand/symbol.svg") right -5.4rem top 38% / 10.8rem auto no-repeat; }
-.leaf.r::before { mask-position: left -5.4rem top 38%; }
-.leaf::after { content: ""; position: absolute; right: 0.55rem; top: 62%; width: 0.45rem; height: 3rem; background: var(--brass); }
-.leaf.r::after { right: auto; left: 0.55rem; }
-@property --pull { syntax: "<number>"; inherits: true; initial-value: 0; }
-@media (min-width: 860px) { .door > .wrap { grid-template-columns: 1.15fr 1fr; } .entry { justify-self: end; margin-right: 2.4rem; } }
+/* The door. Its numbers are those of DOOR in scripts/matter.py, on the 1920x1080 wall. --o goes from 0 (shut) to 1; still, it
+   stands half open on the lit room. */
+.door { --view: 40vh; --o: 0.72; }
+html[data-motion="on"] .door { --T: 1.2; --view: 100vh; --o: 0; }
+.door > .scene { --fx: 0.5; --fy: 0.7; }
+html[data-motion="on"] :is(.roof, .machines, .door) > .scene { background: none; }
+.door > .scene .layer { overflow: visible; }
+.layer > .room-in { position: absolute; left: 59.3%; top: 23.15%; width: 21.4%; height: 60.65%; overflow: clip; background: var(--black); }
+.room-in img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.entry { position: absolute; left: 59.323%; top: 23.148%; width: 21.354%; height: 60.648%; perspective: calc(var(--W) * 0.62); perspective-origin: 38% 46%; }
+.leaf { position: absolute; inset: 0 auto 0 0; width: 50%; transform-style: preserve-3d; transform-origin: 0 50%; transform: rotateY(calc(var(--o) * -80deg)); }
+.leaf.r { left: 50%; transform: rotateY(calc(var(--o) * 80deg)); transform-origin: 100% 50%; }
+.leaf i, .leaf b { position: absolute; inset: 0; backface-visibility: hidden; }
+.leaf i { background: url("/decor/leaves-942.webp") 0 0 / 200% 100%; }
+.leaf.r i { background-position: 100% 0; }
+/* turned away from the lamp of the page, a leaf goes dark; its edge takes the light of the room */
+.leaf i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #070b0d 10%, #070b0d99); opacity: calc(var(--o) * 0.72); mask: url("/decor/leaves-942.webp") 0 0 / 200% 100%; }
+.leaf.r i::after { background: linear-gradient(270deg, #070b0d 10%, #070b0d99); mask-position: 100% 0; }
+.leaf b { --bands: linear-gradient(transparent 28.2%, #070b0d 0 28.4%, #40504d 0 31.6%, #070b0d 0 31.9%, transparent 0 64.2%, #070b0d 0 64.4%, #40504d 0 67.6%, #070b0d 0 67.9%, transparent 0 86.7%, #070b0d 0 86.9%, #40504d 0 90.1%, #070b0d 0 90.4%, transparent 0); left: 100%; right: auto; width: 15%; transform: rotateY(90deg); transform-origin: 0 50%; background: linear-gradient(90deg, #2d3b39 0 13%, #070b0d 0 15%, transparent 0 88%, #ffcf86 0), var(--bands), linear-gradient(90deg, #56351d, #7d522e 55%, #a06a38); box-shadow: inset 0 0 0 100vh rgb(255 170 80 / calc(var(--o) * 0.28)); }
+.leaf.r b { left: auto; right: 100%; transform: rotateY(-90deg); transform-origin: 100% 50%; background: linear-gradient(270deg, #2d3b39 0 13%, #070b0d 0 15%, transparent 0 88%, #ffcf86 0), var(--bands), linear-gradient(270deg, #56351d, #7d522e 55%, #a06a38); }
+/* the light on the ground: first a line under the crack, then a wide fan */
+.spill { position: absolute; left: 34%; top: 83.8%; width: 72%; height: 16.2%; background: linear-gradient(#ffcf86, #c9964a 40%, #8a642f00); mix-blend-mode: hard-light; opacity: calc(min(1, var(--o) * 3) * 0.8); --g: calc((1 - cos(var(--o) * 80deg)) * 14.8% + var(--o) * 0.5%); clip-path: polygon(calc(50% - var(--g)) 0, calc(50% + var(--g)) 0, calc(50% + var(--g) * 3.4) 100%, calc(50% - var(--g) * 3.4) 100%); }
+/* the words end up in the middle of the wall, beside it */
+.words { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; min-height: 100vh; padding: var(--nav-h) 0 6vh; }
+.words h2 { max-width: 9ch; font-size: clamp(2.6rem, 1rem + 4.8vw, 5.4rem); line-height: 0.98; letter-spacing: -0.045em; }
+.words .lede { color: #dfdac8; }
 
 .footer { position: relative; z-index: 2; padding: 2.25rem 0 calc(2.5rem + env(safe-area-inset-bottom, 0px)); background: var(--char); }
 .footer-in { display: grid; gap: 0.75rem; }
@@ -246,14 +274,16 @@ details[open] > summary::after { rotate: 225deg; translate: 0 0.15rem; }
 /* What answers to the pointer */
 @media (hover: hover) and (pointer: fine) {
   a:hover { text-decoration-color: currentColor; }
-  .btn:hover::before { background: var(--hover, var(--blue-lit)); rotate: 0deg; }
+  .btn:hover::before { background: var(--hover, var(--lamp-lit)); rotate: 0deg; }
   .nav-links a:hover, .lang a:hover, .motion:hover { color: var(--cream); }
-  summary:hover { color: var(--blue-lit); }
+  summary:hover { color: var(--link); }
   .notes li:hover, .flat input:hover + label .sw { rotate: 0deg; }
   .flat input:hover + label .room { scale: 1.02; }
   .flat input:hover + label img { scale: 1.07; }
   .flat input:hover + label .dark { filter: grayscale(0.5) brightness(0.5); }
-  .door:has(.btn:hover, .btn:focus-visible) .entry, .entry:hover { --pull: 1.18; }
+  .lift a:hover .stop, .lift:has(.cage:hover) a[aria-current] .stop { opacity: 1; translate: 0 0; visibility: visible; }
+  .lift a:hover::before { scale: 1.5; background: var(--link); }
+  .cage:hover i { background: var(--smoke-lit); }
 }
 
 @media (max-width: 1139px) {
@@ -262,20 +292,28 @@ details[open] > summary::after { rotate: 225deg; translate: 0 0.15rem; }
   .room img { object-position: top; }
 }
 @media (max-width: 959px) {
-  .hero-in { display: block; min-height: 0; padding: calc(var(--nav-h) + 1.4rem) 0 96vw; }
+  .hero { height: auto; }
+  .hero-in { position: relative; display: block; height: auto; padding: calc(var(--nav-h) + 1.4rem) 0 calc(118vw + 5rem); }
+  .roof { margin-top: 0; }
+  .hero-in > .hero-foot { position: relative; padding: 0.5rem 0 0; }
+  .hero-in > .hero-foot > * { width: auto; }
+  .roof { --view: 54vh; }
+  .roof > .scene { --fx: 0.45; }
+  /* the doorway under the words instead of beside them */
+  .door > .scene .layer { --W: max(min(272cqw, 106cqh), 100cqw); left: max(50cqw - var(--W) * 0.7, 100cqw - var(--W)); top: auto; bottom: 0; }
+  .door > .scene .layer::before { content: ""; position: absolute; inset: auto 0 calc(100% - 1px); height: 100cqh; background: var(--coal); }
+  .words { justify-content: flex-start; padding-top: calc(var(--nav-h) + 1.6rem); }
+  .words > :not(.dl) { background: var(--coal); box-shadow: 0 0 0 0.7rem var(--coal); }
+  .words > h2 { position: relative; z-index: 1; }
+  .words > .lede { margin-top: 0; padding-top: 1.3rem; }
   .hero-in > .scene { --fx: 0.79; }
   .hero-in > .scene .layer { --W: 188cqw; }
   .moon { left: 51%; top: 17%; width: 33.5%; }
-  .hero-in > .scene { background: #173633; }
+  .hero-in > .scene { background: #173633; --oy: 60%; }
   .hero-in > .scene .layer:first-child { mask: linear-gradient(transparent, #000 35%); }
-  .top-floor { display: block; min-height: 0; padding-top: 3.5rem; }
-  .head h2 { max-width: 14ch; }
-  .stage { position: relative; inset: auto; height: 96vw; margin-top: -0.5rem; }
-  .stage .layer { left: calc(var(--W) * -0.2); }
-  .floor { margin-top: 2rem; }
 }
 @media (max-width: 599px) {
-  .wrap, .floor { width: calc(100% - 2.5rem); }
+  .wrap { width: calc(100% - 2.5rem); }
   .nav-in { gap: 0.6rem; }
   .nav .motion { flex-direction: column; justify-content: center; gap: 0.25rem; font-size: 0.65rem; }
   .nav .motion .sw { height: 1.1rem; }
@@ -293,15 +331,15 @@ details[open] > summary::after { rotate: 225deg; translate: 0 0.15rem; }
   .notes { gap: 0.7rem; }
   .fold > summary { display: flex; min-height: 2.75rem; padding: 0; font-size: 1.1rem; }
   .fold[open] > summary { margin-bottom: 1rem; }
-  .station { --view: 60svh; }
   .street > .scene { --fx: 0.64; }
 }
 @media (max-width: 439px) { .nav .brand-word { display: none; } }
 
+html:not(.js) { scroll-behavior: smooth; }
+
 /* Stillness: <html data-motion="off"> (src/motion.ts); without JS, the system's own setting */
-html[data-motion="off"] { scroll-behavior: auto; }
 html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  html:not([data-motion]) { scroll-behavior: auto; }
+  html:not(.js) { scroll-behavior: auto; }
   html:not([data-motion]) *, html:not([data-motion]) *::before, html:not([data-motion]) *::after { transition: none !important; animation: none !important; }
 }

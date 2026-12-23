@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
 import { FILES, RELEASES, REPO, ROOMS, dl, type Copy } from "./content";
-import { Archway, Beams, Cornice, Earth, Rooftops } from "./drawn";
 import { shots, type Lang, type Shot, type ShotId } from "./shots";
 
 // Rendered to static HTML at build time; the little that runs in the browser is src/main.ts.
@@ -66,6 +65,12 @@ function Downloads({ c }: { c: Copy }) {
   );
 }
 
+/** Painted matter that goes by in front of the cut between two scenes (scripts/decor.py, scripts/matter.py). */
+function Joint({ is, root, h, still }: { is: string; root: string; h: number; still?: boolean }) {
+  return <img className={`joint ${is}${still ? " still" : ""}`} data-joint={still ? undefined : ""} src={`${root}decor/${is}-1920.webp`} srcSet={`${root}decor/${is}-960.webp 960w, ${root}decor/${is}-1920.webp 1920w`} sizes="max(100vw, 62rem)"
+    width={1920} height={h} alt="" loading="lazy" decoding="async" />;
+}
+
 interface Depth { z: number; d: number; children?: ReactNode; ratio?: string }
 
 /** One depth of a scene. `z`: how much closer it comes while scrolling, `d`: how many pixels it follows the pointer
@@ -78,32 +83,33 @@ function Depth({ z, d, children, ratio = "1920 / 1080" }: Depth) {
   );
 }
 
-function Layer({ name, root, first, widths = [960, 1920], ...depth }: Depth & { name: string; root: string; first?: boolean; widths?: number[] }) {
+function Layer({ name, root, first, widths = [960, 1920], children, ...depth }: Depth & { name: string; root: string; first?: boolean; widths?: number[] }) {
   const [w, h] = (depth.ratio ?? "1920 / 1080").split(" / ").map(Number);
   return (
     <Depth {...depth}>
       <img src={`${root}decor/${name}-${widths[1]}.webp`} srcSet={widths.map((x) => `${root}decor/${name}-${x}.webp ${x}w`).join(", ")} sizes="max(106vw, 188vh)"
         width={w} height={h} alt="" decoding="async" {...(first ? { fetchPriority: "high" } : { loading: "lazy" })} />
+      {children}
     </Depth>
   );
 }
 
-/** A storey: its scene fills the window and stays while the storey's papers slide over it. `top` is the drawn joint
-    with the storey above, it goes up with the page and uncovers the scene. */
-function Place({ is, scene, top, children, ...rest }: { is: string; scene: ReactNode; top?: ReactNode; children: ReactNode; id?: string; "aria-labelledby"?: string }) {
+/** A storey: its scene fills the window and stays while the storey's papers slide over it, then while the next storey takes
+    its place: under a joint that goes by (`top`), or by a camera move (`data-turn`, src/life.ts). */
+function Place({ is, scene, top, turn, children, ...rest }: { is: string; scene: ReactNode; top?: ReactNode; turn?: string; children: ReactNode; "aria-labelledby"?: string }) {
   const Tag = rest["aria-labelledby"] ? "section" : "div";
   return (
-    <Tag className={`place ${is}`} {...rest}>
+    <Tag className={`place ${is}`} data-turn={turn} {...rest}>
       <div className="scene" aria-hidden="true" data-live>{scene}</div>
       {top}
-      <div className="over wrap">{children}</div>
+      {children}
     </Tag>
   );
 }
 
 /** A title on its paper tag, its words on a dark plate: readable whatever is behind. */
-function Label({ id, title, a, children }: { id: string; title: string; a: number; children: ReactNode }) {
-  return <div className="label"><h2 className="tag" id={id} style={lean(a)}>{title}</h2><div className="plate">{children}</div></div>;
+function Label({ at, id, title, a, children }: { at: string; id: string; title: string; a: number; children: ReactNode }) {
+  return <div className="label" id={at}><h2 className="tag" id={id} style={lean(a)}>{title}</h2><div className="plate">{children}</div></div>;
 }
 
 /** The panorama: moon, the apple, and the city in front of it. */
@@ -124,85 +130,94 @@ function Hero({ c, root }: { c: Copy; root: string }) {
           <Downloads c={c} />
           <div className="hero-motion"><Motion /><span>{c.nav.motionOff}</span></div>
         </div>
-        <Rooftops />
-      </div>
-      <div className="wrap hero-foot">
-        <p className="phone-only note">{h.phone}</p>
-        <p className="small">{h.early}<span className="mac-only"> {h.noMac}</span></p>
-        <p className="small"><a href={RELEASES}>{h.releases}</a><a href={`${REPO}/issues`}>{c.footer.issues}</a></p>
+        <div className="wrap hero-foot">
+          <p className="phone-only note">{h.phone}</p>
+          <p className="small">{h.early}<span className="mac-only"> {h.noMac}</span></p>
+          <p className="small"><a href={RELEASES}>{h.releases}</a><a href={`${REPO}/issues`}>{c.footer.issues}</a></p>
+        </div>
       </div>
     </header>
   );
 }
 
-/** On the roofs: My mods on a billboard. */
+/** On the roofs: My mods on a billboard. One window is lit, the page goes in through it. */
 function Roof({ c, root }: { c: Copy; root: string }) {
   return (
-    <Place is="roof" id="features" aria-labelledby="h-mods" scene={
-      <Layer name="roofs" root={root} z={0.14} d={-12} ratio="1496 / 696" widths={[748, 1496]} />
+    <Place is="roof" aria-labelledby="h-mods" top={<Joint is="city-edge" root={root} h={900} />} scene={
+      <div className="cam">
+        <Layer name="roofs" root={root} z={0} d={-10} ratio="1496 / 696" widths={[748, 1496]}>
+          <i className="pane" />
+          <img className="win" src={`${root}decor/window-1200.webp`} width={1200} height={1500} alt="" loading="lazy" decoding="async" />
+        </Layer>
+      </div>
     }>
-      <Label id="h-mods" title={c.mods.title} a={-1.6}><p>{c.mods.text}</p></Label>
-      <div className="board billboard"><Cap id="mods" root={root} lang={c.lang} /></div>
+      <div className="over wrap">
+        <Label at="features" id="h-mods" title={c.mods.title} a={-1.6}><p>{c.mods.text}</p></Label>
+        <div className="board billboard"><Cap id="mods" root={root} lang={c.lang} /></div>
+      </div>
     </Place>
   );
 }
 
-/** The facade: the big window of the top floor, then six real checkboxes, each lights its window. CSS only, so they work without JS. */
-function Facade({ c, root }: { c: Copy; root: string }) {
+/** Behind the lit window: the top floor, and six real checkboxes, each lights its portrait. CSS only, so they work without JS. */
+function TopFloor({ c, root }: { c: Copy; root: string }) {
   return (
-    <section className="facade" aria-labelledby="h-flip">
-      <Cornice />
-      <div className="top-floor">
-        <div className="wrap head"><h2 id="h-flip">{c.flip.title}</h2><p>{c.flip.text}</p></div>
-        {/* The figure is cut out of the picture and steps out of its leaning frame. */}
-        <div className="scene stage" aria-hidden="true" data-live>
-          <div className="frame">
-            <Layer name="window-back" root={root} z={0.05} d={-9} />
-          </div>
-          <Layer name="window-front" root={root} z={0.1} d={16} />
-        </div>
+    <Place is="top-floor" turn="window" aria-labelledby="h-flip" top={<Joint is="ledge" root={root} h={170} still />} scene={
+      <div className="cam">
+        <Layer name="window-back" root={root} z={0.06} d={-9} />
+        <Layer name="window-front" root={root} z={0.16} d={16} />
       </div>
-      <fieldset className="floor">
-        <legend className="sr-only">{c.flip.legend}</legend>
-        {ROOMS.map((r, i) => {
-          const pic = <img src={`${root}decor/hero-${i}-480.webp`} width={480} height={960} alt="" loading="lazy" decoding="async" />;
-          return (
-            <div className="flat" key={i} style={{ "--i": i, "--c": r.color, "--a": `${[-2, 1.2, -1.4, 1.8, -2.3, 1.4][i]}deg` } as CSSProperties}>
-              <input type="checkbox" role="switch" id={`room-${i}`} defaultChecked={r.on} />
-              <label htmlFor={`room-${i}`}>
-                <span className="room" aria-hidden="true"><span className="dark">{pic}</span><span className="lit">{pic}</span></span>
-                <span className="name"><b>{r.name[c.lang]}</b><small>{r.kind[c.lang]}</small><i className="sw" aria-hidden="true" /></span>
-              </label>
-            </div>
-          );
-        })}
-        <p className="count" aria-hidden="true">{c.flip.count}</p>
-      </fieldset>
-    </section>
+    }>
+      <div className="over wrap">
+        <Label at="switches" id="h-flip" title={c.flip.title} a={1.4}><p>{c.flip.text}</p></Label>
+        <fieldset className="floor">
+          <legend className="sr-only">{c.flip.legend}</legend>
+          {ROOMS.map((r, i) => {
+            const pic = <img src={`${root}decor/hero-${i}-480.webp`} width={480} height={960} alt="" loading="lazy" decoding="async" />;
+            return (
+              <div className="flat" key={i} style={{ "--i": i, "--c": r.color, "--a": `${[-2, 1.2, -1.4, 1.8, -2.3, 1.4][i]}deg` } as CSSProperties}>
+                <input type="checkbox" role="switch" id={`room-${i}`} defaultChecked={r.on} />
+                <label htmlFor={`room-${i}`}>
+                  <span className="room" aria-hidden="true"><span className="dark">{pic}</span><span className="lit">{pic}</span></span>
+                  <span className="name"><b>{r.name[c.lang]}</b><small>{r.kind[c.lang]}</small><i className="sw" aria-hidden="true" /></span>
+                </label>
+              </div>
+            );
+          })}
+          <p className="count" aria-hidden="true">{c.flip.count}</p>
+        </fieldset>
+      </div>
+    </Place>
   );
 }
 
-/** Street level: through the archway and the railings, the Store is a shop. */
+/** Street level: past the balcony and under the arch, the Store is a shop. */
 function Street({ c, root }: { c: Copy; root: string }) {
   return (
-    <Place is="street" aria-labelledby="h-store" top={<Archway />} scene={<>
-      <Layer name="alley-back" root={root} z={0.08} d={-6} />
-      <Layer name="alley-front" root={root} z={0.42} d={20} />
-    </>}>
-      <Label id="h-store" title={c.store.title} a={1.2}><p>{c.store.text}</p><p>{c.store.sensitive}</p></Label>
-      <div className="board shop"><Cap id="store" root={root} lang={c.lang} /></div>
+    <Place is="street" aria-labelledby="h-store" top={<Joint is="arch" root={root} h={1560} />} scene={
+      <div className="cam">
+        <Layer name="alley-back" root={root} z={0.08} d={-6} />
+        <Layer name="alley-front" root={root} z={0.17} d={12} />
+      </div>
+    }>
+      <div className="over wrap">
+        <Label at="store" id="h-store" title={c.store.title} a={1.2}><p>{c.store.text}</p><p>{c.store.sensitive}</p></Label>
+        <div className="board shop"><Cap id="store" root={root} lang={c.lang} /></div>
+      </div>
     </Place>
   );
 }
 
-/** Under the street: earth, vaults, the hall, then posters and notices. */
+/** Under the street: the ground, the broken vault, the hall, then posters and notices. */
 function Station({ c, root }: { c: Copy; root: string }) {
   return (
-    <Place is="station" top={<Earth />} scene={<>
-      <Layer name="hall-back" root={root} z={0.1} d={-8} />
-      <Layer name="hall-front" root={root} z={0.3} d={18} />
-    </>}>
-      <div className="wall">
+    <Place is="station" top={<Joint is="earth" root={root} h={1800} />} scene={
+      <div className="cam">
+        <Layer name="hall-back" root={root} z={0.1} d={-8} />
+        <Layer name="hall-front" root={root} z={0.3} d={18} />
+      </div>
+    }>
+      <div className="over wrap wall" id="station">
         <section className="poster" aria-labelledby="h-home">
           <h2 className="tag" id="h-home" style={lean(-1.4)}>{c.home.title}</h2>
           <p>{c.home.text}</p>
@@ -222,14 +237,18 @@ function Station({ c, root }: { c: Copy; root: string }) {
   );
 }
 
-/** The basement: how to install, and the facts people check first. */
+/** The basement, once the fire has eaten the hall: how to install, and the facts people check first. */
 function Install({ c, root }: { c: Copy; root: string }) {
   const { win, linux, facts } = c.install;
   return (
-    <Place is="machines" top={<Beams />} scene={<>
-      <Layer name="foundry-back" root={root} z={0.07} d={-8} />
-      <Layer name="foundry-front" root={root} z={0.2} d={12} />
+    <Place is="machines" turn="fire" top={<Joint is="ledge" root={root} h={170} still />} scene={<>
+      <div className="gate"><div className="cam">
+        <Layer name="foundry-back" root={root} z={0.07} d={-8} />
+        <Layer name="foundry-front" root={root} z={0.2} d={12} />
+      </div></div>
+      <img className="fire" src={`${root}decor/fire-1600.webp`} srcSet={`${root}decor/fire-800.webp 800w, ${root}decor/fire-1600.webp 1600w`} sizes="max(100vw, 62rem)" width={1600} height={640} alt="" loading="lazy" decoding="async" />
     </>}>
+      <div className="over wrap">
       <section id="install" aria-labelledby="h-install">
         <h2 className="tag" id="h-install" style={lean(-1.8)}>{c.install.title}</h2>
         <p className="note">{c.install.early}</p>
@@ -271,28 +290,48 @@ function Install({ c, root }: { c: Copy; root: string }) {
           {c.faq.items.map((f) => <details key={f.q}><summary>{f.q}</summary><p>{f.a}</p></details>)}
         </div>
       </section>
+      </div>
     </Place>
   );
 }
 
-/** The last stop: the apple's door. The scroll opens it (--open, src/life.ts); reaching for a download opens it wide. */
+/** The last stop: back out of the machine room through a doorway, its leaves shut on it, and open again on the apple's room.
+    The scroll moves them, with their own weight (src/life.ts); reaching for a download pulls them further. */
 function Door({ c, root }: { c: Copy; root: string }) {
   return (
-    <section className="door" aria-labelledby="h-door">
-      <Cornice />
-      <div className="wrap">
-        <div className="words">
-          <h2 id="h-door">{c.door.title}</h2>
-          <p className="lede">{c.door.text}</p>
-          <Downloads c={c} />
-          <p className="phone-only">{c.door.phone}</p>
-        </div>
-        <div className="entry" aria-hidden="true" data-live data-door="">
-          <div className="room-in"><img src={`${root}decor/room-600.webp`} width={600} height={900} alt="" loading="lazy" decoding="async" /></div>
-          <span className="leaf l" /><span className="leaf r" />
-        </div>
+    <Place is="door" turn="door" aria-labelledby="h-door" top={<Joint is="ledge" root={root} h={170} still />} scene={
+      <div className="cam">
+        <Depth z={0} d={0}>
+          <div className="room-in">
+            <img data-in="0" src={`${root}decor/room-back-660.webp`} width={660} height={1054} alt="" loading="lazy" decoding="async" />
+            <img data-in="1" src={`${root}decor/room-front-660.webp`} width={660} height={1054} alt="" loading="lazy" decoding="async" />
+          </div>
+          <img src={`${root}decor/door-1920.webp`} srcSet={`${root}decor/door-960.webp 960w, ${root}decor/door-1920.webp 1920w`} sizes="max(106vw, 188vh)" width={1920} height={1080} alt="" loading="lazy" decoding="async" />
+          <i className="spill" />
+          <div className="entry"><span className="leaf l"><i /><b /></span><span className="leaf r"><i /><b /></span></div>
+        </Depth>
       </div>
-    </section>
+    }>
+      <div className="over wrap words" id="door">
+        <h2 id="h-door">{c.door.title}</h2>
+        <p className="lede">{c.door.text}</p>
+        <Downloads c={c} />
+        <p className="phone-only">{c.door.phone}</p>
+      </div>
+    </Place>
+  );
+}
+
+/** The lift in the margin: a list of storeys to call it to, and its cage, to drag or to move with the arrows (src/lift.ts). */
+const STOPS = ["top", "features", "switches", "store", "station", "install", "door"];
+function Lift({ c }: { c: Copy }) {
+  return (
+    <div className="lift js-only" data-lift="">
+      <nav aria-label={c.lift.label}>
+        <ul>{STOPS.map((id, i) => <li key={id}><a href={`#${id}`}><span className="stop" style={lean([-1.6, 1.4, -1, 1.8, -1.4, 1.1, -1.8][i])}>{c.lift.stops[i]}</span></a></li>)}</ul>
+      </nav>
+      <div className="cage" role="slider" tabIndex={0} aria-orientation="vertical" aria-label={c.lift.cage} aria-valuemin={1} aria-valuemax={STOPS.length} aria-valuenow={1} aria-valuetext={c.lift.stops[0]}><i /></div>
+    </div>
   );
 }
 
@@ -324,13 +363,13 @@ export function App({ copy: c, root }: { copy: Copy; root: string }) {
       <main id="main">
         <Hero c={c} root={root} />
         <Roof c={c} root={root} />
-        <Facade c={c} root={root} />
+        <TopFloor c={c} root={root} />
         <Street c={c} root={root} />
         <Station c={c} root={root} />
         <Install c={c} root={root} />
         <Door c={c} root={root} />
       </main>
-      <div className="lift js-only" aria-hidden="true" data-lift=""><i /></div>
+      <Lift c={c} />
       <Footer c={c} root={root} />
     </>
   );

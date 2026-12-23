@@ -1,6 +1,8 @@
 // Everything the page runs in the browser. The page itself is static HTML: it reads and downloads without this.
 import { startLife } from "./life";
+import { startLift } from "./lift";
 import { startSwitches } from "./motion";
+import { startTravel } from "./travel";
 
 startSwitches();
 
@@ -8,6 +10,13 @@ startSwitches();
 const live = new IntersectionObserver((all) => { for (const e of all) e.target.classList.toggle("live", e.isIntersecting); }, { rootMargin: "160px 0px" });
 for (const el of document.querySelectorAll("[data-live]")) live.observe(el);
 startLife();
+
+// A title tag arrives askew and settles once it is well in the window.
+const seen = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); } }, { rootMargin: "0px 0px -12% 0px" });
+for (const el of document.querySelectorAll(".tag")) seen.observe(el);
+
+startLift();
+startTravel();
 
 // On a phone nobody installs: fold the install panels and the facts, one tap opens them.
 if (matchMedia("(max-width: 599px)").matches) for (const d of document.querySelectorAll<HTMLDetailsElement>("[data-os-panel], .fold")) d.open = false;

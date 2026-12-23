@@ -8,7 +8,7 @@ export const FILES = {
 } as const;
 export const dl = (file: string) => `${RELEASES}/download/${file}`;
 
-/** The six windows of the facade, in the order of public/decor/hero-*.webp; kind colours from Kinds in ui/theme.slint. */
+/** The six portraits of the top floor, in the order of public/decor/hero-*.webp; kind colours from Kinds in ui/theme.slint. */
 export const ROOMS = [
   { on: true, color: "#f29a2e", kind: { en: "Skin", fr: "Skin" }, name: { en: "Rainy Night Coat", fr: "Manteau de pluie" } },
   { on: true, color: "#7bd84a", kind: { en: "Audio", fr: "Audio" }, name: { en: "Old Radio Voices", fr: "Voix de radio" } },
@@ -25,6 +25,7 @@ export interface Copy {
   meta: { title: string; description: string };
   skip: string;
   nav: { download: string; features: string; install: string; faq: string; label: string; langLabel: string; motionOff: string };
+  lift: { label: string; cage: string; stops: [city: string, roofs: string, topFloor: string, street: string, station: string, machines: string, door: string] };
   dlWindows: string; dlLinux: string;
   hero: { title: string; lede: string; phone: string; noMac: string; releases: string; early: string };
   mods: { title: string; text: string };
@@ -56,6 +57,7 @@ const en: Copy = {
   },
   skip: "Skip to the content",
   nav: { download: "Download", features: "Features", install: "Install", faq: "FAQ", label: "Main", langLabel: "Language", motionOff: "Your system turns them off." },
+  lift: { label: "Storeys", cage: "Lift", stops: ["The city", "The roofs", "Top floor", "The street", "The station", "Machine room", "The door"] },
   dlWindows: "Download for Windows",
   dlLinux: "Download for Linux",
   hero: {
@@ -148,6 +150,7 @@ const fr: Copy = {
   },
   skip: "Aller au contenu",
   nav: { download: "Télécharger", features: "Fonctions", install: "Installer", faq: "FAQ", label: "Principal", langLabel: "Langue", motionOff: "Ton système les a coupées." },
+  lift: { label: "Étages", cage: "Ascenseur", stops: ["La ville", "Les toits", "Dernier étage", "La rue", "La station", "Salle des machines", "La porte"] },
   dlWindows: "Télécharger pour Windows",
   dlLinux: "Télécharger pour Linux",
   hero: {
