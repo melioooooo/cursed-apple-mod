@@ -1,6 +1,9 @@
 # Reprise du travail (état au 2026-12-23)
 
-## Reprise immédiate — v0.4.2 publiée, nouveau site en ligne
+## Reprise immédiate — v0.5.0 prête en local, pas encore publiée
+
+**v0.5.0** : commits sur la branche locale `propals/stable` (worktree `.claude/worktrees/propals`), partie de `master` 2479854. Ni fusionnée, ni poussée, ni étiquetée. Notes : `docs/releases/v0.5.0.md`. 329 tests passés, 14 ignorés. Une vraie partie jouée sous Linux le 23/12 : les deux arrêts du jeu venaient de `systemd-oomd` (RAM et swap pleins), pas des mods.
+Pour publier, sur demande : fusionner dans `master`, pousser, attendre la CI, puis le tag `v0.5.0`. Le site (textes, captures Mes mods) se met en ligne à part : `git push origin master:feat/site-jeu`.
 
 **Où est quoi**
 - `master` : l'appli et le site (`site/`). **v0.4.2 publiée et vérifiée** (CI verte, sommes SHA-256 bonnes) : sur la fiche d'un mod installé, « Mettre à jour » montre la progression jusqu'au bout et ses messages s'affichent dans la fiche. 313 tests passés, 14 ignorés, `fmt` et `clippy` propres.
@@ -12,15 +15,17 @@
 
 **À faire**
 1. Site : le regarder sur un **vrai téléphone** et dans **Safari** (jamais fait). Surtout la fluidité de l'entrée par la fenêtre et de la montée du feu. Recueillir l'avis de l'utilisateur sur la version mobile. Petit défaut connu : les bords des immeubles sont flous pendant le zoom dans la fenêtre.
-2. Site : présenter Mes games, pas encore montrée.
+2. Site : Mes games est dans le texte, sans capture.
 3. RAM à remesurer depuis le fond à la craie (environ 3 Mo de plus, estimés). Le site annonce environ 40 Mo.
-4. Appli, petits défauts connus : la grille des héros coupe « DOORMA/N » et « SOLOMO/N » dans les cases étroites ; en 1200×680, la barre des téléchargements cache en partie le pourcentage du bouton. Un mod sans numéro de fichier GameBanana connu n'a pas de recherche de mise à jour (6 des 13 mods de l'utilisateur).
+4. Appli, petits défauts connus : un mod sans numéro de fichier GameBanana connu n'a pas de recherche de mise à jour (6 des 13 mods de l'utilisateur).
 5. Sur le PC de jeu : `cargo test assets::tests::real -- --ignored` (images des héros et des objets dans le vrai `pak01`), et voir si un `.meta.bz2` apparaît après une partie sans ouvrir ses détails.
 6. Windows : toujours pas essayé à la main.
 
 **Âmes dans Mes games : ne pas y toucher.** Vérifié le 23/12 sur 6 vrais matchs : le chiffre est bien le total du joueur, pas celui de la partie. L'utilisateur a dit de laisser comme ça.
 
 **Refaire les captures du site** : en-têtes de `site/scripts/crops.py` et `site/scripts/fake-store.py`. Jamais de vraie Boutique ni de portraits. Un vrai fichier de match ne va jamais sur GitHub.
+
+**Jeu sur un autre disque (23/12)** : `Library::sync` ne copie jamais lui-même quand `defer_copies` est vrai (fenêtre ouverte). Il remplit `waiting()`, et `copy_waiting` (`main.rs`) copie en fil séparé vers `addons/cursed-*.ready`, puis relance `sync`, qui renomme. Jouer et le contrôle de l'Accueil attendent (`home-state` 4). À la fermeture, ce qui reste est copié sur place. Reste synchrone : la reprise de DMM (déplacement unique des fichiers vers `store/`).
 
 **Mes games en bref** : lit les `.meta.bz2` du cache HTTP de Steam (zstd malgré le nom), garde un petit JSON par match dans `data/matches/`. Ni réseau ni mémoire du jeu : choix confirmé par l'utilisateur le 22/12 (pas de deadlock-api.com). Il faut ouvrir les détails du match dans Deadlock pour que Steam garde le fichier. Têtes de minimap (`<codename>_mm`) et images d'objets sont extraites de `pak01`.
 

@@ -1044,7 +1044,7 @@ dependencies = [
 
 [[package]]
 name = "cursed-apple-mod"
-version = "0.4.2"
+version = "0.5.0"
 dependencies = [
  "bcdec_rs",
  "bzip2",
