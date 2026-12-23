@@ -8,7 +8,7 @@ export const FILES = {
 } as const;
 export const dl = (file: string) => `${RELEASES}/download/${file}`;
 
-/** The six portraits of the top floor, in the order of public/decor/hero-*.webp; kind colours from Kinds in ui/theme.slint. */
+/** The six windows of the front, in the order of public/decor/hero-*; kind colours from Kinds in ui/theme.slint. */
 export const ROOMS = [
   { on: true, color: "#f29a2e", kind: { en: "Skin", fr: "Skin" }, name: { en: "Rainy Night Coat", fr: "Manteau de pluie" } },
   { on: true, color: "#7bd84a", kind: { en: "Audio", fr: "Audio" }, name: { en: "Old Radio Voices", fr: "Voix de radio" } },
@@ -25,7 +25,7 @@ export interface Copy {
   meta: { title: string; description: string };
   skip: string;
   nav: { download: string; features: string; install: string; faq: string; label: string; langLabel: string; motionOff: string };
-  lift: { label: string; cage: string; stops: [city: string, roofs: string, topFloor: string, street: string, station: string, machines: string, door: string] };
+  lift: { label: string; cage: string; stops: [top: string, mods: string, flip: string, store: string, station: string, install: string, download: string] };
   dlWindows: string; dlLinux: string;
   hero: { title: string; lede: string; phone: string; noMac: string; releases: string; early: string };
   mods: { title: string; text: string };
@@ -58,7 +58,7 @@ const en: Copy = {
   },
   skip: "Skip to the content",
   nav: { download: "Download", features: "Features", install: "Install", faq: "FAQ", label: "Main", langLabel: "Language", motionOff: "Your system has them turned off." },
-  lift: { label: "Storeys", cage: "Lift", stops: ["The city", "The roofs", "Top floor", "The street", "The station", "Machine room", "The door"] },
+  lift: { label: "Parts of the page", cage: "Lift", stops: ["Top", "Your mods", "On and off", "Catalogue", "Updates, FPS", "Install", "Download"] },
   dlWindows: "Download for Windows",
   dlLinux: "Download for Linux",
   hero: {
@@ -75,7 +75,7 @@ const en: Copy = {
   },
   flip: {
     title: "Turning a mod off doesn't delete it",
-    text: "The app takes it out of the game folder and keeps the file. You can try the six switches below.",
+    text: "The app takes it out of the game folder and keeps the file. Below, each window is a mod: click to turn it off or back on.",
     legend: "Six mods to switch on and off", count: "mods on",
   },
   store: {
@@ -152,7 +152,7 @@ const fr: Copy = {
   },
   skip: "Aller au contenu",
   nav: { download: "Télécharger", features: "Fonctions", install: "Installer", faq: "FAQ", label: "Principal", langLabel: "Langue", motionOff: "Ton système les a coupées." },
-  lift: { label: "Étages", cage: "Ascenseur", stops: ["La ville", "Les toits", "Dernier étage", "La rue", "La station", "Salle des machines", "La porte"] },
+  lift: { label: "Parties de la page", cage: "Ascenseur", stops: ["En haut", "Tes mods", "Activer, couper", "Catalogue", "Mises à jour, FPS", "Installer", "Télécharger"] },
   dlWindows: "Télécharger pour Windows",
   dlLinux: "Télécharger pour Linux",
   hero: {
@@ -169,7 +169,7 @@ const fr: Copy = {
   },
   flip: {
     title: "Désactiver un mod ne l'efface pas",
-    text: "L'appli le sort du dossier du jeu et garde le fichier. Tu peux essayer les six interrupteurs ci-dessous.",
+    text: "L'appli le sort du dossier du jeu et garde le fichier. Ci-dessous, chaque fenêtre est un mod : clique pour l'éteindre ou la rallumer.",
     legend: "Six mods à activer ou désactiver", count: "mods activés",
   },
   store: {
